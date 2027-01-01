@@ -9,7 +9,7 @@ trvctl feature on themes bug_reports
 trvctl feature off themes
 ```
 
-The admin page has the same under Server > Features. A switch is kept over `trvd.yaml` and survives a restart.
+The admin page has the same under Server, Features. A switch is kept over `trvd.yaml` and survives a restart.
 
 A feature may need something else: a mail server that is set up and tested, the HTTP API, or another feature. It is refused
 while that is missing. When something it needs goes away later, it stays switched on and waits. What a feature kept is not

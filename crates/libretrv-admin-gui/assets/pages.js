@@ -169,12 +169,12 @@ export function linksInChat() {
 }
 
 export const pagePlaces = [
-  { title: 'Links in chat', words: 'whitelist url address website domain chat allow', href: '#/access', method: 'site.chat_links' },
-  { title: 'Launcher colours', words: 'brand theme accent look launcher', href: '#/access', method: 'site.launcher_colours' },
-  { title: 'Next build', words: 'update download ahead early launcher files', href: '#/access', method: 'site.next_build' },
-  { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
-  { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },
-  { title: 'News and patch notes', words: 'post announcement blog rss feed website launcher', href: '#/access', method: 'news.save' },
-  { title: 'Update log', words: 'changelog changes version added fixed launcher', href: '#/access', method: 'updates.save' },
-  { title: 'Rules, privacy and terms', words: 'legal policy conduct gdpr text page website footer', href: '#/access', method: 'site.page_set' },
+  { title: 'Links in chat', words: 'whitelist url address website domain chat allow', href: '#/access/blocks', method: 'site.chat_links' },
+  { title: 'Launcher colours', words: 'brand theme accent look launcher', href: '#/access/site', method: 'site.launcher_colours' },
+  { title: 'Next build', words: 'update download ahead early launcher files', href: '#/access/site', method: 'site.next_build' },
+  { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access/blocks', method: 'mods.ban' },
+  { title: 'Discord status', words: 'rich presence application launcher', href: '#/access/site', method: 'site.discord_app' },
+  { title: 'News and patch notes', words: 'post announcement blog rss feed website launcher', href: '#/access/news', method: 'news.save' },
+  { title: 'Update log', words: 'changelog changes version added fixed launcher', href: '#/access/news', method: 'updates.save' },
+  { title: 'Rules, privacy and terms', words: 'legal policy conduct gdpr text page website footer', href: '#/access/site', method: 'site.page_set' },
 ];

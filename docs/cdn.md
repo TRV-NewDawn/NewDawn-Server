@@ -33,7 +33,7 @@ build first and move trvd once it has a profile for it.
 `trv-cdn list` shows the builds, `check` reads every file again, and `remove <build>` deletes a build with the files no
 other build has.
 
-Once the new build is there, name it with `trvctl server next-build <build>`, or in the panel under Access. The
+Once the new build is there, name it with `trvctl server next-build <build>`, or in the panel under Website. The
 launcher then downloads what is new in it while its game is not running, and puts it in the game when the server moves to
 that build. trvd stops naming it once it runs that build itself. Launchers that do not know of this go on as before.
 

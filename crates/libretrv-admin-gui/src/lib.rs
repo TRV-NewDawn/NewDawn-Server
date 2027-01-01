@@ -25,7 +25,10 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 29] = [
+const SCRIPTS: [(&str, &str); 32] = [
+    ("/areas.js", include_str!("../assets/areas.js")),
+    ("/controls.js", include_str!("../assets/controls.js")),
+    ("/data.js", include_str!("../assets/data.js")),
     ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
     ("/chart.js", include_str!("../assets/chart.js")),
@@ -218,9 +221,21 @@ impl Gui {
     }
 }
 
+/// The largest body `head` may have: a data file fits in the page's own calls alone.
+fn most(state: &State, head: &http::Request) -> usize {
+    let own = head
+        .header(auth::TOKEN_HEADER)
+        .is_some_and(|token| state.token.matches(token));
+    if own && head.path == "/api/call" {
+        libretrv_admin::MAX_LINE_BYTES
+    } else {
+        http::MAX_BODY_BYTES
+    }
+}
+
 async fn serve_connection(state: &State, mut stream: TcpStream, peer: IpAddr) {
     let mut head_only = false;
-    let response = match http::read_request(&mut stream).await {
+    let response = match http::read_request_up_to(&mut stream, |head| most(state, head)).await {
         Ok(request) => {
             head_only = request.head_only;
             if !auth::peer_allowed(peer, &state.proxies) {
@@ -471,7 +486,9 @@ mod tests {
                 continue;
             }
             let quoted = format!("'{method}'");
-            let mut areas = SCRIPTS.iter().filter(|(path, _)| *path != "/app.js");
+            let mut areas = SCRIPTS
+                .iter()
+                .filter(|(path, _)| !["/app.js", "/areas.js"].contains(path));
             assert!(
                 areas.any(|(_, text)| text.contains(&quoted)),
                 "no area of the page calls {method}"

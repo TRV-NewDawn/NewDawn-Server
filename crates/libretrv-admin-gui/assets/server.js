@@ -8,33 +8,13 @@ import { adminsPart } from './admins.js';
 import { schedulePart } from './schedule.js';
 import { webhooksPart } from './webhooks.js';
 import { networkPart } from './network.js';
+import { areaPage, tabsAt } from './areas.js';
+import { endingSpec, lockSpecs, reloadSpec } from './controls.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
 const CHAT_LINE_MAX = 200;
 
-const TABS = [
-  ['', 'Server', 'server.state'],
-  ['features', 'Features', 'feature.list'],
-  ['schedule', 'Schedule', 'schedule.list'],
-  ['webhooks', 'Webhooks', 'webhook.list'],
-  ['network', 'Server list', 'network.show'],
-  ['health', 'Health', 'server.metrics'],
-  ['charts', 'Charts', 'server.history'],
-  ['money', 'Money', 'economy.watch'],
-  ['backups', 'Backups', 'backups.list'],
-  ['telemetry', 'Telemetry', 'telemetry.report'],
-  ['audit', 'Audit log', 'audit.tail'],
-  ['admins', 'Admins', 'admins.list'],
-];
-
-const again = () => el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh');
-
-function frame(current, lead, ...parts) {
-  return page({
-    title: 'Server', lead, actions: [again()],
-    tabs: TABS.filter(([, , method]) => can(method)).map(([key, label]) => ({ href: key ? `#/server/${key}` : '#/server', label, current: key === current })),
-  }, parts);
-}
+const frame = (current, lead, ...parts) => areaPage(current ? `#/server/${current}` : '#/server', lead, ...parts);
 
 // ----- the server --------------------------------------------------------------------------
 
@@ -69,25 +49,8 @@ function present([status, state]) {
     ]));
 }
 
-function reloaded(report) {
-  const list = (title, things) => (things.length ? el('div', { class: 'described-part' }, el('h3', {}, title), el('ul', { class: 'plain-list' }, things.map((thing) => el('li', {}, thing)))) : null);
-  const files = report.data_files.length;
-  return el('div', { class: 'described' },
-    el('p', {}, report.applied.length || files || report.build_changed ? 'The settings are read again.' : 'The settings are read again, and nothing that can change now had changed.'),
-    list('In effect now', report.applied), list('Needs a restart', report.restart),
-    list('Changed data files, for worlds made from now on', report.data_files),
-    report.build_changed ? el('p', {}, `The server now lets in game version ${report.build}.`) : null,
-    list('Notes', report.notes),
-    files && report.worlds_kept ? el('p', { class: 'hint' }, `${plural(report.worlds_kept, 'world')} that already run keep the old data.`) : null);
-}
-
 function everyday(state) {
   const motd = state ? state.motd : '';
-  const lock = {
-    title: 'Lock logins', text: 'Only staff can come in. Players who are in stay, and it holds after a restart too.', method: 'server.lock',
-    fixed: { on: true }, done: () => 'Logins are locked.', then: refresh,
-  };
-  const open = { title: 'Open logins', text: 'Lets everyone come in again.', method: 'server.lock', fixed: { on: false }, done: () => 'Logins are open.', then: refresh };
   const clear = motd ? quick({ title: 'Take it away', method: 'server.motd', fixed: {}, done: () => 'There is no message of the day now.', then: refresh }) : null;
   const list = actions(
     {
@@ -100,11 +63,8 @@ function everyday(state) {
       fields: [{ name: 'text', type: 'long', label: 'Message', value: motd || undefined, max: CHAT_LINE_MAX }],
       done: () => 'Players read the new message when they come in.', then: refresh,
     },
-    state ? (state.locked ? open : lock) : [lock, open],
-    {
-      title: 'Reload the settings', text: 'Reads trvd.yaml and the data files again, without a restart.', method: 'server.reload', submit: 'Reload',
-      done: reloaded,
-    });
+    ...lockSpecs(state),
+    reloadSpec());
   const buttons = list && list.querySelector('[data-method="server.motd"] .form-end');
   if (buttons && clear) {
     buttons.classList.add('part-actions');
@@ -127,31 +87,12 @@ function welcome({ welcome: shown, welcome_set: own }) {
     }));
 }
 
-const SPANS = [['0', 'At once'], ['60', 'In 1 minute'], ['300', 'In 5 minutes'], ['900', 'In 15 minutes'], ['1800', 'In 30 minutes'], ['3600', 'In 1 hour']];
-const soon = (seconds) => SPANS.find(([span]) => span === String(seconds))[1].toLowerCase();
-
-function ending(restart) {
-  const verb = restart ? 'Restart' : 'Stop';
-  return {
-    title: `${verb} the server`, method: 'server.shutdown', submit: verb,
-    text: restart ? 'Everyone leaves the game, and they can come back once it runs again.' : 'Everyone leaves the game, and nobody can play until someone starts it on the host.',
-    fields: [{ name: 'seconds', type: 'select', label: 'When', options: SPANS, value: '60', help: 'Players read a countdown in chat. It takes the place of one that runs.' }],
-    fixed: restart ? { restart: true } : {},
-    build: ({ seconds }) => ({ seconds: Number(seconds) }),
-    confirm: ({ seconds }) => ({
-      title: `${verb} the server ${soon(seconds)}?`, button: verb,
-      text: `${seconds ? 'Players read a countdown in chat, and all of them leave the game when it ends.' : 'All players leave the game with no warning.'} ${restart ? 'It starts again by itself where a service runs it.' : 'This page cannot start it again.'}`,
-    }),
-    done: (r, { seconds }) => `The server ${restart ? 'restarts' : 'stops'} ${soon(seconds)}.`, then: refresh,
-  };
-}
-
 function server() {
   return frame('', 'How the server stands, and what you do with it day to day.',
     section({}, load(() => Promise.all([read('status'), read('server.state')]), present)),
     can('server.say') ? section({ title: 'Everyday' }, load(() => read('server.state').catch(() => null), everyday, { lines: 5 })) : null,
     can('server.welcome') && can('server.state') ? section({ title: 'Welcome screen', text: 'What the Welcome screen says when a player comes into the game.' }, load(() => read('server.state'), welcome)) : null,
-    can('server.shutdown') ? section({ title: 'Restart or stop' }, actions(ending(true), ending(false))) : null);
+    can('server.shutdown') ? section({ title: 'Restart or stop' }, actions(endingSpec(true), endingSpec(false))) : null);
 }
 
 // ----- backups -----------------------------------------------------------------------------
@@ -614,9 +555,8 @@ function telemetry({ section: asked = 'summary' }) {
   draw();
   return page({
     title: 'Telemetry', lead: 'What the game asked of the server and what went wrong. It holds no player, account or address.',
-    back: { href: '#/server', label: 'Server' }, actions: [el('div', {}, pick), button],
-    tabs: SECTIONS.map(([key, label]) => ({ href: `#/server/telemetry/${key}`, label, current: key === current })),
-  }, current === 'calls' ? el('div', { class: 'form' }, box('unanswered', 'Only calls left without an answer'), box('all', 'Also those never seen')) : null, holder);
+    actions: [el('div', {}, pick), button], tabs: tabsAt('#/server/telemetry'),
+  }, el('nav', { class: 'tabs', 'aria-label': 'Telemetry sections' }, SECTIONS.map(([key, label]) => link(`#/server/telemetry/${key}`, label)).map((node, i) => { if (SECTIONS[i][0] === current) node.setAttribute('aria-current', 'page'); return node; })), current === 'calls' ? el('div', { class: 'form' }, box('unanswered', 'Only calls left without an answer'), box('all', 'Also those never seen')) : null, holder);
 }
 
 // ----- audit log ---------------------------------------------------------------------------
@@ -625,7 +565,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['appeals.', 'Replies to appeals'], ['feature.', 'Features'], ['schedule.', 'Planned tasks'], ['goals.', 'Community goals'], ['showcase.', 'Build showcase'], ['webhook.', 'Webhooks'], ['bugs.', 'Bug reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['data.', 'Drops and rules'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['appeals.', 'Replies to appeals'], ['feature.', 'Features'], ['schedule.', 'Planned tasks'], ['goals.', 'Community goals'], ['showcase.', 'Build showcase'], ['webhook.', 'Webhooks'], ['bugs.', 'Bug reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 

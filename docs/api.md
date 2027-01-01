@@ -9,7 +9,7 @@ trvctl api status
 ```
 
 The switch is kept over the setting. While the API is off all its addresses answer 404. The admin page has the same
-under Access, Apps.
+under Apps and webhooks.
 
 Each part can be off alone: `status`, `boards`, `players`, `market`, `club_list`, `winners`, `events`, and each scope
 below. `api.off` in `trvd.yaml` lists the ones that are off, and `trvctl` switches them:
@@ -145,7 +145,7 @@ scope it loses ends in what every player allowed it, and so does a sign-in on it
 that you can change it in the app without a break. Without `--keep` the old secret and every token end at once.
 
 `trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again and `remove` forgets it. The admin
-page has all of this under Access, Apps. The audit log has each of these, and each consent and withdrawal.
+page has all of this under Apps and webhooks. The audit log has each of these, and each consent and withdrawal.
 
 A player can also ask for one on `/developer` of the website: name, purpose, addresses and scopes. It waits until an admin
 approves it in the panel or with `trvctl api approve ID`. The player then makes the secret on that page, where it is shown
@@ -198,7 +198,7 @@ Most libraries need only the address `https://trv.example.org`, the `client_id` 
 trvd makes the key when it is first needed and keeps it in its database, so it is in the backups too. `trvctl api new-key`
 makes another, and the old one stays in `/oauth/jwks` for 11 more minutes. `trvctl api new-key --drop-old` takes the old
 one out at once, for a key that someone else has. A website may keep its own copy of the list for a while and take the old
-key until it reads the list again, so tell those who run them. The admin page has both under Access, Apps.
+key until it reads the list again, so tell those who run them. The admin page has both under Apps and webhooks.
 
 ### On a device without a browser
 

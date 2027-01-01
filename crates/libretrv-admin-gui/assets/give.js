@@ -1,7 +1,7 @@
 // Giving: the Give page, and the same forms for a player's own page, where the player is known.
 import {
-  META, action, actions, can, el, empty, facts, field, form, icon, link, load, nameOf, newId, notice, number, page, people, playerLink, plural, quick,
-  read, section, table, toast, when, words,
+  META, action, actions, api, can, el, empty, facts, field, form, icon, link, load, nameOf, newId, notice, number, page, people, playerLink, plural, quick,
+  read, refresh, section, sentence, table, toast, when, words,
 } from './ui.js';
 
 // ----- names of items ----------------------------------------------------------------------
@@ -75,9 +75,15 @@ export function ask(spec) {
     ...spec,
     confirm: META.destructive.includes(spec.method) ? () => null : undefined,
     then: (result, params) => {
-      dialog.close();
-      toast(spec.done(result, params));
-      spec.then(result, params);
+      const said = spec.done(result, params);
+      if (said instanceof Node) {
+        end.lastElementChild.remove();
+        end.firstElementChild.textContent = 'Close';
+      } else {
+        dialog.close();
+        toast(said);
+      }
+      if (spec.then) spec.then(result, params);
     },
   });
   if (!inner) return;
@@ -285,35 +291,39 @@ export function readySpec(at) {
 // ----- a gift for everyone -----------------------------------------------------------------
 
 const STACKS_MAX = 10;
+const PLAYERS_MAX = 20;
 
-// The items of one gift, each with its count.
-export function stacks(given = [{}]) {
+// A field of up to `most` rows of the same fields: {title, more, most, specs(given), given}. It
+// reads as a list of the rows' values by name.
+function rowsOf({ title, more: another, most, specs, given = [{}] }) {
   const list = el('div', { class: 'stat-rows' });
   const rows = [];
-  const more = el('button', { type: 'button', class: 'quiet', onclick: () => add().item.focus() }, 'Add another item');
+  const more = el('button', { type: 'button', class: 'quiet', onclick: () => add().fields[0].focus() }, another);
   const settle = () => {
-    more.hidden = rows.length >= STACKS_MAX;
-    rows.forEach((row) => { row.away.disabled = rows.length === 1; });
+    more.hidden = rows.length >= most;
+    rows.forEach((row) => { row.away.hidden = rows.length === 1; });
   };
-  const add = (stack = {}) => {
-    const item = field({ name: 'item', type: 'item', label: 'Item', value: stack.item });
-    const count = field({ name: 'count', type: 'int', label: 'How many', value: stack.count || 1, min: 1, max: META.limits.grant_max });
-    for (const part of [item, count]) part.node.querySelector('label').className = 'unseen';
-    item.node.querySelector('.chosen').hidden = true;
-    const row = { item, count };
-    row.away = el('button', { type: 'button', class: 'bare', 'aria-label': 'Remove this item', onclick: () => {
+  const add = (values = {}) => {
+    const fields = specs(values).map(field);
+    for (const part of fields) {
+      part.node.querySelector('label').className = 'unseen';
+      const chosen = part.node.querySelector('.chosen');
+      if (chosen) chosen.hidden = true;
+    }
+    const row = { fields };
+    row.away = el('button', { type: 'button', class: 'bare', 'aria-label': 'Remove this one', onclick: () => {
       rows.splice(rows.indexOf(row), 1);
       row.node.remove();
       settle();
     } }, icon('close'));
-    row.node = el('div', { class: 'stat-row' }, item.node, count.node, row.away);
+    row.node = el('div', { class: fields.length > 1 ? 'stat-row' : 'stat-row alone' }, fields.map((part) => part.node), row.away);
     rows.push(row);
     list.append(row.node);
     settle();
     return row;
   };
   given.forEach(add);
-  const node = el('div', { class: 'field item' }, el('label', { for: list.querySelector('input').id }, 'Items and how many of each'), list, el('div', {}, more));
+  const node = el('div', { class: 'field item' }, el('label', { for: list.querySelector('input').id }, title), list, el('div', {}, more));
   return { node, read: () => {
     let wrong = null;
     const value = (part) => {
@@ -328,10 +338,106 @@ export function stacks(given = [{}]) {
         return undefined;
       }
     };
-    const items = rows.map((row) => ({ item: value(row.item), count: value(row.count) }));
-    if (wrong) { wrong.focus(); throw new Error('One of the items is not right yet.'); }
-    return items;
+    const values = rows.map((row) => Object.fromEntries(row.fields.map((part) => [part.spec.name, value(part)])));
+    if (wrong) { wrong.focus(); throw new Error('One of these is not right yet.'); }
+    return values;
   } };
+}
+
+// The items of one gift, each with its count.
+export function stacks(given = [{}], kind = undefined) {
+  return rowsOf({
+    title: 'Items and how many of each', more: 'Add another item', most: STACKS_MAX, given,
+    specs: (stack) => [
+      { name: 'item', type: 'item', kind, label: 'Item', value: stack.item },
+      { name: 'count', type: 'int', label: 'How many', value: stack.count || 1, min: 1, max: META.limits.grant_max },
+    ],
+  });
+}
+
+// The players that something goes to; none to ask for when the page knows the player.
+function players({ player }) {
+  if (player) {
+    folk.set(player.id, player.name);
+    return { node: null, read: () => [player.id] };
+  }
+  const rows = rowsOf({
+    title: 'Players', more: 'Add another player', most: PLAYERS_MAX, given: [{ account: last }],
+    specs: ({ account }) => [{ name: 'account', type: 'account', label: 'Player', value: account }],
+  });
+  return { node: rows.node, read: () => [...new Set(rows.read().map(({ account }) => account))] };
+}
+
+const called = (account) => folk.get(Number(account)) || nameOf(account);
+
+// Makes `calls`, [{method, params, what}], one after another, and tells how each went.
+async function giveAll(calls) {
+  const results = [];
+  for (const { method, params, what } of calls) {
+    const reply = await api(method, params);
+    // A claim gift to someone who may not log in is taken and given to nobody.
+    const nobody = reply.ok && reply.result.accounts === 0;
+    results.push({ account: params.account, what, error: reply.ok ? (nobody ? 'They may not log in, so nothing was given.' : null) : sentence(reply.error.message), result: reply.result });
+  }
+  return results.every((one) => one.error) ? { ok: false, error: { message: results[0].error } } : { ok: true, result: results };
+}
+
+function told(results, where) {
+  const bad = results.filter((one) => one.error);
+  return el('div', { class: 'described' },
+    el('p', {}, bad.length ? `${plural(results.length - bad.length, 'gift')} given, ${bad.length} refused.` : `${where}`),
+    el('ul', { class: 'plain-list' }, results.map((one) => el('li', {}, playerLink({ id: one.account, label: called(one.account) }, 'items'), `: ${one.what}. ${one.error || ''}`))));
+}
+
+const counted = ({ item, count }) => `${number(count)} ${itemName(item)}`;
+
+// Several items for one or more players, into their bags.
+function itemsForm(at, prefab) {
+  const who = players(at);
+  const picked = stacks([{ item: prefab }], 'holdable');
+  const inner = form({
+    title: 'Give items', method: 'inventory.grant', submit: 'Give',
+    build: () => ({ accounts: who.read(), items: picked.read() }),
+    send: ({ accounts, items }) => giveAll(accounts.flatMap((account) => items.map((stack) => ({
+      method: 'inventory.grant', params: { account, prefab: stack.item, count: stack.count }, what: counted(stack),
+    })))),
+    done: (results) => told(results, results.every((one) => one.result && one.result.online) ? 'They see it now.' : 'Who is out finds it at their next login.'),
+    then: at.then,
+  });
+  if (inner) inner.prepend(...[who.node, picked.node].filter(Boolean));
+  return inner;
+}
+
+// Several items as one gift in the Claims window of one or more players.
+function giftForm(at) {
+  const who = players(at);
+  const picked = stacks();
+  const inner = form({
+    title: 'Give a gift to claim', method: 'claims.grant_all', submit: 'Give',
+    fields: [
+      { name: 'text', type: 'select', label: 'The line on it', options: LINES },
+      { name: 'days', type: 'int', label: 'Days to claim it', value: 90, min: 1, max: 365 },
+    ],
+    build: (values) => ({ ...values, accounts: who.read(), items: picked.read() }),
+    send: ({ accounts, ...gift }) => giveAll(accounts.map((account) => ({ method: 'claims.grant_all', params: { ...gift, account }, what: gift.items.map(counted).join(', ') }))),
+    done: (results) => told(results, 'It waits in their Claims window.'),
+    then: at.then,
+  });
+  if (inner) inner.prepend(...[who.node, picked.node].filter(Boolean));
+  return inner;
+}
+
+// A whole set of the highest gear and gems, which the server makes for the player's class.
+export function setSpec(at) {
+  return aimed(at, {
+    title: 'Give a full set', text: 'The highest gear and gems, made for the class that they take it with.', method: 'claims.grant_all', submit: 'Give the set',
+    fields: [
+      { name: 'set', type: 'select', label: 'Made for', options: [['physical', 'Physical damage'], ['magic', 'Magic damage']] },
+      { name: 'text', type: 'select', label: 'The line on it', options: LINES },
+      { name: 'days', type: 'int', label: 'Days to claim it', value: 90, min: 1, max: 365 },
+    ],
+    done: (r, p) => (r.accounts ? `The set waits in the Claims window of ${called(p.account)}.` : `${called(p.account)} may not log in, so nothing was given.`),
+  });
 }
 
 function everyone() {
@@ -410,41 +516,68 @@ function oldGear() {
 // ----- the page ----------------------------------------------------------------------------
 
 function item(prefab) {
-  const inner = form(itemSpec({}, prefab));
-  if (prefab && inner) {
-    read('item.search', { query: prefab, kind: 'any', limit: 1 }).then(({ matches }) => {
-      const input = inner.querySelector('.item input');
-      const found = matches.find((m) => m.prefab === prefab);
-      if (!found) return;
-      learn(found);
-      if (input.value === prefab) input.value = itemName(prefab);
-    }, () => {});
-  }
-  return section({ title: 'An item', text: 'It goes into the player\'s bag.' }, inner);
+  return section({ title: 'Items', text: 'They go into the bag of each player.' }, itemsForm({}, prefab));
 }
 
 const KINDS = [
-  ['item', 'Item', 'inventory.grant', item],
+  ['item', 'Items', 'inventory.grant', item],
   ['gear', 'Gear', 'gear.grant', () => [section({ title: 'A hat, face or weapon', text: 'What you leave out is rolled as a drop would be.' }, formOf(gearSpec({}))), oldGear()]],
   ['gem', 'Gem', 'gem.grant', () => section({ title: 'A gem', text: 'What you leave out is rolled as a drop would be.' }, formOf(gemSpec({})))],
+  ['set', 'Full set', 'claims.grant_all', () => section({ title: 'A full set of gear and gems', text: 'The highest gear and gems, made for the class that the player takes it with. It waits in their Claims window.' }, form(setSpec({})))],
   ['money', 'Credits and cubits', 'wallet.grant', () => [
     section({ title: 'Credits or cubits', text: 'The two currencies of the store. They go straight into the player\'s wallet.' }, form(moneySpec({}))),
     actions(takeMoneySpec({})),
   ]],
   ['product', 'Store product', 'store.grant', () => section({ title: 'Something from the store', text: 'The player gets all of it, as if they had bought it, and pays nothing.' }, form(productSpec({})))],
   ['gift', 'Gift to claim', 'claims.grant', () => [
-    section({ title: 'A gift to claim', text: 'It waits in the player\'s Claims window until they take it.' }, form(giftSpec({}))),
+    section({ title: 'A gift to claim', text: 'It waits in the Claims window of each player until they take it. A full bag is no matter.' }, giftForm({})),
     actions(readySpec({})),
   ]],
   ['everyone', 'Everyone', 'claims.grant_all', everyone],
 ];
+
+// ----- giving from anywhere ----------------------------------------------------------------
+
+const WAYS = [
+  ['Items', 'inventory.grant', itemsForm],
+  ['Gear', 'gear.grant', (at) => formOf(gearSpec(at))],
+  ['Gem', 'gem.grant', (at) => formOf(gemSpec(at))],
+  ['Full set', 'claims.grant_all', (at) => form(setSpec(at))],
+  ['Credits and cubits', 'wallet.grant', (at) => form(moneySpec(at))],
+  ['Store product', 'store.grant', (at) => form(productSpec(at))],
+  ['Gift to claim', 'claims.grant_all', giftForm],
+];
+const ways = () => WAYS.filter(([, method]) => can(method));
+
+export const canGive = () => ways().length > 0;
+
+// The window that gives `player`, or whoever the admin chooses there, one thing after another.
+export function openGive(player) {
+  let gave = false;
+  const id = newId('give');
+  const at = { player, then: () => { gave = true; } };
+  const holder = el('div');
+  const choose = ([, , draw], i) => {
+    buttons.forEach((button, n) => button.setAttribute('aria-pressed', String(n === i)));
+    holder.replaceChildren(draw(at));
+  };
+  const buttons = ways().map((way, i) => el('button', { type: 'button', class: 'quiet', onclick: () => choose(way, i) }, way[0]));
+  const dialog = el('dialog', { class: 'ask give', 'aria-labelledby': id },
+    el('h2', { id }, player ? `Give to ${nameOf(player)}` : 'Give'), el('div', { class: 'ways' }, buttons), holder,
+    el('div', { class: 'ask-buttons' }, el('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')));
+  dialog.addEventListener('close', () => { dialog.remove(); if (gave) refresh(); });
+  choose(ways()[0], 0);
+  document.body.append(dialog);
+  meet().catch(() => {});
+  dialog.showModal();
+}
 
 function give({ what = 'item', prefab }) {
   const kinds = KINDS.filter(([, , method]) => can(method));
   const chosen = kinds.find(([key]) => key === what);
   meet().catch(() => {});
   const view = page({
-    title: 'Give', lead: 'Something for one player, or a gift for everyone.',
+    title: 'Give', lead: 'Something for one player or several, or a gift for everyone.',
     tabs: kinds.map(([key, label]) => ({ href: key === 'item' ? '#/give' : `#/give/${key}`, label, current: key === what })),
   },
   chosen ? chosen[3](prefab) : empty('There is nothing of that kind to give.', link('#/give', 'Give an item')),
@@ -466,8 +599,9 @@ export const routes = {
 };
 
 export const places = [
-  { title: 'Give an item', words: 'grant item stack flux glim materials send', href: '#/give', method: 'inventory.grant' },
+  { title: 'Give items', words: 'grant item several stack flux glim materials send', href: '#/give', method: 'inventory.grant' },
   { title: 'Give gear', words: 'grant weapon hat face mask sword bow staff equipment rarity stats', href: '#/give/gear', method: 'gear.grant' },
+  { title: 'Give a full set of gear', words: 'grant maxed best highest gear gems physical magic build', href: '#/give/set', method: 'claims.grant_all' },
   { title: 'Give a gem', words: 'grant gem empowered lesser element tier ability', href: '#/give/gem', method: 'gem.grant' },
   { title: 'Give credits or cubits', words: 'grant money wallet currency coins take back', href: '#/give/money', method: 'wallet.grant' },
   { title: 'Give a store product', words: 'grant shop purchase pack class patron entitlement', href: '#/give/product', method: 'store.grant' },

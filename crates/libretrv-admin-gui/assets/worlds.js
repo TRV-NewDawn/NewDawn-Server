@@ -8,6 +8,7 @@ import { kindOf } from './overview.js';
 import { mapPart } from './maps.js';
 import { goalsPart } from './goals.js';
 import { showcasePart } from './showcase.js';
+import { tabsAt } from './areas.js';
 
 // The names of the zone levels, 0 to 15, which the tiers of the adventure worlds share.
 const LEVELS = ['Novice', 'Adept', 'Elite', 'Master', ...Array.from({ length: 12 }, (_, i) => `Uber ${i + 1}`)];
@@ -43,16 +44,7 @@ function nowhere(back) {
   return empty('Nothing lives at this address.', back);
 }
 
-function areaTabs(current) {
-  const served = [
-    ['', 'Worlds', can('world.list')],
-    ['/events', 'Events', can('challenge.show') || can('pvp.show')],
-    ['/goals', 'Goals', can('goals.list')],
-    ['/showcase', 'Showcase', can('showcase.list')],
-    ['/boards', 'Leaderboards', can('boards.show')],
-  ].filter((tab) => tab[2]);
-  return served.length > 1 ? served.map(([path, label]) => ({ href: `#/worlds${path}`, label, current: path === current })) : [];
-}
+const areaTabs = (current) => tabsAt(`#/worlds${current}`);
 
 // ----- the list ----------------------------------------------------------------------------
 
@@ -686,8 +678,8 @@ export const routes = {
 };
 
 const inWorld = (title, search, method, part = '') => ({ title, words: search, method, href: `#/worlds/choose${part}`, where: 'Worlds, in one world' });
-const EVENTS = { href: '#/worlds/events', where: 'Worlds, events' };
-const RANKS = { href: '#/worlds/boards', where: 'Worlds, leaderboards' };
+const EVENTS = { href: '#/worlds/events', where: 'Events, events' };
+const RANKS = { href: '#/worlds/boards', where: 'Events, leaderboards' };
 
 export const places = [
   { title: 'All worlds', words: 'list hub adventure', method: 'world.list', href: '#/worlds' },
@@ -712,9 +704,9 @@ export const places = [
   { title: 'Stop the challenge', words: 'event contest end', method: 'challenge.stop', ...EVENTS },
   { title: 'PvP matches', words: 'deathmatch arena score', method: 'pvp.show', ...EVENTS },
   { title: 'Open a PvP match', words: 'deathmatch arena battle team', method: 'pvp.open', ...EVENTS },
-  { title: 'Community goals', words: 'goal together ore target progress', method: 'goals.list', href: '#/worlds/goals', where: 'Worlds, goals' },
-  { title: 'Build showcase', words: 'builds cornerstone club world vote picture round moderate', method: 'showcase.list', href: '#/worlds/showcase', where: 'Worlds, showcase' },
-  { title: 'Set a community goal', words: 'goal together target gift', method: 'goals.save', href: '#/worlds/goals', where: 'Worlds, goals' },
+  { title: 'Community goals', words: 'goal together ore target progress', method: 'goals.list', href: '#/worlds/goals', where: 'Events, goals' },
+  { title: 'Build showcase', words: 'builds cornerstone club world vote picture round moderate', method: 'showcase.list', href: '#/worlds/showcase', where: 'Events, showcase' },
+  { title: 'Set a community goal', words: 'goal together target gift', method: 'goals.save', href: '#/worlds/goals', where: 'Events, goals' },
   { title: 'Leaderboards', words: 'rank score top board', method: 'boards.show', ...RANKS },
   { title: 'Clear a leaderboard', words: 'reset score rank cheat', method: 'boards.clear', ...RANKS },
 ];

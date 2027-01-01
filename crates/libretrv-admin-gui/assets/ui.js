@@ -873,6 +873,7 @@ export function field(spec) {
 //   done     what to say or show once it worked: a text, a node, or nothing for the plain result
 //   then     run after it worked; `refresh` draws the page again
 //   extra    a node beside the button
+//   send     makes the calls itself and gives one reply for them all
 //   instead  given the values, does something else than the call and says so with true
 // It is null when trvd does not serve the method to this page.
 
@@ -946,7 +947,7 @@ export function form(spec) {
     }
     submit.disabled = true;
     submit.setAttribute('aria-busy', 'true');
-    const reply = await perform(spec, params);
+    const reply = spec.send ? await spec.send(params) : await perform(spec, params);
     submit.disabled = false;
     submit.removeAttribute('aria-busy');
     if (!reply) return;

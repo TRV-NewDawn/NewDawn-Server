@@ -75,21 +75,21 @@ trvd's audit log has every change it took, whichever tool it came from.
 
 ## What is where
 
-The areas are in the rail at the left; on a phone the first four are at the foot of the screen and the rest under More.
+The areas are in the rail at the left, in groups: players first, then the game, the server and what lies outside the game. On a phone the first four are at the foot of the screen and the rest under More.
 Each opens on what is true now, with the actions below it and those that cannot be undone last. An action asks for its
 values with lists of players, worlds and items, so no id has to be known. The page leaves out what trvd does not serve
 on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 
 | Area | Page | What is there |
 |---|---|---|
-| Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
-| Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
+| Overview | | Who is in and where, what needs an admin, the last changes, and the server's everyday switches: lock logins, back up, reload the settings, restart; `status`, `server.state`, `server.say`, `server.lock`, `server.backup`, `server.reload`, `server.shutdown`. The Give button opens the window described [below](#giving) |
+| Players | Everyone | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names`. Each row has a button that gives that player something |
+| | Trades and market | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
+| Moderation | Inbox | `appeals.list`, `appeals.answer`, `reports.list`, `reports.resolve`: what banned players wrote about their bans and the spam reports, with ready-made replies |
 | | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
-| | Inbox | `appeals.list`, `appeals.answer`, `reports.list`, `reports.resolve`: what banned players wrote about their bans and the spam reports, with ready-made replies |
 | | Bug reports | What players sent from the launcher: `bugs.list`, `bugs.show`, `bugs.set` (open, fixed or closed, and an answer that the player reads), `bugs.delete` |
-| | Links | `watch.links`: a map of players who logged in from the same address, invited one another, or gave another something for nothing in 3 trades or more in 90 days without getting anything back, with the same as a table. At most 60 players, the strongest links first, or those within two steps of one player. An address that more than 8 players used is passed over. It is a hint, not proof, and no address is shown |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
-| | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
+| | Links | `watch.links`: a map of players who logged in from the same address, invited one another, or gave another something for nothing in 3 trades or more in 90 days without getting anything back, with the same as a table. At most 60 players, the strongest links first, or those within two steps of one player. An address that more than 8 players used is passed over. It is a hint, not proof, and no address is shown |
 | One player | Timeline | `account.timeline`: bans, mutes, trade blocks, kicks, notes, spam reports, what admins did, trades, rare drops, contests and signals of cheating in one list by time, for moderators and read-only admins too; `account.sign_ins`: login tickets with their addresses, new devices and changes to the account's security, for admins alone |
 | | Summary | `account.record`, `account.about`, `player.where`, `world.tp`, `economy.flow` |
 | | Moderation | `account.sanctions`, `account.ban`, `account.unban`, `account.mute`, `account.unmute`, `account.trade_block`, `account.trade_unblock`, `account.note`, `account.rename`, `session.kick`, `access.deny` for their addresses; `watch.show` and `watch.review` |
@@ -97,9 +97,9 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Progress | Classes, mastery and the Star Chart: `xp.grant`, `level.set`, `subclass.set`, `mastery.grant`, `mastery.set`, `progression.show`, `progression.set`. Badges, titles, adventures and the story: `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `goldenthread.show`, `goldenthread.set`, `goldenthread.reset`. Star Bar, tomes, rested time, garden, crafting, cornerstone and counters: `daily.set`, `tome.set`, `rested.set`, `garden.list`, `garden.age`, `crafting.skill`, `cornerstone.import` (a file the page reads), `metrics.show`, `metrics.set` |
 | | Logins | `account.setup_code` (a setup or password-reset code), `auth.ticket` (a signed ticket for a test client), their `auth.sessions` and `auth.revoke` |
 | | Account | `account.email` (the address the player proved, and its 2FA), `account.two_factor_off`, `account.privilege`, `account.name_style`, `account.name_style_check` and `account.name_style_set` (the look of the name, with the feature `name_styles`), `world.assign`, `player.command`, `account.snapshots`, `account.restore`, `import.status`, `import.arm`, `import.apply`, `import.cancel`, `import.skip`, `account.export` (a downloaded file), `account.deny`, `account.reset_profile`, `account.delete` |
-| Give | | One tab per kind: `inventory.grant`, `gear.grant`, `gem.grant`, `wallet.grant`, `store.grant`, `claims.grant`, `claims.grant_all`; `item.search` fills the item lists and `name.search` the other names (titles, badges, counters, kits, costumes and more); `gear.restat` shows what it would change before it does |
-| Worlds | List | `world.list`, `world.create` |
-| | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
+| Give | | One tab per kind: `inventory.grant`, `gear.grant`, `gem.grant`, `wallet.grant`, `store.grant`, `claims.grant`, `claims.grant_all`; `item.search` fills the item lists and `name.search` the other names (titles, badges, counters, kits, costumes and more); `gear.restat` shows what it would change before it does. Items go to up to 20 players and up to 10 kinds at a time. `claims.grant_all` gives one player, or everyone, several items or a full set of the highest gear and gems |
+| Worlds | | `world.list`, `world.create` |
+| Events | Challenge and PvP | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
 | | Goals | `goals.list`, `goals.save`, `goals.delete`: what all players work toward together, such as 10 million ore, from when until when, and the gift that those who took part, or every player, get in their Claims window when it is reached. A goal with a gift asks for a second admin where that is on |
 | | Showcase | `showcase.list`, `showcase.picture`, `showcase.open`, `showcase.close`, `showcase.decide`: the rounds in which players show a cornerstone or a club world on the website and vote, one vote per account that has played long enough. Admins open and close a round; admins and moderators look at each build with the picture the server drew of it, and show it to everyone or refuse it with a reason that its player reads |
 | | Leaderboards | `boards.show`, `boards.clear` |
@@ -108,25 +108,27 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
-| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `mods.banned`, `mods.ban`, `mods.allow` (mods that the launcher keeps out of the game, by their Mods hub id, the SHA-256 of the mod or of a file inside it, or the path that such a file replaces) `site.discord_app` (the application that players may show they play under) and `site.next_build` (the build that launchers download ahead), which `/launcher.json` tells the launcher; `site.chat_links` (the sites that links in chat can go to); `site.theme` (the colours of the account site and the launcher); `site.pages` and `site.page_set` (the account site's rules, privacy and terms); `news.list`, `news.save` and `news.delete` (the news and patch notes at `/news`, `/news.rss` and `/api/v1/news`, whose last five `/launcher.json` tells the launcher); `signups.numbers`, by week |
-| | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem` or, with the feature `redeem_page`, on the account page), `invite.reward` and `invite.reward_set` (what a player gets for a friend who came by its invite link and played; feature `invite_links`) |
-| | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
-| | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
-| | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_edit`, `api.app_limit`, `api.app_switch`, `api.app_usage`, `api.app_verify` (players read that the admins know its maker), `api.app_remove`; `api.openid_key` (another key that signs players in on other websites, with the feature `openid`); `api.requests` and `api.request_answer` for the apps that players ask for on `/developer` of the website. An app approved there gets a secret that nobody sees: its player makes one on that page |
-| | Mail | `mail.mailings`, `mail.preview`, `mail.send`, `mail.stop`: news to the players who ticked it on the account page and have a confirmed address. It shows the mail and how many get it, then asks; the send is refused when that number changed. One mail goes out every 30 seconds, at most 500 in 24 hours, each with a link and a `List-Unsubscribe` header that end it. No address is shown. A player's Account tab writes to that player alone through the same methods, at most 5 a day for one player and 30 an hour in all, without the agreement to news. The mail server signs these headers (DKIM), or big mail providers show no button for them |
-| Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.welcome` (the texts of the game's Welcome screen, for players who come in from then on), `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
+| Drops and rules | | `data.files`, `data.show`, `data.check`, `data.save`, `data.restore`: the files of [world data](#drops-and-rules) behind drops, rewards, mobs and prices, with the feature `data_files`. An owner changes, checks and saves them here |
+| Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.welcome` (the texts of the game's Welcome screen, for players who come in from then on), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Features | `feature.list`, `feature.set`: what each feature does and needs, and its switch. Sign-up on the account page, 2FA and the HTTP API are listed too, with a link to where they are set up |
 | | Schedule | `schedule.list`, `schedule.save`, `schedule.pause`, `schedule.delete`: announcements, challenges, PvP, gifts to everyone, sign-ups and restarts at a time, once, daily or weekly, by the clock of a time zone. A task runs with the rights that its author has at that time; who saves it becomes its author, and one may save, pause or delete only what one may do. A gift waits for a second admin when `admins.second` is on. A task whose time passed while trvd was down is skipped, and the log says so |
-| | Webhooks | `webhook.list`, `webhook.save`, `webhook.secret`, `webhook.switch`, `webhook.test`, `webhook.delete`: the https addresses that are told of the events an admin picked ([how they are told](webhooks.md)). The secret is shown once, and the address never again |
-| | Server list | `network.show`, `network.set`: how launchers list this server, and what the Network last said of it ([how it works](network.md)) |
-| | Health | `server.metrics`, `server.net` |
+| | Backups | The copies kept, the last failure and one made now: `backups.list`, `server.backup`. An owner in their own name downloads one (`backups.open`, `backups.read`), which the audit log records |
+| Monitoring | Health | `server.metrics`, `server.net`. Mail, human check, file host, disk space and certificate, each with when it was checked: `server.health`. No mail is sent |
 | | Charts | `server.history`: players in the game, sign-ups, returning players, credits, cubits and flux, and the server's load, over the last 24 hours to the last year. trvd looks once a minute and keeps steps of 5 minutes for 3 days, and hours and days for 400 days, none of them with a player's name. Each chart has its numbers as a table |
 | | Money | `economy.watch`: what each source gave the players and took from them, beside as many days before, and the days that stand out: at least 5 times the median of the 28 days before and at least 1,000 credits, 5,000 cubits or 100,000 flux, once 7 days are known. Each names the five players who moved the most |
-| | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
-| | Services | On the Health page: mail, human check, file host, disk space and certificate, each with when it was checked: `server.health`. No mail is sent |
-| | Backups | The copies kept, the last failure and one made now: `backups.list`, `server.backup`. An owner in their own name downloads one (`backups.open`, `backups.read`), which the audit log records |
+| | Telemetry | `telemetry.report` in four parts (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
+| Staff | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove`; `admins.second`, and what waits for a second admin: `approvals.list`, `approvals.agree`, `approvals.refuse` |
 | | Audit log | `audit.tail`, by kind of change, with who made it |
-| | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove`; `admins.second`, and what waits for a second admin: `approvals.list`, `approvals.agree`, `approvals.refuse` |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `signups.numbers`, by week |
+| | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem` or, with the feature `redeem_page`, on the account page), `invite.reward` and `invite.reward_set` (what a player gets for a friend who came by its invite link and played; feature `invite_links`) |
+| | Blocks | `access.denied`, `access.deny`, `access.undeny`; `mods.banned`, `mods.ban`, `mods.allow` (mods that the launcher keeps out of the game, by their Mods hub id, the SHA-256 of the mod or of a file inside it, or the path that such a file replaces); `site.chat_links` (the sites that links in chat can go to) |
+| | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
+| Website | Looks and texts | `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture); `site.theme` (the colours of the account site and the launcher); `site.pages` and `site.page_set` (the account site's rules, privacy and terms); `site.launcher_colours`; `site.discord_app` (the application that players may show they play under) and `site.next_build` (the build that launchers download ahead), which `/launcher.json` tells the launcher |
+| | News | `news.list`, `news.save` and `news.delete` (the news and patch notes at `/news`, `/news.rss` and `/api/v1/news`, whose last five `/launcher.json` tells the launcher); `updates.list`, `updates.save` and `updates.delete` |
+| | Mail | `mail.mailings`, `mail.preview`, `mail.send`, `mail.stop`: news to the players who ticked it on the account page and have a confirmed address. It shows the mail and how many get it, then asks; the send is refused when that number changed. One mail goes out every 30 seconds, at most 500 in 24 hours, each with a link and a `List-Unsubscribe` header that end it. No address is shown. A player's Account tab writes to that player alone through the same methods, at most 5 a day for one player and 30 an hour in all, without the agreement to news. The mail server signs these headers (DKIM), or big mail providers show no button for them |
+| | Server list | `network.show`, `network.set`: how launchers list this server, and what the Network last said of it ([how it works](network.md)) |
+| Apps and webhooks | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_edit`, `api.app_limit`, `api.app_switch`, `api.app_usage`, `api.app_verify` (players read that the admins know its maker), `api.app_remove`; `api.openid_key` (another key that signs players in on other websites, with the feature `openid`); `api.requests` and `api.request_answer` for the apps that players ask for on `/developer` of the website. An app approved there gets a secret that nobody sees: its player makes one on that page |
+| | Webhooks | `webhook.list`, `webhook.save`, `webhook.secret`, `webhook.switch`, `webhook.test`, `webhook.delete`: the https addresses that are told of the events an admin picked ([how they are told](webhooks.md)). The secret is shown once, and the address never again |
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |
@@ -142,6 +144,31 @@ its method name.
 Activity, at the foot of the rail or under More, lists what the page changed or asked for since it was opened, newest
 first, each with its method, parameters and trvd's JSON result. Reads that only draw a page are left out. The list is in
 the browser alone and empties on a reload; the audit log is the lasting record.
+
+### Giving
+
+The Give button stands on the overview, in each row of the player list and on a player's page. It opens one window for
+items, gear, a gem, a full set, credits and cubits, a store product or a gift to claim, and stays open for the next one.
+When something goes to several players, each player and item is a call of its own (`inventory.grant`,
+`claims.grant_all`), and the window lists which ones trvd refused and why.
+
+### Drops and rules
+
+Each file is a YAML text. trvd has its own copy of every one built in, and reads a file of the same name in
+`world.data_dir` in its place. The page lists them by when a change shows:
+
+- **At once**, in open worlds too: what mobs, chests, boxes, delves and stashes drop, the forge, gear values and the
+  rewards of play.
+- **In new worlds**: mobs, biomes, traps, loot by zone level, tuning and the like. Open worlds keep theirs until they end.
+- **After a restart**: events, challenges, merchants, five-star dungeons, subclasses, new accounts and the delves' plan.
+
+"Check it" (`data.check`) says whether trvd could run with a text and saves nothing. Saving (`data.save`, owners only)
+checks it again, refuses it when someone else saved the file meanwhile, and keeps the text before it, which
+`data.restore` brings back; it also goes back to the built-in one. A file of yours hides later changes of the built-in
+one: the page marks such files after an update, and shows the difference.
+
+The folder has to be one that trvd may write to, such as `/var/lib/trvd/data`. In a terminal: `trvctl data list`,
+`show`, `check`, `save` and `restore`.
 
 ### Who can sign up
 

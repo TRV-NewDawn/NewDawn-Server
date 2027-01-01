@@ -12,24 +12,19 @@ import * as clubs from './clubs.js';
 import * as access from './access.js';
 import * as server from './server.js';
 import * as tools from './tools.js';
+import * as data from './data.js';
+import { areaAt, menu } from './areas.js';
 import { roleName } from './admins.js';
 
-// An area shows when trvd serves one of `needs` to this page.
-const AREAS = [
-  { key: '', label: 'Overview', icon: 'overview', module: overview, needs: ['status'] },
-  { key: 'players', label: 'Players', icon: 'players', module: players, needs: ['account.list'] },
-  { key: 'give', label: 'Give', icon: 'give', module: give, needs: ['inventory.grant'] },
-  { key: 'worlds', label: 'Worlds', icon: 'worlds', module: area, needs: ['world.list'] },
-  { key: 'clubs', label: 'Clubs', icon: 'clubs', module: clubs, needs: ['club.list'] },
-  { key: 'access', label: 'Access', icon: 'access', module: access, needs: ['auth.status', 'access.denied', 'api.status'] },
-  { key: 'server', label: 'Server', icon: 'server', module: server, needs: ['server.state'] },
-  { key: 'tools', label: 'Test tools', icon: 'tools', module: tools, needs: ['puppet.list'] },
-];
+// The modules that draw the pages; areas.js says where each page stands in the menu.
+const MODULES = [overview, players, give, area, clubs, data, access, server, tools];
 // How many areas the bar at the foot of a phone holds beside More.
 const ON_PHONE = 4;
 
 const view = document.getElementById('view');
-let mine = AREAS;
+// The menu of what trvd serves: [title, areas] by group.
+let groups = [];
+const mine = () => groups.flatMap(([, areas]) => areas);
 
 // ----- addresses ---------------------------------------------------------------------------
 
@@ -43,7 +38,7 @@ function here() {
 // optional when they end in '?'. A fixed word wins over a ':name'.
 function find(parts) {
   let best = null;
-  for (const { key, module } of mine) {
+  for (const module of MODULES) {
     for (const [path, make] of Object.entries(module.routes)) {
       const wanted = path.split('/').filter(Boolean);
       const needed = wanted.filter((w) => !w.endsWith('?')).length;
@@ -55,10 +50,10 @@ function find(parts) {
         fixed += 1;
         return w === parts[i];
       });
-      if (fits && (!best || fixed > best.fixed)) best = { fixed, area: key, draw: () => make(params) };
+      if (fits && (!best || fixed > best.fixed)) best = { fixed, draw: () => make(params) };
     }
   }
-  return best;
+  return best && { ...best, area: (areaAt(parts) || {}).key };
 }
 
 let started = false;
@@ -92,7 +87,7 @@ function draw() {
   document.querySelectorAll('[data-area]').forEach((a) => {
     if (found && a.dataset.area === found.area) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  document.getElementById('more-button').classList.toggle('on', !!found && mine.findIndex((a) => a.key === found.area) >= ON_PHONE);
+  document.getElementById('more-button').classList.toggle('on', !!found && mine().findIndex((a) => a.key === found.area) >= ON_PHONE);
 }
 
 // Draws the same page again from trvd's state. The one in sight stays until the new one is whole.
@@ -230,14 +225,16 @@ function light(old, node) {
 // ----- the rail ----------------------------------------------------------------------------
 
 function areaLink(item, extra) {
-  return el('a', { href: `#/${item.key}`, 'data-area': item.key, class: extra }, icon(item.icon), el('span', {}, item.label));
+  return el('a', { href: item.href, 'data-area': item.key, class: extra }, icon(item.icon), el('span', {}, item.label));
 }
 
 function buildNav() {
   const more = document.getElementById('more');
-  document.getElementById('nav').replaceChildren(...mine.map((item, i) => areaLink(item, i >= ON_PHONE ? 'spare' : undefined)),
+  const all = mine();
+  const headed = (title, links) => [title && links.length ? el('p', { class: 'group' }, title) : null, links];
+  document.getElementById('nav').replaceChildren(...groups.flatMap(([title, areas]) => headed(title, areas.map((item) => areaLink(item, all.indexOf(item) >= ON_PHONE ? 'spare' : undefined)))).flat().filter(Boolean),
     el('button', { type: 'button', id: 'more-button', onclick: () => more.showModal() }, icon('more'), el('span', {}, 'More')));
-  more.replaceChildren(el('nav', { 'aria-label': 'More areas' }, mine.slice(ON_PHONE).map((item) => areaLink(item)),
+  more.replaceChildren(el('nav', { 'aria-label': 'More areas' }, groups.map(([title, areas]) => headed(title, areas.filter((item) => all.indexOf(item) >= ON_PHONE).map((item) => areaLink(item)))),
     el('button', { type: 'button', onclick: () => { more.close(); openActivity(); } }, icon('history'), el('span', {}, 'Activity'))));
   more.addEventListener('click', (event) => { if (event.target === more || event.target.closest('a')) more.close(); });
 }
@@ -292,8 +289,8 @@ async function search() {
   if (!query) { close(); return; }
   const [all, rooms] = await Promise.all([people().catch(() => []), can('world.list') ? worlds().catch(() => []) : []]);
   if (asked !== turn) return;
-  const places = mine.flatMap(({ module, label }) => module.places.filter((p) => !p.method || can(p.method)).map((p) => ({ ...p, area: label })));
-  const groups = [
+  const places = MODULES.flatMap((module) => module.places).filter((p) => !p.method || can(p.method)).map((p) => ({ ...p, area: (areaAt(p.href.slice(2).split('/').filter(Boolean)) || {}).label }));
+  const found = [
     ['Players', all.filter((p) => match(`${p.name} ${p.login || ''} ${p.id}`, query)).slice(0, 6)
       .map((p) => ({ title: p.name, text: p.session ? `in ${p.session.world || 'a world'}` : 'out', href: `#/players/${p.id}` }))],
     ['Worlds', rooms.filter((w) => match(w.name, query)).slice(0, 5)
@@ -301,18 +298,18 @@ async function search() {
     ['Actions', places.filter((p) => match(`${p.title} ${p.words || ''} ${p.method || ''}`, query)).slice(0, 8)
       .map((p) => ({ title: p.title, text: p.where || p.area, href: p.href }))],
   ];
-  show(groups, query);
+  show(found, query);
   if (query.length < 3 || !can('item.search') || !can('inventory.grant')) return;
   const items = await read('item.search', { query, kind: 'any', limit: 5 }).catch(() => ({ matches: [] }));
   if (asked !== turn) return;
-  groups.push(['Items', items.matches.map((m) => ({ title: m.name || m.prefab, text: 'give this', href: `#/give/item/${encodeURIComponent(m.prefab)}` }))]);
-  show(groups, query);
+  found.push(['Items', items.matches.map((m) => ({ title: m.name || m.prefab, text: 'give this', href: `#/give/item/${encodeURIComponent(m.prefab)}` }))]);
+  show(found, query);
 }
 
-function show(groups, query) {
+function show(found, query) {
   let n = 0;
   const leave = (href) => (event) => { event.preventDefault(); box.value = ''; close(); box.blur(); if (location.hash === href) draw(); else location.hash = href; };
-  const nodes = groups.filter(([, list]) => list.length).flatMap(([title, list]) => [
+  const nodes = found.filter(([, list]) => list.length).flatMap(([title, list]) => [
     el('li', { role: 'presentation', class: 'match-head' }, title),
     ...list.map((hit) => el('li', { role: 'option', id: `find-${n++}`, 'aria-selected': 'false', onmousedown: leave(hit.href) }, el('strong', {}, hit.title), ' ', el('span', {}, hit.text))),
   ]);
@@ -339,7 +336,7 @@ document.addEventListener('keydown', (event) => {
 // ----- start -------------------------------------------------------------------------------
 
 begin().then(() => {
-  mine = AREAS.filter((item) => item.needs.some(can));
+  groups = menu();
   buildNav();
   window.addEventListener('hashchange', draw);
   document.addEventListener('redraw', () => { redraw(); serverLine(); });

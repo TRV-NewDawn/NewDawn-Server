@@ -10,6 +10,8 @@ import * as items from './items.js';
 import * as progress from './progress.js';
 import { inboxPage } from './inbox.js';
 import { timeline } from './timeline.js';
+import { tabsAt } from './areas.js';
+import { canGive, openGive } from './give.js';
 import { writeMail } from './mail.js';
 import { linksPage, mapLink } from './links.js';
 import { nameStyle } from './namestyle.js';
@@ -144,15 +146,7 @@ const TRADES = ['trade.list', 'trade.history', 'market.list'];
 const INBOX = ['appeals.list', 'reports.list'];
 
 export function areaPage(title, lead, current, ...children) {
-  const tabs = [
-    { href: '#/players', label: 'Everyone' },
-    can('sanctions.list') ? { href: '#/players/held', label: 'Bans and mutes' } : null,
-    INBOX.some(can) ? { href: '#/players/reports', label: 'Inbox' } : null,
-    can('bugs.list') ? { href: '#/players/bugs', label: 'Bug reports' } : null,
-    can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
-    can('watch.links') ? { href: '#/players/links', label: 'Links' } : null,
-    TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
-  ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
+  const tabs = tabsAt(current);
   const view = page({ title, lead, tabs }, children);
   const inbox = view.querySelector('.tabs a[href="#/players/reports"]');
   if (inbox) Promise.all(INBOX.filter(can).map((method) => read(method, { all: false }))).then((lists) => {
@@ -330,6 +324,7 @@ function listPage({ section: part } = {}) {
     rows: all, filter: true, compact: true,
     open: (p) => `#/players/${p.id}${wanted ? `/${wanted.key}` : ''}`,
     none: 'Nobody has an account yet. Players show here once they have signed up.',
+    buttons: canGive() && !wanted ? (p) => el('button', { type: 'button', class: 'quiet', onclick: () => openGive(p) }, 'Give') : undefined,
     views: [
       ['In now', (p) => p.session],
       ['Banned', (p) => p.banned],
@@ -824,7 +819,7 @@ function inForce(p, [history, denied]) {
   }
   const blocked = (denied || []).filter((ban) => ban.account && ban.account.id === p.id);
   if (!denied) rows.push(el('li', {}, el('span', {}, 'The blocked addresses did not load')));
-  if (blocked.length) rows.push(el('li', {}, el('span', {}, el('strong', {}, 'Blocked'), ` from ${plural(blocked.length, 'address', 'addresses')} they logged in from`), link('#/access', 'Review')));
+  if (blocked.length) rows.push(el('li', {}, el('span', {}, el('strong', {}, 'Blocked'), ` from ${plural(blocked.length, 'address', 'addresses')} they logged in from`), link('#/access/blocks', 'Review')));
   if (history.reports_open) rows.push(el('li', {}, el('span', {}, `${plural(history.reports_open, 'spam report')} open against them`), link('#/players/reports', 'Read')));
   return rows.length ? el('ul', { class: 'rows' }, rows) : empty(`Nothing holds ${p.name} back.`);
 }
@@ -1216,6 +1211,7 @@ function playerPage({ id, section: part = '' }) {
       if (!panel.hidden && panel.querySelector('input')) panel.querySelector('input').focus();
     } }, 'Move to a world') : null;
     buttons.replaceChildren(...[
+      canGive() ? el('button', { type: 'button', class: 'main', onclick: () => openGive(p) }, 'Give') : null,
       move,
       session ? quick({
         title: 'Kick', kind: 'quiet apart', method: 'session.kick', fixed: { account: p.id },

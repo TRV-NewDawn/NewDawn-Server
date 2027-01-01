@@ -7,6 +7,7 @@ import { launcherColours } from './network.js';
 import { bannedMods, discordApp, linksInChat, news, nextBuild, pagePlaces, sitePages, updates } from './pages.js';
 import { openSetup, ready } from './setup.js';
 import { mailPart } from './mail.js';
+import { areaPage } from './areas.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
 const CODE_USES_MAX = 1000;
@@ -17,21 +18,7 @@ const REPLY_MAX = 300;
 const NAME_MAX = 64;
 const STACKS_MAX = 10;
 
-const TABS = [
-  ['', 'Sign-ups', 'auth.status'],
-  ['codes', 'Codes', 'invite.list'],
-  ['blocks', 'Blocked addresses', 'access.denied'],
-  ['logins', 'Logins', 'auth.sessions'],
-  ['apps', 'Apps', 'api.status'],
-  ['mail', 'Mail', 'mail.mailings'],
-];
-
-function frame(current, lead, ...parts) {
-  return page({
-    title: 'Access', lead,
-    tabs: TABS.filter(([, , method]) => can(method)).map(([key, label]) => ({ href: key ? `#/access/${key}` : '#/access', label, current: key === current })),
-  }, parts);
-}
+const frame = (current, lead, ...parts) => areaPage(current ? `#/access/${current}` : '#/access', lead, ...parts);
 
 // A part of a page that can be loaded again by itself, so that a code shown once stays in sight.
 function live(get, draw) {
@@ -217,22 +204,20 @@ function access() {
   }));
 }
 
-function settings() {
-  return [
-    section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
+const settings = () => section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 }));
+
+function site() {
+  return frame('site', 'How the account web page and the launcher look, and what they say.',
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
     can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
-    news(),
-    updates(),
-    bannedMods(),
     launcherColours(),
     discordApp(),
     nextBuild(),
-    linksInChat(),
-    sitePages(),
-  ];
+    sitePages());
 }
+
+const newsPage = () => frame('news', 'What the website and the launcher tell players.', news(), updates());
 
 function numbers({ counted_since: since, weeks }) {
   return [
@@ -464,7 +449,7 @@ function blocks() {
     list.again();
   } }, 'Show lifted and ended ones too');
   const until = (params) => (params.minutes ? `for ${duration(params.minutes * 60)}` : 'until you lift it');
-  return frame('blocks', 'Internet addresses that nobody can play or sign up from.',
+  return frame('blocks', 'Internet addresses that nobody can play from, mods that the launcher turns off, and where links in chat may go.',
     section({ title: 'Blocked addresses', actions: [button] }, list.node),
     can('access.deny') ? section({ title: 'Block an address', text: 'To keep one player out, ban them as well: their address can change, and others in the same house share it.' }, actions(
       {
@@ -480,7 +465,9 @@ function blocks() {
         build: denied,
         confirm: (params) => ({ title: 'Block every address this player used?', text: `They leave at once if they are in, and so does anyone else at those addresses. Nobody can connect from there ${until(params)}.`, button: 'Block' }),
         done: blocked, then: refresh,
-      })) : null);
+      })) : null,
+    bannedMods(),
+    linksInChat());
 }
 
 // ----- logins ------------------------------------------------------------------------------
@@ -730,14 +717,14 @@ function apps() {
 
 const mail = () => frame('mail', 'News to the players who agreed to it on their account page. Write to one player from their own page.', mailPart());
 
-export const routes = { 'access/mail': mail, access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
+export const routes = { 'access/site': site, 'access/news': newsPage, 'access/mail': mail, access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
 
 export const places = [
   { title: 'Who can sign up', words: 'signup sign-ups register registration open invite only close new players approval approve account web page', href: '#/access', method: 'auth.signup' },
   { title: 'Mail server for sign-up codes', words: 'email smtp verification code turnstile cloudflare captcha human check setup', href: '#/access', method: 'mail.set' },
   { title: 'Mail to players', words: 'news newsletter email write send mailing', href: '#/access/mail', method: 'mail.mailings' },
-  { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
-  { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
+  { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access/site', method: 'server.notice' },
+  { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access/site', method: 'server.banner' },
   ...pagePlaces,
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
   { title: 'Sign-ups by week', words: 'numbers statistics funnel new players stay retention', href: '#/access', method: 'signups.numbers' },

@@ -1,7 +1,7 @@
 # Webhooks
 
 With the feature `webhooks` on, trvd tells other programs what happens on the server. An admin adds an https address on
-the admin page under Server > Webhooks, or with `trvctl webhook add`, which reads the address from its input, and picks the
+the admin page under Apps and webhooks, or with `trvctl webhook add`, which reads the address from its input, and picks the
 kinds of events. There are at most 10. The kinds are those of the app feed ([API](api.md)): `rare_drop`, `contest_won`,
 `server_up` and `server_down` are public; the others name players and their bans, reports or sign-ins, so send those only to
 a place that staff alone read.

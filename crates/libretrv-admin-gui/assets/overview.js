@@ -2,6 +2,8 @@
 import {
   can, columns, duration, el, empty, form, link, load, me, nameOf, page, people, plate, plural, quick, read, refresh, section, when, words, worlds,
 } from './ui.js';
+import { endingSpec, lockSpecs, reloadSpec } from './controls.js';
+import { ask, canGive, openGive } from './give.js';
 
 const KINDS = {
   hub: 'Meeting place', run: 'Made for one run or match', tower_lobby: 'Shadow Tower lobby', club: 'Club world', sky_realm: 'Sky Realm',
@@ -107,7 +109,7 @@ const DONE = {
   'gear.grant': 'Gave @ gear', 'gem.grant': 'Gave @ a gem', 'inventory.grant': 'Gave @ an item', 'inventory.remove': 'Took an item from @', 'invite.create': 'Made an invite code', 'invite.link': '@ made an invite link', 'invite.reward': '@ got the reward for a friend', 'invite.reward_set': 'Changed the reward for invited friends',
   'invite.revoke': 'Revoked a code', 'level.set': 'Set a class level of @', 'mastery.grant': 'Gave @ mastery', 'mastery.set': 'Set the mastery of @', 'mob.spawn': 'Spawned creatures beside @',
   'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'bugs.set': 'Answered a bug report', 'bugs.delete': 'Deleted a bug report', 'appeals.answer': 'Replied to the appeal of @', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'backups.open': 'Downloaded a backup', 'server.lock': 'Switched the login lock',
-  'server.motd': 'Changed the message of the day', 'server.welcome': 'Changed the welcome screen', 'server.notice': 'Changed the notice on the account page', 'site.page_set': 'Changed the rules, privacy or terms page', 'site.theme': 'Changed the theme', 'site.discord_app': 'Changed the Discord status of the launcher', 'site.launcher_colours': 'Changed the launcher\'s colours', 'network.set': 'Changed how the server list shows the server', 'site.next_build': 'Changed the build that players download ahead', 'site.chat_links': 'Changed the sites that links in chat can go to', 'mods.ban': 'Banned a mod', 'mods.allow': 'Allowed a banned mod again', 'news.save': 'Wrote news for the website', 'news.delete': 'Deleted news from the website', 'updates.save': 'Wrote in the update log', 'updates.delete': 'Deleted from the update log', 'bench.set': 'Ran a load test', 'bench.stop': 'Stopped the load test', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
+  'server.motd': 'Changed the message of the day', 'server.welcome': 'Changed the welcome screen', 'server.notice': 'Changed the notice on the account page', 'site.page_set': 'Changed the rules, privacy or terms page', 'site.theme': 'Changed the theme', 'site.discord_app': 'Changed the Discord status of the launcher', 'site.launcher_colours': 'Changed the launcher\'s colours', 'network.set': 'Changed how the server list shows the server', 'site.next_build': 'Changed the build that players download ahead', 'site.chat_links': 'Changed the sites that links in chat can go to', 'mods.ban': 'Banned a mod', 'mods.allow': 'Allowed a banned mod again', 'news.save': 'Wrote news for the website', 'news.delete': 'Deleted news from the website', 'updates.save': 'Wrote in the update log', 'updates.delete': 'Deleted from the update log', 'bench.set': 'Ran a load test', 'bench.stop': 'Stopped the load test', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'data.save': 'Changed the data file @', 'data.restore': 'Took back changes to the data file @', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
   'store.grant': 'Gave @ a store product', 'titles.grant': 'Changed the titles of @', 'wallet.grant': 'Changed the wallet of @', 'world.create': 'Made the world @', 'world.delete': 'Removed the world @',
   'world.protect': 'Protected an area of @', 'world.unprotect': 'Unprotected an area of @', 'world.pvp': 'Switched PvP in @', 'world.protection': 'Switched protection in @', 'world.regenerate': 'Made the ground of @ anew',
   'world.reset': 'Discarded the block edits of @', 'world.tp': 'Moved @ to another place', 'xp.grant': 'Gave @ experience',
@@ -161,13 +163,28 @@ function overview({ open = false } = {}) {
   if (line && open) setTimeout(type);
   const view = page({
     title: 'Overview', lead: el('span', { class: 'kept-current', role: 'status' }, 'Refreshes by itself.'),
-    actions: [el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh'), speak],
+    actions: [el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh'), canGive() ? el('button', { type: 'button', class: 'quiet', onclick: () => openGive() }, 'Give') : null, speak],
   }, line,
-  load(get, (both) => el('div', { class: 'page' }, board(both), columns(
+  load(get, (both) => el('div', { class: 'page' }, board(both), can('server.lock') ? section({ title: 'Controls' }, load(() => read('server.state'), controls, { lines: 1 })) : null, columns(
     section({ title: 'Needs you' }, load(waiting, needs)),
     can('audit.tail') ? section({ title: 'Lately', actions: [link('#/server/audit', 'All of it')] }, load(() => auditEntries({ n: 7 }), lately)) : null)), { lines: 6 }));
   view.querySelector('h1').replaceChildren(title);
   return view;
+}
+
+// The everyday switches of the server, each at once or after one question.
+function controls(state) {
+  const open = (label, spec) => (can(spec.method) ? el('button', { type: 'button', class: 'quiet', onclick: () => ask({ then: refresh, ...spec }) }, label) : null);
+  const [lock] = lockSpecs(state);
+  const buttons = [
+    quick({ ...lock, confirm: state.locked ? undefined : { title: 'Lock logins?', text: lock.text, button: 'Lock', danger: false } }),
+    quick({ title: 'Back up now', method: 'server.backup', done: () => 'Backed up.', then: refresh }),
+    open('Reload settings', reloadSpec()),
+    open('Restart', endingSpec(true)),
+    can('challenge.start') ? link('#/worlds/events', 'Start a challenge') : null,
+    can('server.motd') ? link('#/server', 'All controls') : null,
+  ].filter(Boolean);
+  return el('div', { class: 'controls' }, buttons);
 }
 
 export const routes = { '': overview, say: () => overview({ open: true }) };
