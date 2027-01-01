@@ -4237,7 +4237,15 @@ impl Registry {
         Ok(ObjectPlacement { object, events })
     }
 
-    /// Removes a player's own object at `cell`.
+    /// Whether `session`'s player may take `object` of its world away (`Instance::may_take`).
+    #[must_use]
+    pub fn may_take(&self, session: SessionId, object: &ObjectView) -> bool {
+        (self.account_in(session).ok()).is_some_and(|(world, account)| {
+            (self.instance(world)).is_some_and(|instance| instance.may_take(account, object))
+        })
+    }
+
+    /// Removes the object at `cell`, which the player may take; its item is the player's.
     pub fn remove_object(
         &mut self,
         store: &mut Store,

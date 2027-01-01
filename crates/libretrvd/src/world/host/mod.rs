@@ -8159,9 +8159,9 @@ impl WorldHost {
         }
     }
 
-    /// The block tool broke the placed object on `pos` at `now`: its owner takes it
-    /// away (not audited) and gets its item back ([`Registry::remove_object`]); an admin takes
-    /// anyone's, audited as the server naming the account, for nothing.
+    /// The block tool broke the placed object on `pos` at `now`: its owner, or who builds in that
+    /// zone of a club's world, takes it away (not audited) and gets its item
+    /// ([`Registry::remove_object`]); an admin takes anyone's, audited as the server naming the account, for nothing.
     fn break_object(
         &mut self,
         store: &mut Store,
@@ -8177,18 +8177,18 @@ impl WorldHost {
             return;
         };
         self.registry.forget_wear(world, build::block_pos(pos));
-        if object.owner == Some(account) {
+        if self.registry.may_take(session, &object) {
             match self
                 .registry
                 .remove_object(store, session, build::block_pos(pos), now)
             {
                 Ok(removal) => {
-                    debug!(session = %session, object = %object.id, "object picked up by its owner");
+                    debug!(session = %session, object = %object.id, "object picked up");
                     self.route(removal.events, None);
                     return;
                 }
                 Err(error) => {
-                    debug!(session = %session, %error, "the owner's pick-up was refused");
+                    debug!(session = %session, %error, "a pick-up was refused");
                     self.count_refused(&error);
                 }
             }
@@ -8211,7 +8211,7 @@ impl WorldHost {
             }
         } else {
             // The client took the cell the object holds away itself: it gets it back.
-            debug!(session = %session, "not the player's object; it stays");
+            debug!(session = %session, "not the player's to take; it stays");
             self.show_cells(&[session], world, &[pos]);
         }
     }

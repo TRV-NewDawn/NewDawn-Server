@@ -17,7 +17,7 @@ use tracing::{debug, debug_span, info, trace, warn};
 use crate::attack::{self, AttackReach};
 use crate::block::Block;
 use crate::block_kinds;
-use libretrv_content::tables::{DamageInfo, InstaGrower, prefab_key};
+use libretrv_content::tables::{DamageInfo, InstaGrower, MINING_DAMAGE_TYPE, prefab_key};
 
 use crate::abilities::{Interaction, Prediction};
 use crate::ability_entities::{NO_AGGRO, Target};
@@ -2884,15 +2884,27 @@ impl Instance {
         Ok(target)
     }
 
-    /// Checks that `editor` may remove the object at `pos`: there is one, it is the editor's own,
-    /// and the guard lets the editor change the cell. Returns its id.
+    /// Whether the player of `account` may take `object` away: its own, and in a club's world any
+    /// player's in a zone it may build in, so that what somebody who left had placed can go.
+    pub(crate) fn may_take(&self, account: AccountId, object: &ObjectView) -> bool {
+        let cause = EditCause::Damage(MINING_DAMAGE_TYPE);
+        let builds =
+            || (self.club_access()).is_some_and(|club| club.allows(account, object.cell, cause));
+        object
+            .owner
+            .is_some_and(|owner| owner == account || builds())
+    }
+
+    /// Checks that `editor` may remove the object at `pos`: there is one, it is the editor's to
+    /// take ([`Instance::may_take`]), and the guard lets the editor change the cell. Returns its
+    /// id.
     pub(crate) fn check_object_removal(
         &self,
         editor: AccountId,
         pos: BlockPos,
     ) -> Result<ObjectId, RejectReason> {
         let object = self.object_at(pos).ok_or(RejectReason::NoObject)?;
-        if object.owner != Some(editor) {
+        if !self.may_take(editor, object) {
             return Err(RejectReason::NotOwner);
         }
         guard::authorize_object(&self.rules(), Some(editor), pos)?;
@@ -7005,7 +7017,8 @@ impl Instance {
     }
 
     /// One hit of the block tool `tool` at `now` by the player of `session` on the placed objects
-    /// standing on `positions`. It hits those it may take (its own, or any when `takes_any`).
+    /// standing on `positions`. It hits those it may take ([`Instance::may_take`], or any when
+    /// `takes_any`).
     /// Each wears down against the maximum of the cell it holds (crate::objects,
     /// [`block_kinds::max_health`]). Else it wears against tuning.yaml's `wear.object_max_health`
     /// (crate::wear).
@@ -7023,7 +7036,7 @@ impl Instance {
         for &pos in positions {
             let takes = self
                 .object_at(pos)
-                .is_some_and(|object| takes_any || object.owner == Some(account));
+                .is_some_and(|object| takes_any || self.may_take(account, object));
             if !takes {
                 continue;
             }

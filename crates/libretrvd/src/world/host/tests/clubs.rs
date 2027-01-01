@@ -253,6 +253,42 @@ fn ranks_build_in_club_world() {
     assert!(place(&mut f, MASTER, in_vault).is_err());
 }
 
+/// What a player placed in a club's world is taken away by whoever builds there, so that the things
+/// of one who left can go; by no visitor, and nobody takes the server's own.
+#[test]
+fn builders_take_up_each_others_objects() {
+    const OBJECT: &str = "placeable/deco/placeholder_plant";
+    let (mut f, [master, member, _], _, world, _) = clubs_fixture();
+    let visitor = f.account("Zqvisitor");
+    for (session, account) in [(MASTER, master), (MEMBER, member), (VISITOR, visitor)] {
+        join_in(&mut f, world, session, account);
+    }
+    let (at, _) = beside_spawn(&f, world, 3);
+    let (own, _) = beside_spawn(&f, world, 5);
+    let spec = libretrv_world::ObjectSpec {
+        path: OBJECT.to_owned(),
+        cell: own,
+        rotation: 0,
+        tilt: 0,
+    };
+    (f.host.registry).stand_object(&mut f.store, world, &spec);
+    (f.host.registry)
+        .place_object(&mut f.store, SessionId(MEMBER), OBJECT, at, 0)
+        .unwrap();
+    let take = |f: &mut Fixture, session, cell| {
+        let now = Instant::now();
+        let taken = (f.host.registry).remove_object(&mut f.store, SessionId(session), cell, now);
+        match taken {
+            Ok(_) => Ok(()),
+            Err(WorldError::EditRejected(EditRejection { reason, .. })) => Err(reason),
+            Err(other) => panic!("not a refusal: {other}"),
+        }
+    };
+    assert_eq!(take(&mut f, VISITOR, at), Err(RejectReason::NotOwner));
+    assert_eq!(take(&mut f, MASTER, own), Err(RejectReason::NotOwner));
+    assert_eq!(take(&mut f, MASTER, at), Ok(()));
+}
+
 /// A visitor, an account with no place in the club, enters the club's world under rank 0 and
 /// builds nothing there: the client holds no record of a club it is not in (`FUN_1402357c0`,
 /// `FUN_1407ce160`).
