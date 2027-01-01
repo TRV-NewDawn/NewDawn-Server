@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use libretrv_content::kiwi::Cell;
+use libretrv_store::AccountId;
 
 use crate::block::{Block, BlockCatalog};
 use crate::block_kinds::{self, CellClass};
@@ -262,6 +263,8 @@ pub struct Blocks<'a> {
     /// Whether the open variant of the map columns is in force (the protection switch is off): the
     /// variant [`Terrain::solid`] collides with, while [`Blocks::cell_at`] is told its own.
     open: bool,
+    /// Who may change them where, in a club's world.
+    club: Option<guard::ClubAccess<'a>>,
 }
 
 impl<'a> Blocks<'a> {
@@ -289,7 +292,27 @@ impl<'a> Blocks<'a> {
             liquids,
             catalog,
             open,
+            club: None,
         }
+    }
+
+    /// The same of a club's world, whose ranks and zones `club` gives.
+    pub(crate) fn of_club(self, club: Option<guard::ClubAccess<'a>>) -> Self {
+        Self { club, ..self }
+    }
+
+    /// Whether a club's world lets a hit of `tool` by the player of `account`, or by nobody's,
+    /// change the block at `pos`; any other world does.
+    pub(crate) fn club_allows(
+        &self,
+        account: Option<AccountId>,
+        pos: BlockPos,
+        tool: BlockTool,
+    ) -> bool {
+        self.club.is_none_or(|club| {
+            let cause = EditCause::Damage(tool.damage_type);
+            account.is_some_and(|account| club.allows(account, pos, cause))
+        })
     }
 
     /// The block visible at `pos` ([`crate::Instance::block_at`]): air where the server made it so.

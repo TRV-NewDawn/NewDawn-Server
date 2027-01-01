@@ -788,6 +788,18 @@ pub(crate) struct ClubWorld {
     pub(crate) services: [EntityId; 4],
 }
 
+impl ClubWorld {
+    /// Who may build where in it.
+    fn access(&self) -> guard::ClubAccess<'_> {
+        guard::ClubAccess {
+            club: self.club,
+            book: &self.book,
+            template: &self.template,
+            zones: &self.zones,
+        }
+    }
+}
+
 impl fmt::Debug for Instance {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Instance")
@@ -1099,12 +1111,7 @@ impl Instance {
 
     /// The building rights of this world, a club's ([`guard::ClubAccess`]).
     fn club_access(&self) -> Option<guard::ClubAccess<'_>> {
-        self.club.as_ref().map(|world| guard::ClubAccess {
-            club: world.club,
-            book: &world.book,
-            template: &world.template,
-            zones: &world.zones,
-        })
+        self.club.as_ref().map(ClubWorld::access)
     }
 
     /// The place of `account` in this world's club, `None` outside a club's world (the
@@ -1463,6 +1470,7 @@ impl Instance {
             (&self.content.blocks, self.content.data.liquids()),
             self.is_open(),
         )
+        .of_club(self.club_access())
     }
 
     /// The blocks its map columns are made of ([`crate::motion::MadeBlocks`]); `None` for a world of
@@ -6909,15 +6917,14 @@ impl Instance {
     ) -> Result<ToolHits, WorldError> {
         let (hitter, account) = self.hitter(session)?;
         // In a club's world its policy is the client's gate too (crate::guard::ClubAccess).
-        let club = self.club_access();
-        let cause = EditCause::Damage(tool.damage_type);
+        let blocks = self.blocks();
         // What the client's gates let the tool hit, and the maximum of each; the wear changes
         // neither, so they are read before the hits are kept.
         let targets: Vec<(BlockPos, u32)> = positions
             .iter()
             .copied()
             .filter(|&pos| self.object_at(pos).is_none() && !self.block_at(pos).is_air())
-            .filter(|&pos| club.is_none_or(|club| club.allows(account, pos, cause)))
+            .filter(|&pos| blocks.club_allows(Some(account), pos, tool))
             .filter_map(|pos| Some((pos, self.tool_max_health(pos, hitter, tool)?)))
             .collect();
         let mut hits = Vec::new();

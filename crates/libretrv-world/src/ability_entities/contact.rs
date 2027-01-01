@@ -430,6 +430,10 @@ impl Sim {
             damage,
             damage_type: attack.damage_type,
         };
+        let player = session.and_then(|session| self.players.get(&session));
+        if !blocks.club_allows(player.map(|player| player.account), pos, tool) {
+            return Vec::new();
+        }
         // Not modelled: the type's +0xD0 damage gate.
         let Some(max) = blocks.tool_max_health(pos, hitter, tool) else {
             return Vec::new();

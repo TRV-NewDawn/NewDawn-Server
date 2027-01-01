@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use libretrv_content::tables::{Prefab, slot_type};
 
-use super::{Broken, Health, Instance, Player, Vitals};
+use super::{Broken, ClubWorld, Health, Instance, Player, Vitals};
 use crate::abilities::Release;
 use crate::class::ClassId;
 use crate::combat::{
@@ -602,6 +602,7 @@ impl Instance {
             (&self.content.blocks, self.content.data.liquids()),
             self.is_open(),
         );
+        let blocks = blocks.of_club(self.club.as_ref().map(ClubWorld::access));
         (&mut self.sim, blocks)
     }
 
