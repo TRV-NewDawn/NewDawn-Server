@@ -359,6 +359,16 @@ pub fn build_mask(permissions: Permissions) -> u32 {
     }
 }
 
+/// What a rank's permissions are for zones, each by itself, of the bits a zone may require
+/// (`FUN_14058f3a0`).
+#[must_use]
+pub fn zone_rights(permissions: Permissions) -> u32 {
+    let right = |p, mask| if permissions.has(p) { mask } else { 0 };
+    right(Permission::Modify, zone_masks::STANDARD)
+        | right(Permission::ZoneRestrictLow, zone_masks::BASIC)
+        | right(Permission::ZoneRestrictHigh, zone_masks::EXPERT)
+}
+
 /// The masks a zone may require, as the client's `/zonerestrict` sends them in `RestrictZone`
 /// (`FUN_14022d220`: `member`, `architect`, `officer` and `nobody`, the install's ModifyLow,
 /// ModifyStandard, ModifyHigh and Unobtainable).
@@ -1754,6 +1764,19 @@ impl Book {
         allowed
             && (matches!(damage_type, PLACE_DAMAGE | MINING_DAMAGE)
                 || (bombs && required.damageable))
+    }
+
+    /// Whether the zone `zone` of `club`'s world is one `account` may make anew, its Terraform
+    /// aside: it needs every right the zone asks for, and in one that goes by account it needs
+    /// Terraform by name, which no command gives (`FUN_1407ce4c0`).
+    #[must_use]
+    pub fn terraforms(&self, club: ClubId, account: AccountId, zone: u32) -> bool {
+        let required = self.club(club).map(|club| club.zone(zone));
+        let standing = self.standing(club, account);
+        required.zip(standing).is_some_and(|(required, standing)| {
+            let rights = zone_rights(standing.permissions);
+            !required.by_account && rights & required.mask == required.mask
+        })
     }
 
     /// Whether `account` takes part in `club`'s chat with `p` (`ClubChatSpeak` to be heard,

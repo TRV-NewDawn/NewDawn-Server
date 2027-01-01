@@ -541,6 +541,7 @@ refusals:
   # never send.
   terraform::TerraformRefusal: misuse
   terraform::TerraformRefusal::NoPermission: ownership
+  terraform::TerraformRefusal::NoZonePermission: ownership
   terraform::TerraformRefusal::BlockedByFixture: ownership
   terraform::TerraformRefusal::UnknownObjective: data_miss
   # A friend request or an ignore (crate::friends): the target's do not disturb or an ignore is its

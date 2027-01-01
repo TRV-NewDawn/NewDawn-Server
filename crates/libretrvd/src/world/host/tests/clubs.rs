@@ -1938,7 +1938,7 @@ fn terraformer_changes_zone() {
     // Its key, (r << 16) | (q & 0xFFFF), as the client sent it.
     let (hex, key) = (Hex::new(-1, 0), 0x0000_FFFF);
     let site = f.host.registry.terraform_site(SessionId(MASTER), item, key);
-    let area = site.unwrap().area;
+    let area = site.unwrap().site.area;
     let instance = f.host.registry().instance(world).unwrap();
     let zones = instance.club_template().unwrap().zone_grid(club);
     let [sx, sz] = zones.site(hex).map(|at| at.floor() as i32);
@@ -2152,6 +2152,68 @@ fn terraformer_changes_zone() {
         zone_after,
         "the zone's ground after the restart"
     );
+}
+
+/// `/club resetzone` gives a zone its first ground back: who holds Terraform may, where it may build
+/// too (`FUN_1407ce4c0`), and nothing built there is left, in the store either.
+#[test]
+fn zone_reset_by_who_may_build() {
+    use libretrv_world::terraform::TerraformRefusal::{
+        NoPermission, NoZonePermission, NotTerraformable,
+    };
+    use libretrv_world::zones::Hex;
+
+    let made = clubs_fixture_of(tables::placeholder(), 2);
+    let (mut f, [master, member, _], club, world, vault) = made;
+    join_in(&mut f, world, MASTER, master);
+    join_in(&mut f, world, MEMBER, member);
+    let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_club_posts(posts);
+    let (at, _) = beside_spawn(&f, world, 3);
+    assert_eq!(place(&mut f, MASTER, at), Ok(()));
+    let zone = Hex::ORIGIN.key();
+    let reset = |f: &mut Fixture, session: u64, club: ClubId| {
+        (f.host).reset_zone(&mut f.store, SessionId(session), club.0, zone)
+    };
+    let restrict = |mask: u32| Command::RestrictZone {
+        club,
+        zone,
+        mask,
+        level: String::new(),
+    };
+    let by_account = |by_account| Command::SetZoneRestrictType {
+        club,
+        zone,
+        by_account,
+    };
+    assert_eq!(reset(&mut f, MEMBER, club), Err(NoPermission));
+    for (closed, open) in [
+        (restrict(zone_masks::NOBODY), restrict(zone_masks::STANDARD)),
+        (by_account(true), by_account(false)),
+    ] {
+        ask(&mut f, master, closed);
+        assert_eq!(reset(&mut f, MASTER, club), Err(NoZonePermission));
+        ask(&mut f, master, open);
+    }
+    assert_eq!(
+        reset(&mut f, MASTER, ClubId(club.0 + 1)),
+        Err(NotTerraformable)
+    );
+    assert!(solid(&f, world, at));
+    drain(f.maps.get_mut(&MEMBER).unwrap());
+
+    assert_eq!(reset(&mut f, MASTER, club), Ok(()));
+    assert!(!solid(&f, world, at));
+    assert_eq!(f.host.registry().instance(world).unwrap().edits().len(), 0);
+    assert_eq!(logs_posted(&mut posted), [(club, 11, master.0, -1)]);
+    let shown = drain(f.maps.get_mut(&MEMBER).unwrap());
+    let shown = (shown.iter()).filter_map(|message| wire::WorldMapData::from_raw(message).ok());
+    let origin = [at.x, at.z].map(|v| v.div_euclid(16) * 16);
+    let mut origins = shown.map(|column| [column.x.unwrap_or(0), column.z.unwrap_or(0)]);
+    assert!(origins.any(|it| it == origin), "the others see it too");
+    f.host.leave(&mut f.store, SessionId(MASTER));
+    join_in(&mut f, vault, MASTER, master);
+    assert_eq!(reset(&mut f, MASTER, club), Err(NotTerraformable));
 }
 
 /// A hub merchant's form-A spawn `id` over its prefab `prefab`, its 0x218 one catalog of one offer,

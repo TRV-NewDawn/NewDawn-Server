@@ -280,7 +280,7 @@ fn guard(name: &str) -> Option<u32> {
         (&[e::CONSUME], e::COLLECTABLE_COMPONENT_ID),
         (&e::MARKET_EVENTS, e::MARKET_COMPONENT_ID),
         (&e::CLUB_EVENTS, e::CLUB_COMPONENT_ID),
-        (&e::CLUB_EVENTS_UNSERVED, e::CLUB_COMPONENT_ID),
+        (&[e::TERRAFORM_ZONE], e::CLUB_COMPONENT_ID),
     ];
     guarded
         .iter()

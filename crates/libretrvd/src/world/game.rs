@@ -1279,10 +1279,13 @@ async fn net_event(
             Ok(())
         }
         club if event.event_constant == Some(net_event::CLUB_COMPONENT_ID)
-            && (net_event::CLUB_EVENTS.contains(&club)
-                || net_event::CLUB_EVENTS_UNSERVED.contains(&club)) =>
+            && net_event::CLUB_EVENTS.contains(&club) =>
         {
             club_event(player, entry, &event, &name).await;
+            Ok(())
+        }
+        net_event::TERRAFORM_ZONE if event.event_constant == Some(net_event::CLUB_COMPONENT_ID) => {
+            zone_reset_event(player, entry, &event, &name).await;
             Ok(())
         }
         asked
@@ -3204,7 +3207,7 @@ fn banish_event(player: &Player<'_>, entry: &mut Entry, event: &wire::WorldNetEv
 }
 
 /// A club window event on the player's own 0x188 ([`net_event::club_event`]), done by the club
-/// service (`crate::clubs::window_event`); one trvd does not serve is noted.
+/// service (`crate::clubs::window_event`).
 async fn club_event(
     player: &Player<'_>,
     entry: &mut Entry,
@@ -3214,13 +3217,6 @@ async fn club_event(
     if !entry.joined {
         trace!(event = %name, "a club event before the player entered its world; ignored");
         return;
-    }
-    if net_event::CLUB_EVENTS_UNSERVED.contains(&event.event_name.as_str()) {
-        return note_event(
-            entry,
-            name,
-            "a club event trvd does not serve (clubs); ignored",
-        );
     }
     let params = net_event::parse_params(&event.params.bytes).unwrap_or_default();
     match net_event::club_event(&event.event_name, &params) {
@@ -3398,6 +3394,35 @@ async fn terraform_event(
             debug!(%refusal, "a terraform refused");
         }
         Err(gone) => debug!(%gone, "a terraform not done"),
+    }
+}
+
+/// A `/club resetzone` the player said Yes to ([`net_event::TERRAFORM_ZONE`]), done by the world host
+/// ([`host::WorldHost::reset_zone`]).
+async fn zone_reset_event(
+    player: &Player<'_>,
+    entry: &mut Entry,
+    event: &wire::WorldNetEvent,
+    name: &str,
+) {
+    if !entry.joined {
+        trace!(event = %name, "a zone's reset before the player entered its world; ignored");
+        return;
+    }
+    let params = net_event::parse_params(&event.params.bytes).unwrap_or_default();
+    let Some((club, zone)) = net_event::zone_reset(&params) else {
+        return note_event(entry, name, "a zone's reset in another layout; ignored");
+    };
+    let session = player.session;
+    let host = &player.instance.host;
+    let made = host.call_world(move |store, world| world.reset_zone(store, session, club, zone));
+    match made.await {
+        Ok(Ok(())) => {}
+        Ok(Err(refusal)) => {
+            refused(player, &refusal);
+            debug!(%refusal, "a zone's reset refused");
+        }
+        Err(gone) => debug!(%gone, "a zone's reset not done"),
     }
 }
 

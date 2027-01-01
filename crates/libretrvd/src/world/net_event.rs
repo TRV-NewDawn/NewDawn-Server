@@ -753,9 +753,15 @@ pub const CLUB_EVENTS: [&str; 22] = [
     REQUEST_CLUB_HQ_OPT_OUT_STATUS,
     SET_WORLD_TEXT_ID,
 ];
-/// The club window's events trvd does not serve, each noted (terraforming, `/club resetzone` too,
-/// `FUN_140483c10`, waits on its form).
-pub const CLUB_EVENTS_UNSERVED: [&str; 1] = ["TerraformZone"];
+/// `TerraformZone (int64 club, uint zone)`: `/club resetzone`, the zone made anew as its biome made it
+/// first, with all that was built there gone (`FUN_140483c10`, `FUN_14022fef0`).
+pub const TERRAFORM_ZONE: &str = "TerraformZone";
+
+/// The club and the zone's key of a [`TERRAFORM_ZONE`].
+pub(crate) fn zone_reset(params: &[Param]) -> Option<(i64, u32)> {
+    let [club, zone] = params else { return None };
+    Some((club.as_i64()?, zone.as_i64()? as u32))
+}
 
 /// A club window event, read ([`club_event`]): the club first, ids as sent.
 #[derive(Clone, Debug, PartialEq, Eq)]

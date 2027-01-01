@@ -30,6 +30,9 @@ pub const BLOCKED_BY_FIXTURE: &str = "$TerraformBlockedByFixture";
 /// The text a rank without Terraform is refused with (inst, the client's own).
 pub const BAD_PERMISSIONS: &str = "$TerraformBadPermissions";
 
+/// The text a zone its player may not build in is refused with (`FUN_14029c530`, the client's own).
+pub const ZONE_PERMISSIONS: &str = "$TerraformZonePermissions";
+
 /// The text an objective trvd has no zone of is refused with. The server is assumed to send
 /// it.
 pub const INVALID_OBJECTIVE: &str = "$TerraformInvalidStylingObjective";
@@ -41,6 +44,9 @@ pub enum TerraformRefusal {
     NotTerraformable,
     /// Its rank in the world's club lacks Terraform.
     NoPermission,
+    /// Its rank holds Terraform, yet not what the zone asks for
+    /// ([`crate::clubs::Book::terraforms`]).
+    NoZonePermission,
     /// The key names no hex of the world.
     NoZone,
     /// The player holds no such item where a use takes it, or it is no terraformer.
@@ -58,6 +64,7 @@ impl TerraformRefusal {
     pub fn notice(self) -> Option<&'static str> {
         match self {
             Self::NoPermission => Some(BAD_PERMISSIONS),
+            Self::NoZonePermission => Some(ZONE_PERMISSIONS),
             Self::UnknownObjective => Some(INVALID_OBJECTIVE),
             Self::BlockedByFixture => Some(BLOCKED_BY_FIXTURE),
             Self::NotTerraformable | Self::NoZone | Self::NoTerraformer => None,
@@ -70,6 +77,7 @@ impl std::fmt::Display for TerraformRefusal {
         f.write_str(match self {
             Self::NotTerraformable => "not in a club's world that may be terraformed",
             Self::NoPermission => "the rank lacks Terraform",
+            Self::NoZonePermission => "the player may not build in the zone",
             Self::NoZone => "no such zone",
             Self::NoTerraformer => "no such terraformer held",
             Self::UnknownObjective => "the terraformer's objective has no zone",
@@ -80,30 +88,37 @@ impl std::fmt::Display for TerraformRefusal {
 
 impl std::error::Error for TerraformRefusal {}
 
-/// A terraform the player of a session may make ([`crate::Registry::terraform_site`]).
+/// A zone the player of a session may make anew ([`crate::Registry::zone_site`]).
 #[derive(Debug, Clone)]
-pub struct TerraformSite {
+pub struct ZoneSite {
     /// Its world, a club's.
     pub world: WorldId,
     /// That world's club.
     pub club: ClubId,
     /// The player's account.
     pub account: AccountId,
+    /// What it changes.
+    pub area: Area,
+}
+
+/// A terraform the player of a session may make ([`crate::Registry::terraform_site`]).
+#[derive(Debug, Clone)]
+pub struct TerraformSite {
+    /// Where.
+    pub site: ZoneSite,
     /// The terraformer's container and slot.
     pub item: (ContainerKind, usize),
     /// The objective, a terraformer's path.
     pub objective: String,
     /// The zone it makes, fixed on the hex picked.
     pub zone: ClubZone,
-    /// What it changes.
-    pub area: Area,
 }
 
 impl TerraformSite {
     /// Its store row.
     #[must_use]
     pub fn row(&self) -> TerraformRow {
-        let Hex { q, r } = self.area.hex;
+        let Hex { q, r } = self.site.area.hex;
         TerraformRow {
             q,
             r,
@@ -349,14 +364,9 @@ impl Row {
 }
 
 impl crate::Registry {
-    /// Whether the player of `session` may terraform the zone `key` (`(r << 16) | (q & 0xFFFF)`)
-    /// of its world with its item `item` now: the terraform it would make.
-    pub fn terraform_site(
-        &self,
-        session: SessionId,
-        item: i64,
-        key: u32,
-    ) -> Result<TerraformSite, TerraformRefusal> {
+    /// Whether the player of `session` may make the zone `key` (`(r << 16) | (q & 0xFFFF)`) of its
+    /// world anew: its rank holds Terraform, and it may build there.
+    pub fn zone_site(&self, session: SessionId, key: u32) -> Result<ZoneSite, TerraformRefusal> {
         let refused = TerraformRefusal::NotTerraformable;
         let (world, instance) = self.located(session).map_err(|_| refused)?;
         let account = (instance.player_state(session)).map(|player| player.account);
@@ -367,14 +377,18 @@ impl crate::Registry {
         if !template.terraformable() {
             return Err(refused);
         }
-        let permitted = instance.club_book().is_some_and(|book| {
+        let (permitted, builds) = instance.club_book().map_or((false, false), |book| {
             let book = book
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            book.has(club, account, Permission::Terraform)
+            let permitted = book.has(club, account, Permission::Terraform);
+            (permitted, book.terraforms(club, account, key))
         });
         if !permitted {
             return Err(TerraformRefusal::NoPermission);
+        }
+        if !builds {
+            return Err(TerraformRefusal::NoZonePermission);
         }
         let hex = Hex::from_key(key);
         let area = (crate::club_world::holds_zone(key))
@@ -382,7 +396,27 @@ impl crate::Registry {
             .flatten()
             .filter(|area| !area.columns.is_empty())
             .ok_or(TerraformRefusal::NoZone)?;
-        let inventory = self.inventory(session).ok_or(refused)?;
+        if instance.fixture_in(&area) {
+            return Err(TerraformRefusal::BlockedByFixture);
+        }
+        Ok(ZoneSite {
+            world,
+            club,
+            account,
+            area,
+        })
+    }
+
+    /// Whether the player of `session` may terraform the zone `key` of its world with its item
+    /// `item` now ([`crate::Registry::zone_site`]): the terraform it would make.
+    pub fn terraform_site(
+        &self,
+        session: SessionId,
+        item: i64,
+        key: u32,
+    ) -> Result<TerraformSite, TerraformRefusal> {
+        let site = self.zone_site(session, key)?;
+        let inventory = (self.inventory(session)).ok_or(TerraformRefusal::NotTerraformable)?;
         let held = u64::try_from(item).ok().map(EntityId);
         let (kind, at, slot) = held
             .and_then(|item| inventory.usable(item))
@@ -390,41 +424,42 @@ impl crate::Registry {
         let def = self.content().items.get(&slot.item.prefab);
         let objective =
             (def.and_then(|def| def.terraform.clone())).ok_or(TerraformRefusal::NoTerraformer)?;
-        let zone = zone(&objective, hex).ok_or(TerraformRefusal::UnknownObjective)?;
-        if instance.fixture_in(&area) {
-            return Err(TerraformRefusal::BlockedByFixture);
-        }
+        let zone = zone(&objective, site.area.hex).ok_or(TerraformRefusal::UnknownObjective)?;
         Ok(TerraformSite {
-            world,
-            club,
-            account,
+            site,
             item: (kind, at),
             objective,
             zone,
-            area,
         })
     }
 
-    /// Makes the terraform of `site`, stored already with its item's take
-    /// (`libretrv_store::Worlds::terraform`), at `now`. The world's template takes its zone, and
-    /// its ground is made anew from the world's stored terraforms. The block edits and the objects
-    /// whose column is the zone's go from the store and the world. A store that refuses an object,
-    /// one holding items, keeps it, as does a trade post in use. The followers in its area come
-    /// back under new ids.
+    /// Makes the zone of `site` anew at `now`, as `zone`, stored already with its item's take
+    /// (`libretrv_store::Worlds::terraform`), or as it was made first when that is none. The
+    /// world's template takes the zone, and its ground is made from the world's stored terraforms.
+    /// The block edits and the objects whose column is the zone's go from the store and the world.
+    /// A store that refuses an object, one holding items, keeps it, as does a trade post in use.
+    /// The followers in its area come back under new ids.
     pub fn terraformed(
         &mut self,
         store: &mut Store,
-        site: &TerraformSite,
+        site: &ZoneSite,
+        zone: Option<ClubZone>,
         now: Instant,
     ) -> Result<Terraformed, WorldError> {
         let world = site.world;
         let gone = || WorldError::UnknownWorld(world);
-        let row = self.instance(world).ok_or_else(gone)?.world().clone();
-        let rows = store.worlds().terraforms(world)?;
-        let setup = self.setup_of(&crate::WorldSpec {
-            terraformed: &rows,
-            ..crate::WorldSpec::of_row(&row)
-        })?;
+        let made = match zone {
+            Some(zone) => {
+                let row = self.instance(world).ok_or_else(gone)?.world().clone();
+                let rows = store.worlds().terraforms(world)?;
+                let setup = self.setup_of(&crate::WorldSpec {
+                    terraformed: &rows,
+                    ..crate::WorldSpec::of_row(&row)
+                })?;
+                Some((zone, setup.generator))
+            }
+            None => None,
+        };
         // A chest's emptied slots go first, so that the store sees it empty (crate::chests).
         if let Some(error) = self.write_chests(store) {
             return Err(error);
@@ -457,9 +492,8 @@ impl crate::Registry {
             objects += 1;
         }
         let instance = self.instance_mut(world).ok_or_else(gone)?;
-        let (made, edits) =
-            instance.make_terraform(store, site.zone, setup.generator, &site.area, now)?;
-        events.extend(made);
+        let (followers, edits) = instance.make_terraform(store, made, &site.area, now)?;
+        events.extend(followers);
         let template = instance.club_template().cloned().ok_or_else(gone)?;
         let holders = instance.area_holders(&site.area);
         let Hex { q, r } = site.area.hex;

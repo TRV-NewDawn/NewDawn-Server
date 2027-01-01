@@ -8,7 +8,7 @@ use libretrv_codec::{Message, RawMessage};
 use libretrv_store::{ItemRow, Store, WorldId};
 use libretrv_world::club_world::ClubZone;
 use libretrv_world::clubs::LogKind;
-use libretrv_world::terraform::{TerraformRefusal, TerraformSite};
+use libretrv_world::terraform::{TerraformRefusal, TerraformSite, ZoneSite};
 use libretrv_world::{GrantError, Outgoing, Registry, SessionId, WorldEvent};
 use tracing::{debug, error, info, warn};
 
@@ -84,9 +84,9 @@ impl WorldHost {
                 return Err(refusal);
             }
         };
-        debug!(session = %session, key, columns = site.area.columns.len(), "a terraformer's zone picked");
+        debug!(session = %session, key, columns = site.site.area.columns.len(), "a terraformer's zone picked");
         self.terraforms.picked.insert(session, Picked { item, key });
-        self.queue_area(session, site.world, site.area.columns);
+        self.queue_area(session, site.site.world, site.site.area.columns);
         Ok(())
     }
 
@@ -104,18 +104,19 @@ impl WorldHost {
         let site = (picked.filter(|picked| picked.item == item))
             .ok_or(TerraformRefusal::NoZone)
             .and_then(|picked| self.registry.terraform_site(session, item, picked.key));
-        let site = match site {
-            Ok(site) => site,
+        let terraform = match site {
+            Ok(terraform) => terraform,
             Err(refusal) => {
                 self.refuse_terraform(session, item, container, refusal);
                 return Err(refusal);
             }
         };
         let now = Instant::now();
-        let Some(take) = self.take_terraformer(store, &site) else {
+        let Some(take) = self.take_terraformer(store, &terraform) else {
             self.refuse_terraform(session, item, container, TerraformRefusal::NoTerraformer);
             return Err(TerraformRefusal::NoTerraformer);
         };
+        let site = &terraform.site;
         let take = match take {
             Ok(events) => events,
             Err(failed) => {
@@ -128,7 +129,7 @@ impl WorldHost {
                 return Ok(None);
             }
         };
-        let made = match self.registry.terraformed(store, &site, now) {
+        let made = match (self.registry).terraformed(store, site, Some(terraform.zone), now) {
             Ok(made) => made,
             Err(failed) => {
                 // Stored: the world's next load makes it.
@@ -166,34 +167,70 @@ impl WorldHost {
         self.route(take, None);
         self.route(made.events, None);
         self.queue_area(session, site.world, site.area.columns.clone());
-        for (holder, held) in made
-            .holders
-            .into_iter()
-            .filter(|(holder, _)| *holder != session)
-        {
-            self.queue_area(holder, site.world, held);
-        }
+        let others = (made.holders.into_iter()).filter(|(holder, _)| *holder != session);
+        self.queue_areas(site.world, others);
         let libretrv_world::zones::Hex { q, r } = site.area.hex;
         let (edits, objects) = made.removed;
-        info!(world = %site.world, account = %site.account, q, r, objective = %site.objective, edits, objects, "a club's zone terraformed");
-        // Its club's log: 11 WorldTerraformed by the player (2: CLUB_STATE's entry
-        // `{1: 11, 2: time, 3: the actor}`, 62 and 82 ms after the tick).
-        let logged = LogKind::WorldTerraformed.at(self.registry.wall_ms(now));
-        self.club_log(site.club, vec![logged.by(site.account)]);
+        info!(world = %site.world, account = %site.account, q, r, objective = %terraform.objective, edits, objects, "a club's zone terraformed");
+        self.log_terraform(site, now);
         Ok(Some(Terraformed {
             zones: made.template.terraformed,
         }))
     }
 
-    /// Takes `site`'s terraformer, its take and the terraform stored in one commit: the take's
+    /// The zone `key` of the world of `club` that `session`'s player is in, made anew as its biome made
+    /// it first (`/club resetzone`, `TerraformZone`): what was built there goes, and it costs nothing.
+    pub(crate) fn reset_zone(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        club: i64,
+        key: u32,
+    ) -> Result<(), TerraformRefusal> {
+        let site = match self.registry.zone_site(session, key) {
+            Ok(site) if site.club.0 == club => site,
+            other => {
+                let refusal = other.err().unwrap_or(TerraformRefusal::NotTerraformable);
+                debug!(session = %session, %refusal, "a zone's reset refused");
+                let notice = refusal.notice();
+                let notice = notice.map(|key| protocol::clubs::club_notice(key, &[]));
+                self.deliver_frame(session, notice.into_iter().collect(), Delivery::Reliable);
+                return Err(refusal);
+            }
+        };
+        let now = Instant::now();
+        let made = match self.registry.terraformed(store, &site, None, now) {
+            Ok(made) => made,
+            Err(failed) => {
+                error!(world = %site.world, error = %failed, "a zone could not be reset");
+                return Ok(());
+            }
+        };
+        self.route(made.events, None);
+        self.queue_areas(site.world, made.holders);
+        let libretrv_world::zones::Hex { q, r } = site.area.hex;
+        let (edits, objects) = made.removed;
+        info!(world = %site.world, account = %site.account, q, r, edits, objects, "a club's zone reset");
+        self.log_terraform(&site, now);
+        Ok(())
+    }
+
+    /// Its club's log: 11 WorldTerraformed by the player (2: CLUB_STATE's entry
+    /// `{1: 11, 2: time, 3: the actor}`, 62 and 82 ms after the tick).
+    fn log_terraform(&mut self, site: &ZoneSite, now: Instant) {
+        let logged = LogKind::WorldTerraformed.at(self.registry.wall_ms(now));
+        self.club_log(site.club, vec![logged.by(site.account)]);
+    }
+
+    /// Takes `terraform`'s terraformer, its take and the terraform stored in one commit: the take's
     /// events, `None` when the player no longer holds it, or the store's error.
     fn take_terraformer(
         &mut self,
         store: &mut Store,
-        site: &TerraformSite,
+        terraform: &TerraformSite,
     ) -> Option<Result<Vec<Outgoing>, GrantError>> {
-        let (kind, at) = site.item;
-        let row = site.row();
+        let (kind, at) = terraform.item;
+        let (row, site) = (terraform.row(), &terraform.site);
         let starter = self.entry.starter_items();
         let commit = |store: &mut Store, filled: &[ItemRow], emptied: &[(u32, u32)]| {
             let stored =
@@ -312,6 +349,17 @@ impl WorldHost {
             until: now + AREA_WAIT,
         });
         self.send_terraform_areas(now);
+    }
+
+    /// Queues for each of `holders` the map columns of a zone made anew in `world` that it holds.
+    fn queue_areas(
+        &mut self,
+        world: WorldId,
+        holders: impl IntoIterator<Item = (SessionId, Vec<[i32; 2]>)>,
+    ) {
+        for (holder, held) in holders {
+            self.queue_area(holder, world, held);
+        }
     }
 
     /// At a think, the map columns of terraforms' areas still to send. Each player with room in

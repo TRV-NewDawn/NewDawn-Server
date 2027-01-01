@@ -71,16 +71,15 @@ impl Instance {
         self.objects_where(area).map(|object| object.id).collect()
     }
 
-    /// The terraform of `area`'s zone into `zone`, its ground made by `generator`, at `now`
-    /// (`crate::Registry::terraformed`, its objects gone already). The template and the zone grid
-    /// take the zone, and the ground is `generator`'s from now on. The block edits whose column is
+    /// The terraform of `area`'s zone at `now` (`crate::Registry::terraformed`, its objects gone
+    /// already). With `made`, its new zone and what makes the ground, the template and the zone grid
+    /// take the zone, and the ground is that generator's from now on. Without, both stay. The block edits whose column is
     /// the zone's go and are written at once. The area's flowed liquid goes, and what still feeds
     /// one runs again. The followers in the area come back under new ids.
     pub(crate) fn make_terraform(
         &mut self,
         store: &mut Store,
-        zone: ClubZone,
-        generator: Box<dyn TerrainGenerator>,
+        made: Option<(ClubZone, Box<dyn TerrainGenerator>)>,
         area: &Area,
         now: Instant,
     ) -> Result<(Vec<Outgoing>, usize), WorldError> {
@@ -89,15 +88,17 @@ impl Instance {
         let Some(world) = self.club.as_mut() else {
             return Ok((Vec::new(), 0));
         };
-        world.template.terraform(zone);
-        world.zones = world.template.zone_grid(world.club);
-        // The ground's settings are the new generator's (Instance::settle_profile).
-        self.generator = generator;
-        let profile = self.generator.profile_id();
-        match store.worlds().set_profile(self.world.id, &profile) {
-            Ok(()) => self.world.profile_id = Some(profile),
-            Err(error) => {
-                warn!(world = %self.world.id, %error, "a terraformed world's settings are recorded at its next load")
+        if let Some((zone, generator)) = made {
+            world.template.terraform(zone);
+            world.zones = world.template.zone_grid(world.club);
+            // The ground's settings are the new generator's (Instance::settle_profile).
+            self.generator = generator;
+            let profile = self.generator.profile_id();
+            match store.worlds().set_profile(self.world.id, &profile) {
+                Ok(()) => self.world.profile_id = Some(profile),
+                Err(error) => {
+                    warn!(world = %self.world.id, %error, "a terraformed world's settings are recorded at its next load")
+                }
             }
         }
         let zones = &world.zones;
