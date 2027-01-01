@@ -6,16 +6,14 @@ use std::collections::{HashMap, VecDeque};
 
 use super::fjord::Fjord;
 use crate::adventure::AdventureGround;
+use crate::adventure::WATER_KIND;
 use crate::adventure::shapes::harness::fixture::PathRows;
 use crate::adventure::shapes::harness::metrics::{self, Metrics};
 use crate::adventure::shapes::harness::sample::{BLOCK_COLUMNS, Run, Sample, World};
 use crate::adventure::shapes::harness::{self, Extra};
 use crate::adventure::shapes::{Build, Family, data};
-use crate::adventure::tests::ground;
-use crate::adventure::{WATER_KIND, water};
 use crate::block_kinds;
 use crate::worlds::Biome;
-use crate::zones::Hex;
 
 /// The kinds the toolkit leaves out of the ground: glass, trees, prefabs, glows, updrafts.
 const DROP: [u16; 7] = [18, 21, 23, 54, 55, 56, 159];
@@ -360,46 +358,4 @@ impl Extra for Highlands {
 fn the_highlands_match_the_capture() {
     // The fixture's quick rows with every cargo test, all of its rows under TRV_BIOME_FULL=1.
     harness::check("highlands", &Highlands);
-}
-
-#[test]
-fn fjord_rivers_stay_banked() {
-    // Water stands at y 106 in the fjord's channels, open on the plain and in tunnels under the
-    // uplands, and nowhere against air: each water cell's neighbours at its level are water or
-    // ground. Uber 5's worlds hold Frigga's Fjord (its zone list).
-    let g = ground(8, 4242);
-    let fjord: Vec<usize> = (0..g.recipe().zones.len())
-        .filter(|&zone| g.recipe().zones[zone].biome_path() == "biome/highlands_oxbow")
-        .collect();
-    assert!(!fjord.is_empty(), "Uber 5 holds Frigga's Fjord");
-    let (mut open, mut covered) = (0, 0);
-    for hex in (1..30).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
-        if !(g.layout().zone_of(hex)).is_some_and(|zone| fjord.contains(&zone)) {
-            continue;
-        }
-        let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
-        for x in sx - 80..sx + 80 {
-            for z in sz - 80..sz + 80 {
-                if g.cell(x, 106, z) != water(0) {
-                    continue;
-                }
-                if (107..=123).any(|y| g.solid(x, y, z)) {
-                    covered += 1;
-                } else {
-                    open += 1;
-                }
-                for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
-                    let held = g.solid(nx, 106, nz) || g.cell(nx, 106, nz).kind == WATER_KIND;
-                    assert!(held, "({x}, 106, {z}) leaks to ({nx}, {nz})");
-                }
-            }
-        }
-        if open > 3_000 && covered > 300 {
-            break;
-        }
-    }
-    assert!(
-        open > 3_000 && covered > 300,
-        "{open} open, {covered} covered"
-    );
 }

@@ -1,12 +1,14 @@
 # The highlands family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 # Fitted to the capture (survey-highlands sections 1, 2 and 4); the noises are
 # trvd's value noise, octaves `[weight in blocks, wavelength]`.
 rows:
   # The Medieval Highlands (biome/highlands02): smooth rolling ground, no ridge, terrace or cliff, over a cave band.
   highlands02: &highlands02
     shape: rolling_band
+    land: {level: 104, rise: 22, hills: 1, mountains: 1, rivers: own, forms: {worn: [3, 20], crags: [0, 15]}, wet: 0.8, snow: true}
     # The ground reaches its own level 20 to 24 blocks in from a border.
     blend: 24
     params:
@@ -19,18 +21,23 @@ rows:
       # One band of caves on 27 % of the columns: the first air flat at 72 to 75, the last some 90
       # and never within 10 of the surface. Chambers 20 to 50 across, regions of 100 to 200 blocks
       # without any.
-      caves:
+      caves: &highland_caves
         region: {octaves: [[1, 256], [0.5, 128]], level: -0.33, rise: 0.30}
         footprint: {octaves: [[1, 20], [0.5, 10]], cut: 1.2, edge: 0.35}
         floor: {y: 72.6, rise: 9, jitter: [1.5, 16]}
         roof: {y: 90, from: 112, lift: 0.2, most: 6, pinch: 5, cover: 10, jitter: [2, 24]}
         # None near the spawn, as the legacy caves.
         clear: [52, 16]
+    # The relief as it is, its steepest flanks bare stone, over the same caves.
+    on_relief:
+      shape: ranges
+      params: {stone_from: 1.25, caves: *highland_caves}
   # trvd's own recipes' highlands zones.
   highlands: *highlands02
   # Frigga's Fjord (biome/highlands_oxbow): a plain at 110 to 112, uplands of hex columns, rivers at y 106.
   highlands_oxbow:
     shape: hexfjord
+    land: {level: 108, rise: 24, hills: 1, mountains: 0.9, rivers: own, forms: {worn: [3, 15], crags: [0, 11], shelves: 14}, wet: 0.8, snow: true, beach: false, raised: 34, tall: 0.73}
     blend: 24
     params:
       plain: {base: 111, octaves: [[1.5, 512], [1.2, 48], [0.9, 16]]}
@@ -46,3 +53,16 @@ rows:
       # 122: open channels on the plain, tunnels under the uplands.
       rivers: {warp: [40, 96], octaves: [[1, 96], [0.5, 48]], width: [4, 5, 192], fade: [2, 8], ground: [107.5, 2],
         water: 106, beds: [[1, 103], [3, 102]], deep: 100, vaults: [[1, 110], [3, 112]], vault: 122}
+    # No hex stands out of the mountains, and the channels of its own, which ran into each other and ended nowhere, give
+    # way to the world's one river in its valley. In place of their tunnels (covered air on 5.5 % of the columns) it has a
+    # few of the Medieval Highlands' caves.
+    on_relief:
+      params:
+        hexes: {spread: 0}
+        rivers: {ground: [400, 2]}
+        caves:
+          region: {octaves: [[1, 256], [0.5, 128]], level: 0.0, rise: 0.30}
+          footprint: {octaves: [[1, 20], [0.5, 10]], cut: 1.2, edge: 0.35}
+          floor: {y: 72.6, rise: 9, jitter: [1.5, 16]}
+          roof: {y: 90, from: 112, lift: 0.2, most: 6, pinch: 5, cover: 10, jitter: [2, 24]}
+          clear: [52, 16]

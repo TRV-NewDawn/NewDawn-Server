@@ -440,10 +440,11 @@ fn vale_arrival_over_solid_ground() {
             let (dx, dz) = (f64::from(x - sx), f64::from(z - sz));
             if dx * dx + dz * dz < (SPAWN_CLEAR - 1.0) * (SPAWN_CLEAR - 1.0) {
                 assert!(!banded, "a void near the spawn at ({x}, {z})");
+                // The land may slope, but no mouth gapes in it.
+                let drop = g.profile_alone(x + 1, z).height - profile.height;
                 assert!(
-                    profile.height >= g.plateau() - 12,
-                    "a mouth near the spawn at ({x}, {z}): {}",
-                    profile.height
+                    drop.abs() <= 8,
+                    "a mouth near the spawn at ({x}, {z}): {drop}"
                 );
                 near += 1;
             } else {

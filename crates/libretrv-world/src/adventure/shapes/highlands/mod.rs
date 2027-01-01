@@ -1,7 +1,9 @@
-//! The highlands family's shapes: two paths
-//! that share a palette and nothing else.
+//! The highlands family's shapes, which share a palette: the Medieval Highlands' ranges
+//! ([`ranges`]), the fjord, and the recorded rolling ground the clubs' worlds keep ([`rolling`]).
 
+mod caves;
 mod fjord;
+mod ranges;
 mod rolling;
 #[cfg(test)]
 mod tests;
@@ -16,11 +18,12 @@ use super::{Build, ComposeAt, Layers, Shape};
 use crate::worlds::BiomeGen;
 
 /// Its version in the profile id: a change of this module's code bumps it.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The shape its row `build.row` names.
 pub(super) fn build(build: &Build) -> Result<Arc<dyn Shape>, String> {
     match build.row.shape.as_str() {
+        "ranges" => Ok(Arc::new(ranges::Ranges::new(build)?)),
         "rolling_band" => Ok(Arc::new(rolling::Rolling::new(build)?)),
         "hexfjord" => Ok(Arc::new(fjord::Fjord::new(build)?)),
         other => Err(format!("{}: no highlands shape named {other}", build.key)),

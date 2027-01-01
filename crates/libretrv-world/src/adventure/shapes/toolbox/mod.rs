@@ -17,6 +17,7 @@ pub(crate) mod floor;
 pub(crate) mod lattice;
 pub(crate) mod noise;
 pub(crate) mod quantiles;
+pub(crate) mod relief;
 pub(crate) mod sea;
 pub(crate) mod soil;
 pub(crate) mod wedge;

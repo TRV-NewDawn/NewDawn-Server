@@ -19,7 +19,7 @@ use floor::{Field, Floor, Patch};
 use slab::{Cuts, Domes, Plates, Slab};
 
 /// Its version in the profile id: a change of this module's code bumps it.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The bits of a column's `extra` that hold its plate's thickness.
 const THICKNESS: u32 = 0xF;
@@ -106,8 +106,16 @@ impl Giantlands {
 
     /// The plate of a column of natural thickness `natural`, where floors stand on the upper
     /// level (`pad`): its top the floors' on their footprints, its thickness eased back to the
-    /// natural one over their ramps. Its lowest and highest `y`, none where it has no cell.
+    /// natural one over their ramps, and hanging down around the rooms of what stands on it. Its
+    /// lowest and highest `y`, none where it has no cell.
     fn plate(&self, natural: i32, pad: Option<Pad>) -> Option<(i32, i32)> {
+        let (low, high) = self.even_plate(natural, pad)?;
+        let root = pad.and_then(|pad| Some(pad.root?.max(pad.floor + UNDER_ROOT)));
+        Some((root.map_or(low, |root| root.min(low)), high))
+    }
+
+    /// [`Giantlands::plate`] without what hangs down.
+    fn even_plate(&self, natural: i32, pad: Option<Pad>) -> Option<(i32, i32)> {
         let Some(pad) = pad.filter(|pad| pad.ease > 0.0) else {
             return (natural > 0).then(|| (self.slab.bottom(natural), self.slab.top(natural)));
         };
@@ -130,6 +138,9 @@ impl Giantlands {
         Some(add)
     }
 }
+
+/// The air left under what hangs down of a plate, in blocks.
+const UNDER_ROOT: i32 = 12;
 
 impl Shape for Giantlands {
     /// F0, the floor without its dips: the plates never enter the blend.
@@ -155,7 +166,9 @@ impl Shape for Giantlands {
         let (x, z) = (at.x, at.z);
         let mut layers = self.floor.layers(x, z, at.height);
         let helix = helix::helix_at(&at.ctx(), x, z);
-        let shaft = helix.is_some_and(|helix| helix.shaft(x, z));
+        // The rooms of a large dungeon close it.
+        let rooms = at.upper.is_some_and(|pad| pad.root.is_some());
+        let shaft = !rooms && helix.is_some_and(|helix| helix.shaft(x, z));
         let plate = self.plate(Self::thickness(&at.natural), at.upper);
         if let Some((low, high)) = plate.filter(|_| !shaft)
             && let Some(add) = self.run(low, high)

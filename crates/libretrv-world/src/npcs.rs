@@ -354,7 +354,8 @@ const GOOD_KARMA_CLEAR: i32 = 8;
 const GOOD_KARMA_TRIES: u32 = 6;
 
 /// The Good Karma NPCs the adventure world of `ground` within `bounds` places, drawn from its seed.
-/// They go in each hex within the map's rings of the spawn whose zone lists a spawn layer of a row
+/// They go in each hex within the map's rings of a start players arrive on
+/// (`AdventureGround::arrival_hexes`) whose zone lists a spawn layer of a row
 /// of `data`, with chance [`GOOD_KARMA_SHARE`]. Each is one of those rows at a point within
 /// `GOOD_KARMA_REACH` of the hex's site where the open ground holds one, turned by a draw.
 #[must_use]
@@ -366,9 +367,12 @@ pub fn good_karma(
     use crate::adventure::dungeons::MAP_RINGS;
     let open = OpenGround { ground, bounds };
     let recipe = ground.recipe();
-    let rings = (1..=MAP_RINGS).flat_map(|ring| ground.spawn_hex().ring(ring));
+    let starts = ground.arrival_hexes();
+    let rings =
+        (1..=MAP_RINGS).flat_map(|ring| starts.iter().flat_map(move |start| start.ring(ring)));
+    let mut seen = std::collections::HashSet::new();
     let mut placed = Vec::new();
-    for hex in rings {
+    for hex in rings.filter(|&hex| seen.insert(hex)) {
         let zone = ground
             .layout()
             .zone_of(hex)

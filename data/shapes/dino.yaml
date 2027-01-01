@@ -1,6 +1,7 @@
 # The dino family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # The Jurassic Jungle, fitted to the capture (the swamp in two worlds, 274 k natural block columns; the
 # Primal Preserve in two, 110 k; survey-dino sections 2 and 4) with the wg2 toolkit. Natural
@@ -29,6 +30,7 @@ rows:
   # (4.9 % of the columns wet, 96 % of them 1 deep).
   dinosaur_swamp_01: &swamp
     shape: dino
+    land: {level: 61, rise: 1.5, hills: 0.1, mountains: 0, rivers: own, pools: true, even: 0.9, forms: {mounds: 5}, wet: 1, pull: 4, own: held, beach: false}
     params:
       base: 60
       # Channels reach their full depth 4 blocks from another zone's warped outline.
@@ -38,6 +40,7 @@ rows:
   # canopy over 96 % of it.
   dinosaur_forest_01:
     shape: dino
+    land: {level: 66, rise: 14, hills: 0.9, mountains: 0.25, rivers: own, even: 0.1, forms: {worn: [2, 8], downs: 5, mounds: 4}, wet: 0.6, pull: 1.5, own: !share 1.0}
     # Plants per natural column of each level: on the floor (no grass, the floor's top is dirt) and on the canopy's
     # top (0.0019 kind 64 and 0.0004 kind 63 there are the harvest layers').
     plants:

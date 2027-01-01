@@ -1,12 +1,14 @@
 # The giantlands family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 rows:
   # The Sundered Uplands (biome/giantlands_01): a rolling stone floor about y 66 and a slab of thin domed plates about
   # y 124 to 134 over it, open along every hex border. Fitted to the capture (worlds 30 and 32, 1.5 M
   # block columns; survey-giantlands-layers section 4).
   giantlands_01: &giantlands_01
     shape: giantlands
+    land: {level: 66, rise: 6, hills: 0.3, mountains: 0, rivers: none, even: 0.7, pull: 2, own: held, beach: false}
     # The floor comes back to its own level 20 to 25 blocks in from a neighbour's ground.
     blend: 24
     # Upper kinds only on plate tops, lower kinds only on the floor, open or covered (shares of each level's columns).

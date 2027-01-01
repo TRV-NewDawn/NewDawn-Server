@@ -476,7 +476,9 @@ impl AdventureGround {
             [site[0] + dx, site[1] + dz]
         };
         let points: Vec<[i32; 2]> = if before.is_empty() {
-            vec![site, centre]
+            (self.start_place(hex).into_iter())
+                .chain([site, centre])
+                .collect()
         } else {
             (0..AROUND_TRIES).map(around).collect()
         };

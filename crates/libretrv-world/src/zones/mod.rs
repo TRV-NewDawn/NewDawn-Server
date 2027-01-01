@@ -277,6 +277,9 @@ pub struct ZoneLayout {
     outer_ring: i32,
     /// The hexes the scattered zones drew, to the index of their zone.
     scattered: HashMap<Hex, usize>,
+    /// The hexes the fixed zones name, to the index of the first that does: a world may have a
+    /// thousand, which the client goes through one by one.
+    fixed: HashMap<Hex, usize>,
     /// The neighbourhoods of the hexes read so far, shared by the layout's clones.
     around: Arc<HexTable<Around>>,
 }
@@ -295,7 +298,21 @@ impl ZoneLayout {
             zone_test: spec.zone_test,
             outer_ring: outer_ring(&spec.zones),
             scattered: scatter(&spec.zones, seed),
+            fixed: (spec.zones.iter().enumerate().rev())
+                .filter(|(_, zone)| zone.placement == Placement::Fixed)
+                .map(|(at, zone)| (Hex::new(zone.a, zone.b), at))
+                .collect(),
             around: Arc::default(),
+        }
+    }
+
+    /// The layout with what it works out a hex kept apart from this one's: for a look over the
+    /// whole world, whose every hex is then forgotten again.
+    #[must_use]
+    pub(crate) fn apart(&self) -> Self {
+        Self {
+            around: Arc::default(),
+            ..self.clone()
         }
     }
 
@@ -431,11 +448,7 @@ impl ZoneLayout {
             return None;
         }
         let d = hex.distance(Hex::ORIGIN);
-        let fixed = self
-            .zones
-            .iter()
-            .position(|z| z.placement == Placement::Fixed && z.a == hex.q && z.b == hex.r);
-        fixed
+        (self.fixed.get(&hex).copied())
             .or_else(|| self.scattered.get(&hex).copied())
             .or_else(|| self.ring_zone(hex, d))
             .or_else(|| self.weighted_zone(hex, d))

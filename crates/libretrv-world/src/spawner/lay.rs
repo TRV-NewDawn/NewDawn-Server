@@ -25,6 +25,8 @@ pub(crate) struct Lay {
     pub(crate) bounds: Aabb,
     /// The world's spawn point.
     pub(crate) spawn: [f32; 3],
+    /// The block columns players arrive in.
+    pub(crate) starts: Vec<[i32; 2]>,
 }
 
 /// A laying's result.
@@ -59,6 +61,7 @@ impl Lay {
         let laying = Laying {
             seed: u64::from(ground.world().seed),
             spawn: self.spawn,
+            starts: &self.starts,
             level: ground.world().tier.get(),
             npc_tags: recipe.lists_npc_tags(),
             quest_elites: recipe.promotes_quest_elites(),
@@ -184,6 +187,7 @@ mod tests {
             content: Arc::clone(&content),
             bounds: Aabb::from_corners([-8_192, 0, -8_192], [8_191, 255, 8_191]),
             spawn: [0.0, 100.0, 0.0],
+            starts: Vec::new(),
         };
         let mut now = Spawner::default();
         now.lay_now(lay(8));

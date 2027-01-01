@@ -44,8 +44,8 @@ const FLOORS: u32 = 4;
 const WILD_BASE: u64 = 1 << 40;
 
 /// How far from the origin a cell's x and z may lie for [`wild_entity`], in blocks: past the
-/// official land's 5,976 and the sea ring's half hex.
-const WILD_REACH: i32 = 8_192;
+/// adventure worlds' bounds ([`crate::provisional::ADVENTURE_BOUNDS`]).
+const WILD_REACH: i32 = 16_384;
 
 /// Where a layer's plants stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
@@ -514,7 +514,7 @@ fn wild_body(interactive: &str, entity: u64, plant: &str, tag: &str) -> Vec<u8> 
 pub fn wild_entity([x, y, z]: [i32; 3]) -> u64 {
     // Within the reach and the column's height: the conversions are exact.
     let along = |v: i32| (v.clamp(-WILD_REACH, WILD_REACH - 1) + WILD_REACH) as u64;
-    WILD_BASE | along(x) << 22 | along(z) << 8 | (y.clamp(0, 255) as u64)
+    WILD_BASE | along(x) << 23 | along(z) << 8 | (y.clamp(0, 255) as u64)
 }
 
 /// The cell whose object has the entity id `entity` ([`wild_entity`]), if it is one's.
@@ -523,10 +523,10 @@ pub fn wild_cell(entity: u64) -> Option<[i32; 3]> {
     if entity & !((WILD_BASE << 1) - 1) != 0 || entity & WILD_BASE == 0 {
         return None;
     }
-    // Fourteen bits each and eight: the conversions are exact.
-    let along = |bits: u64| (bits & 0x3FFF) as i32 - WILD_REACH;
+    // Fifteen bits each and eight: the conversions are exact.
+    let along = |bits: u64| (bits & 0x7FFF) as i32 - WILD_REACH;
     Some([
-        along(entity >> 22),
+        along(entity >> 23),
         (entity & 0xFF) as i32,
         along(entity >> 8),
     ])
@@ -827,7 +827,7 @@ mod tests {
         for cell in [
             [0, 0, 0],
             [-5_975, 61, 4_000],
-            [8_191, 255, -8_192],
+            [13_311, 255, -13_312],
             [17, 100, -3],
         ] {
             let entity = wild_entity(cell);

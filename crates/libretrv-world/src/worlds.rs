@@ -13,6 +13,7 @@ use crate::zones::{
 };
 
 pub mod adventure2;
+mod climate;
 pub mod official;
 
 pub use adventure2::{Adventure2, WorldKey};
@@ -716,9 +717,11 @@ impl fmt::Display for Biome {
     }
 }
 
-/// The newest version of the built-in recipes, the one a world of a tier is made with: 5, the
-/// official worlds' ([`official`]). Version 4 gave Uber 12 the list of the tier below it.
-pub const RECIPE_VERSION: u32 = 5;
+/// The newest version of the built-in recipes, the one a world of a tier is made with: 6, the
+/// official worlds' zones ([`official`]) in larger patches that keep to their climates
+/// ([`climate`]). Version 5 laid them as the official worlds do. Version 4 gave Uber 12 the list of
+/// the tier below it.
+pub const RECIPE_VERSION: u32 = 6;
 
 /// Salt of the arrival hex's draw ([`Recipe::spawn_hex`]).
 const ARRIVAL_SALT: u64 = 0xA5_5171_0000_0008;
@@ -1148,7 +1151,7 @@ impl Recipe {
             1 => Ok(Self::made(tier, 1, biomes_of_version_1(tier))),
             2 => Ok(Self::made(tier, 2, biomes_of_version_2(tier))),
             3 => Ok(Self::made(tier, 3, biomes_of_version_3(tier))),
-            4 | 5 => Ok(Self::official(tier, version, 0)),
+            4..=6 => Ok(Self::official(tier, version, 0)),
             _ => Err(RecipeError::UnknownVersion { tier, version }),
         }
     }
@@ -1174,7 +1177,22 @@ impl Recipe {
             .filter(|(_, rule)| rule.placement == Placement::Ring)
             .map(|(_, rule)| rule.b)
             .max();
-        let zones = listed.into_iter().map(|(template, rule)| {
+        // The official lists lay the same rings about the middle of every world, a biome of its own
+        // on the eighth and others from the seventh, ninth and tenth on: every map then looks alike
+        // there. Here each biome grows by its weights everywhere.
+        let ringed = |rule: &ZoneRule| {
+            version >= 6 && rule.placement == Placement::Ring && Some(rule.b) != edge
+        };
+        let listed = listed.into_iter().filter(|(_, rule)| !ringed(rule));
+        let zones = listed.map(|(template, mut rule)| {
+            if version >= 6 && rule.placement == Placement::Weighted {
+                rule.b = 0;
+            }
+            let sea = template.biome == Biome::Isles && rule.placement == Placement::Weighted;
+            if version >= 6 && sea {
+                // A weight of a few thousand at most: the conversion is exact.
+                rule.a = ((f64::from(rule.a) * climate::SEA_SHARE).ceil() as i32).max(1);
+            }
             let role = if template.is_start() {
                 ZoneRole::Start
             } else if rule.placement == Placement::Ring && Some(rule.b) == edge {
@@ -1182,6 +1200,9 @@ impl Recipe {
             } else {
                 ZoneRole::Biome
             };
+            if version >= 6 && role == ZoneRole::Edge {
+                (rule.a, rule.b) = (rule.a * climate::WIDER, rule.b * climate::WIDER);
+            }
             let tags: Vec<&'static str> = template.tags.iter().map(String::as_str).collect();
             let name = template.look.objective.as_str();
             ZoneRecipe::new(
@@ -1193,18 +1214,38 @@ impl Recipe {
             )
         });
         let grid = &data.grid;
-        Self {
+        let mut recipe = Self {
             realm: Realm::Adventure,
             version,
             tier,
             hex_size: grid.hex_size,
             jitter_factor: grid.jitter_factor,
-            noise_scale: grid.noise_scale,
+            noise_scale: if version < 6 {
+                grid.noise_scale
+            } else {
+                climate::NOISE_SCALE
+            },
             ring_random: grid.ring_random,
             zones: zones.collect(),
             arrival_ring: Some(grid.arrival_ring),
             cell_seeds: CellSeeds::Integer,
+        };
+        let sea = (data.isles().filter(|_| version >= 6)).map(|isles| {
+            let tags: Vec<&'static str> = isles.tags.iter().map(String::as_str).collect();
+            let rule = ZoneRule::new(Placement::Weighted, 1, 0);
+            let sea = (ZoneRole::Biome, rule, isles.biome);
+            let name = isles.look.objective.as_str();
+            ZoneRecipe::new(sea, name, &tags, tier, Some(isles))
+        });
+        if let Some(sea) = sea {
+            if climate::needs_sea(&recipe) {
+                climate::part(&mut recipe, sea);
+            } else if climate::lone_starts(&recipe, sea.biome) {
+                // Hardly any of it grows by itself: the starts' own coves are made of it.
+                recipe.zones.push(sea);
+            }
         }
+        recipe
     }
 
     /// The recipe with the events of `live` trvd knows (data/adventure_worlds.yaml `events`) in
@@ -1322,9 +1363,9 @@ impl Recipe {
     }
 
     /// The hex players arrive in. For an official recipe it's a draw of the world's `seed` among
-    /// its starting hexes on [`Recipe::arrival_ring`]. The ring is the official one; the draw is
-    /// trvd's own. For an adventure2 world it's its first start ([`Recipe::starts`]), else the
-    /// origin.
+    /// its starting hexes on [`Recipe::arrival_ring`], the official one, or from version 6 on,
+    /// whose starts lie anywhere, among them all; the draw is trvd's own. For an adventure2 world
+    /// it's its first start ([`Recipe::starts`]), else the origin.
     #[must_use]
     pub fn spawn_hex(&self, seed: u32) -> Hex {
         if let Realm::Adventure2(_) = self.realm {
@@ -1336,7 +1377,7 @@ impl Recipe {
         let starts: Vec<Hex> = (self.zones.iter())
             .filter(|zone| zone.role == ZoneRole::Start && zone.rule.placement == Placement::Fixed)
             .map(|zone| Hex::new(zone.rule.a, zone.rule.b))
-            .filter(|hex| hex.distance(Hex::ORIGIN) == ring)
+            .filter(|hex| self.version >= 6 || hex.distance(Hex::ORIGIN) == ring)
             .collect();
         let draw = crate::worldgen::mix(u64::from(seed) ^ ARRIVAL_SALT);
         // Fewer than 2^32 hexes: the conversions are exact.
@@ -1362,11 +1403,12 @@ impl Recipe {
     }
 
     /// Checks that the recipe makes a world: a positive grid, and one sea ring at the edge, past
-    /// every other zone. The starting zones are fixed hexes and every fixed hex a starting zone,
-    /// distinct. Weighted zones have positive weights, and there is a zone for every ring of hexes
-    /// inside the edge. Names, lightings and weathers are of their kinds, at the recipe's level.
-    /// trvd's own recipes: the starting region the origin's hex and its neighbours, the weighted
-    /// zones outside it. An official one: a starting hex on its arrival ring.
+    /// every other zone. The starting zones are fixed hexes, and so are those the map was mended in
+    /// ([`climate`]), all distinct. Weighted zones have positive weights, and there is a zone for
+    /// every ring of hexes inside the edge. Names, lightings and weathers are of their kinds, at
+    /// the recipe's level. trvd's own recipes: the starting region the origin's hex and its
+    /// neighbours, the weighted zones outside it. An official one: a starting hex on its arrival
+    /// ring.
     pub fn validate(&self) -> Result<(), RecipeError> {
         match self.realm {
             Realm::Sky => return self.validate_sky(),
@@ -1403,7 +1445,7 @@ impl Recipe {
         } else {
             START_RINGS + 1
         };
-        let mut fixed = Vec::new();
+        let mut fixed = std::collections::HashSet::new();
         for (index, zone) in self.zones.iter().enumerate() {
             let rule = zone.rule;
             let reach = match rule.placement {
@@ -1414,7 +1456,7 @@ impl Recipe {
                     if fixed.contains(&hex) {
                         return Err(RecipeError::Fixed { zone: index });
                     }
-                    fixed.push(hex);
+                    fixed.insert(hex);
                     hex.distance(Hex::ORIGIN)
                 }
                 Placement::Weighted => {
@@ -1430,7 +1472,11 @@ impl Recipe {
             if reach >= edge || (rule.placement == Placement::Ring && rule.a > rule.b) {
                 return Err(RecipeError::Edge);
             }
-            if (rule.placement == Placement::Fixed) != (zone.role == ZoneRole::Start) {
+            let starts = zone.role == ZoneRole::Start;
+            let is_fixed = rule.placement == Placement::Fixed;
+            // A hex the map was mended in ([`climate`]).
+            let mended = self.version >= 6 && is_fixed && zone.role == ZoneRole::Biome;
+            if is_fixed != starts && !mended {
                 return Err(RecipeError::Start);
             }
             let look = zone.look();
@@ -1445,7 +1491,8 @@ impl Recipe {
             }
         }
         let arrives = match self.arrival_ring {
-            Some(ring) => fixed.iter().any(|hex| hex.distance(Hex::ORIGIN) == ring),
+            Some(ring) => (self.starts().iter())
+                .any(|hex| self.version >= 6 || hex.distance(Hex::ORIGIN) == ring),
             None => {
                 let region: Vec<Hex> = start_region().collect();
                 region.iter().all(|hex| fixed.contains(hex))
@@ -2080,6 +2127,9 @@ pub struct TierWorld {
     pub turn: u32,
 }
 
+/// The last worlds' recipes as they were mended ([`TierWorld::settled`]).
+static SETTLED: std::sync::Mutex<Vec<(TierWorld, Recipe)>> = std::sync::Mutex::new(Vec::new());
+
 impl TierWorld {
     /// A world of `tier` from `seed` and the newest recipe.
     #[must_use]
@@ -2186,7 +2236,8 @@ impl TierWorld {
 
     pub fn recipe(&self) -> Result<Recipe, RecipeError> {
         match self.realm {
-            Realm::Adventure if self.recipe == RECIPE_VERSION => {
+            Realm::Adventure if self.recipe == RECIPE_VERSION => Ok(self.settled()),
+            Realm::Adventure if self.recipe == 5 => {
                 Ok(Recipe::official(self.tier, self.recipe, self.turn))
             }
             Realm::Adventure => Recipe::of(self.tier, self.recipe),
@@ -2194,6 +2245,50 @@ impl TierWorld {
             Realm::Tutorial => Recipe::tutorial(self.recipe),
             Realm::Adventure2(key) => Recipe::adventure2(key, self.tier, self.recipe),
         }
+    }
+
+    /// The recipe of a world of the newest version, its map mended ([`climate::settle`]). The last
+    /// few are kept: one world's is asked for many times, and mending it takes some milliseconds.
+    fn settled(&self) -> Recipe {
+        let lock = || {
+            SETTLED
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some((_, recipe)) = lock().iter().find(|(world, _)| world == self) {
+            return recipe.clone();
+        }
+        let mut recipe = Recipe::official(self.tier, self.recipe, self.turn);
+        climate::settle(&mut recipe, self.seed);
+        self.keep_settled(&recipe);
+        recipe
+    }
+
+    /// Keeps `recipe`, its own, for [`TierWorld::settled`].
+    fn keep_settled(&self, recipe: &Recipe) {
+        const KEPT: usize = 8;
+        let mut made = SETTLED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if made.len() >= KEPT {
+            made.remove(0);
+        }
+        made.push((*self, recipe.clone()));
+    }
+
+    /// The world with the seed of the most natural map of a few drawn from its own
+    /// ([`climate::best_seed`]): for a world about to be made. Only an adventure world of the
+    /// newest recipe chooses.
+    #[must_use]
+    pub fn natural(self) -> Self {
+        if self.realm != Realm::Adventure || self.recipe != RECIPE_VERSION {
+            return self;
+        }
+        let recipe = Recipe::official(self.tier, self.recipe, self.turn);
+        let (seed, settled) = climate::best_seed(&recipe, self.seed);
+        let world = Self { seed, ..self };
+        world.keep_settled(&settled);
+        world
     }
 
     /// The store's kind of the world.

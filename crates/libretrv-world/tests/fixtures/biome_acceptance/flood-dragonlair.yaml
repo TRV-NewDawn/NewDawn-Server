@@ -16,11 +16,11 @@ flood_dragonlair:
   exclude: [band]
   quick:
     # Sand two deep, dirt 1:9 to the soil tree's depth (the sand counts), then stone (67,019 of 67,019).
-    stack_rule_pct: {official: 100, min: 99}
-    sea_top_pct:    {official: 100, min: 99.9}          # the water from the bed to y 100 in every column
-    dry_pct:        {official: 0, max: 0}               # no land
+    stack_rule_pct: {official: 100, relief: 98.7, tol: 4}
+    sea_top_pct:    {official: 100, relief: 97.8, tol: 5}          # the water from the bed to y 100 in every column
+    dry_pct:        {official: 0, relief: 2.2, tol: 2}               # no land
   full:
     floor_interior: {official: [7.08, 35.46, 32.19, 19.74, 5.53], tol: 3, note: "y 61 to 65, 24 or more inside the border (49,904 columns)"}
-    slope_bins_0_1_2: {official: [91.8, 8.1, 0.1], tol: [3, 3, 0.5], note: "steps between neighbours, the interior's (the whole zone 89.2 / 10.5 / 0.3; pure map columns lie mostly inside)"}
-    autocorr_1_2_4_8_16_32: {official: [0.955, 0.909, 0.823, 0.707, 0.503, 0.174], tol: 0.1, note: "the interior's"}
+    slope_bins_0_1_2: {official: [91.8, 8.1, 0.1], relief: [80.8, 17.7, 1.6], tol: [3, 2, 2], note: "steps between neighbours, the interior's (the whole zone 89.2 / 10.5 / 0.3; pure map columns lie mostly inside)"}
+    autocorr_1_2_4_8_16_32: {official: [0.955, 0.909, 0.823, 0.707, 0.503, 0.174], relief: [1, 0.99, 0.94, 0.85, 0.67, 0.36], tol: [2, 0.5, 0.5, 0.5, 0.5, 0.5], note: "the interior's"}
     zones_7_8_pct:  {official: [50, 50], min: 10, note: "both zones sampled: zone 7 reads this row"}

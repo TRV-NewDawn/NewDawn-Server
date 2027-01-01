@@ -294,10 +294,17 @@ impl Shape for Teeth {
         if at.plateau < 1.0 {
             return settled;
         }
-        let (skin, stack) = self.cover_at(at.x, at.z, settled.height);
+        // The cover starts at heights of the teeth's own ground: on the world's relief, whose hills
+        // carry them, by that ground, or a mountain would be cover to its foot.
+        let own = if at.on_relief() {
+            self.field(at.x, at.z, 0.0)
+        } else {
+            at.blended
+        };
+        let (skin, stack) = self.cover_at(at.x, at.z, Settled::plain(own).height);
         // A spring rises from the skin, not from a spike or a hill's crest: its bed stands level
         // with its neighbours (on 74 % in captures).
-        let spring = stack <= skin && at.blended >= self.springs.above && self.spring(at.x, at.z);
+        let spring = stack <= skin && own >= self.springs.above && self.spring(at.x, at.z);
         let thickness = skin.max(stack);
         if thickness > 0 && settled.height + thickness < 255 {
             // At most 255 cells: the conversion is exact. The cover's first cell is the natural

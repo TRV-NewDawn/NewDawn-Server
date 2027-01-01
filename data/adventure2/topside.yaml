@@ -44,7 +44,7 @@ zones:
     path: biome/endofthevug
     biome: endofthevug
     role: edge
-    place: [ring, 30, 30]
+    place: [ring, 60, 60]   # seen 30: the land reaches twice as far here
     look: {objective: $Objective_CliffOfRegret, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite:
       4}
     layers: [biome/homeworld/gen/unmodifiable]
@@ -170,7 +170,7 @@ zones:
     path: biome/geode_vug_cerise_sandsea
     biome: geode_vug_cerise_sandsea
     role: biome
-    place: [ring, 29, 29]
+    place: [ring, 59, 59]
     look: *cerise_sandsea_look
     dungeons: biome/gen/dungeonlist_geode_cerisesandsea
     events: {snowfest: {dungeons: biome/gen/dungeonlist_geode_cerisesandsea, src: "seen in Snowfest: the same name, its mimics' lairs"}}
@@ -250,6 +250,8 @@ ground:
     geode_vug_worldboss: {shape: flat, params: {flat: 98, src: "seen, every column"}}
     geode_vug_cerise_sandsea:
       shape: dunes
+      # In Uber 12 they stand on the world's one relief (data/shapes, `land`), here on their own ground.
+      land: {level: 127, rise: 46, hills: 0.3, mountains: 0, rivers: none, own: held, beach: false, snow: false}
       params:
         dunes:
           wave: 275
@@ -258,11 +260,15 @@ ground:
         src: "seen on 431,000 natural columns"
     geode_vug_weathered_wastelands:
       shape: plain
+      # In Uber 12 they stand on the world's one relief (data/shapes, `land`), here on their own ground.
+      land: {level: 101, rise: 36, hills: 0.2, mountains: 0, rivers: none, even: 0.8, own: held, beach: false, snow: false}
       params:
         pool: {y: 97, air: [5, 5]}
         src: "seen on 700,000 natural columns; the glow at 97 with 5 of air, ground over 102 closes over it"
     geode_vug_hollow_dunes:
       shape: hollow
+      # In Uber 12 they stand on the world's one relief (data/shapes, `land`), here on their own ground.
+      land: {level: 101, rise: 36, hills: 0.2, mountains: 0, rivers: none, even: 0.8, own: held, beach: false, snow: false}
       params:
         pool: {y: 66, air: [2, 3]}
         hollow:

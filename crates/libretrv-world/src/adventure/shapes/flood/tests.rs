@@ -66,7 +66,7 @@ fn highlands(g: &AdventureGround) -> (usize, usize) {
     (zone, g.alternates[zone].1.start)
 }
 
-/// The first wet column of `g` near a hex border whose warped hex is not its home hex, `d` from
+/// The first column of `g` near a hex border whose warped hex is not its home hex, `d` from
 /// the other hex within `within`, its two hexes' grounds as `grounds` wants them.
 fn side(
     g: &AdventureGround,
@@ -87,7 +87,7 @@ fn side(
                     continue;
                 }
                 let d = ctx.borders(x, z).warped_hex + 0.5;
-                if within.contains(&d) && g.height(x, z) < g.sea_level() {
+                if within.contains(&d) {
                     return (x, z);
                 }
             }
@@ -96,6 +96,7 @@ fn side(
     panic!("no such column");
 }
 
+/// The band of the grounds as they were captured: a ground on the worlds' one relief has none.
 #[test]
 fn band_follows_r2_mask() {
     let g = drowned(SEED);

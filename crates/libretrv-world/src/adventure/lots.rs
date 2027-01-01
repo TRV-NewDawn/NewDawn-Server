@@ -722,6 +722,9 @@ impl AdventureGround {
             return false;
         }
         let last = COLUMN_EDGE - 1;
+        if self.on_the_relief(x, z) && self.river_in([x, z], [x + last, z + last], 6) {
+            return false;
+        }
         // Off each dungeon's ramp, where the ground eases back to its floor.
         let near = self.dungeons_by_column([x, z]);
         let shrines = self.shrines().iter().map(|shrine| &shrine.dungeon);

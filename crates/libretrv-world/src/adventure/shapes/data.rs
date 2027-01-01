@@ -17,6 +17,10 @@ pub(crate) struct FamilyFile {
     pub(crate) shared: Option<serde_norway::Value>,
     #[serde(default)]
     pub(crate) rows: BTreeMap<String, ShapeRow>,
+    /// Its rows that are others on the worlds' one relief, as they are there
+    /// ([`ShapeRow::on_relief`]).
+    #[serde(skip)]
+    pub(crate) eased: BTreeMap<String, ShapeRow>,
     /// Its `shared.blend`, taken out of the block; the exponential law where it sets none.
     #[serde(skip)]
     pub(crate) blend: Blend,
@@ -79,6 +83,9 @@ impl FamilyFile {
                 .and_then(|shared| shared.remove(key))
         };
         let (row, bedrock, covered) = (take("blend"), take("bedrock"), take("covered_deep"));
+        self.eased = (self.rows.iter())
+            .filter_map(|(key, row)| Some((key.clone(), row.eased()?)))
+            .collect();
         if let Some(coast) = take("coast") {
             let coast: CoastRow = serde_norway::from_value(coast)
                 .map_err(|error| format!("shared.coast: {error}"))?;
@@ -127,6 +134,14 @@ pub(crate) struct ShapeRow {
     /// ([`super::DEFAULT_REACH`] when left out).
     #[serde(default)]
     pub(crate) blend: Option<f64>,
+    /// Its place in the adventure worlds' one relief ([`super::land`]); a row without one keeps its
+    /// own field.
+    #[serde(default)]
+    pub(crate) land: Option<super::land::Land>,
+    /// What is different of it on that relief. The row's own shape and parameters stay as they
+    /// were captured: a club's land stands on them.
+    #[serde(default)]
+    pub(crate) on_relief: Option<OnRelief>,
     /// The radius of its tunnels in the cave fields' units (0 when left out: no official path
     /// has tunnels).
     #[serde(default)]
@@ -144,7 +159,48 @@ pub(crate) struct ShapeRow {
     pub(crate) params: Option<serde_norway::Value>,
 }
 
+/// A row's `on_relief` block: another shape with parameters of its own, or parameters that take the
+/// place of the row's.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OnRelief {
+    #[serde(default)]
+    shape: Option<String>,
+    params: serde_norway::Value,
+}
+
+/// `over` laid on `under`, key by key.
+fn laid_on(under: &mut serde_norway::Value, over: &serde_norway::Value) {
+    match (under, over) {
+        (serde_norway::Value::Mapping(under), serde_norway::Value::Mapping(over)) => {
+            for (key, value) in over {
+                match under.get_mut(key) {
+                    Some(held) => laid_on(held, value),
+                    None => {
+                        under.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+        }
+        (under, over) => *under = over.clone(),
+    }
+}
+
 impl ShapeRow {
+    /// The row as it is on the relief, where its `on_relief` block makes it another.
+    fn eased(&self) -> Option<Self> {
+        let changed = self.on_relief.as_ref()?;
+        let mut row = self.clone();
+        if let Some(shape) = &changed.shape {
+            row.shape.clone_from(shape);
+            row.params = Some(changed.params.clone());
+        } else {
+            let params = row.params.get_or_insert(serde_norway::Value::Null);
+            laid_on(params, &changed.params);
+        }
+        Some(row)
+    }
+
     /// Its reach ([`ShapeRow::blend`]).
     pub(crate) fn reach(&self) -> f64 {
         self.blend.unwrap_or(super::DEFAULT_REACH)

@@ -1,6 +1,7 @@
 # The peaceful family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 rows:
   # The Peaceful Hills (biome/peacefulhills_falltrees_caves, the Novice outpost's too): gentle hills at y 76 to 90 over
   # one flat cave lens, open to the sky as dells, no water of its own. Fitted to the capture (eight
@@ -8,6 +9,7 @@ rows:
   # marked. The noises are the exe's 2D simplex; the fits are statistical, not the official node trees.
   peacefulhills_falltrees_caves: &peaceful
     shape: simplex_lens
+    land: {level: 82, rise: 17, hills: 0.95, mountains: 0, rivers: own, forms: {worn: [0.8, 4], downs: 10}, wet: 0.9, snow: true}
     # The interior's surface comes back 16 blocks in (q10/50/90 63/80/92 at 0-8 blocks, 77/82/87
     # from 16). Taller neighbours reach under 8 blocks in (tops of 96 and more: 1,250 columns within
     # 8 blocks of another path, 13 at 8-15). Its neighbours' fields reach 20 blocks in, their weight
@@ -64,6 +66,7 @@ rows:
   # zone around it has 6.2 and 9.8 %.
   peacefulhills_falltrees:
     shape: simplex
+    land: {level: 82, rise: 17, hills: 0.95, mountains: 0, rivers: own, forms: {downs: 9}, wet: 0.8, snow: true}
     blend: 20
     wedge: *trench
     params:

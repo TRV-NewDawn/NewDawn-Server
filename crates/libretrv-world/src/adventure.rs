@@ -38,6 +38,8 @@ pub mod sky;
 pub mod spaced;
 pub mod underground;
 
+pub(crate) use shapes::toolbox::relief::Swell;
+
 pub use decorations::{Decoration, Decorations, Growth, GrowthLevel, PLANT_BODY, Plant};
 pub use lots::{LOT_BASE, LOT_DEPTH};
 pub(crate) use seats::{Top, chosen};
@@ -52,7 +54,8 @@ use harvest::{
 };
 use ore::{NodeKind, NodeScale, OreField, OreGround, OreLayer, OreNode, OreTable, Place};
 use shapes::{
-    Add, ComposeAt, GroundCtx, Layers, Level, Overlay, SettleAt, Shape, StampCache, StampKey,
+    Add, ComposeAt, GroundCtx, Layers, Level, Overlay, Place as Stand, SettleAt, Shape, StampCache,
+    StampKey,
 };
 use underground::{
     CAVE_ABOVE_SEA, CAVE_DEPTH, CAVE_FLOOR, CAVE_LINTEL, CAVE_MOUTH_DROP, CAVE_MOUTH_LEAST,
@@ -102,6 +105,41 @@ pub(crate) const OCTAVES: u32 = 3;
 
 /// The lowest ground: four blocks above the floor's four layers.
 pub(crate) const MIN_GROUND: i32 = 8;
+
+/// How wet a land is at least where a pond lies ([`shapes::land::Land::wet`]).
+const POND_WET: f64 = 0.6;
+
+/// The sea's floor in a bay that reaches into a land's zone.
+const BAY_FLOOR: f64 = 45.0;
+
+/// The height a volcano's cone stands on.
+const VOLCANO_FOOT: f64 = 72.0;
+
+/// How far around a column the lands are counted whose soil it takes, in blocks, and the ways the
+/// points read lie, a quarter turn of them.
+const SOIL_ROUND: f64 = 44.0;
+const SOIL_RING: [(f64, f64); 4] = [
+    (1.0, 0.0),
+    (0.707_106_8, 0.707_106_8),
+    (0.0, 1.0),
+    (-0.707_106_8, 0.707_106_8),
+];
+
+/// The ice of frozen water.
+const ICE: Cell = solid(102, 0);
+
+/// How deep a frozen coast's sea ice goes, in blocks.
+const SEA_ICE_DEPTH: i32 = 9;
+
+/// The seas that hold the relief's islands ([`shapes::land::Relief::isles`]).
+pub(super) const ISLED: [&str; 2] = [
+    "biome/pirate01",
+    "biome/adventure2/flood/flood_isletreasure",
+];
+
+/// How far under the water by a shore its floor is still topped as the land or the sea has it, in
+/// blocks.
+const SHORE_SHOWS: i32 = 7;
 
 /// The highest ground (the hub ground's, below the column's 256 so that the air above
 /// shows).
@@ -300,6 +338,12 @@ struct Blend {
     sea: bool,
     /// The liquid of a neighbouring zone that reaches under this column ([`shapes::Spill`]).
     spill: Option<shapes::Spill>,
+    /// How far inside the ground its zone's own forms stand on it lies
+    /// ([`shapes::land::Land::forms_from`]), infinite off the relief.
+    forms: f64,
+    /// The top and the kind of the pond over it, if it lies in one ([`shapes::land::Pond`], a
+    /// volcano's crater).
+    pond: Option<(i32, LiquidKind)>,
 }
 
 /// The liquid a block column's blend and settle give it ([`AdventureGround::water_of`]).
@@ -658,6 +702,10 @@ pub struct AdventureGround {
     rows: Vec<&'static BiomeGen>,
     /// Per ground index, its shape ([`shapes::shape_of`]).
     shapes: Vec<shapes::ZoneShape>,
+    /// The relief its land stands on ([`shapes::land`]).
+    relief: shapes::land::Relief,
+    /// The map that relief is drawn on, made when a height is first read ([`shapes::atlas`]).
+    atlas: Arc<OnceLock<Arc<shapes::atlas::Atlas>>>,
     /// Per ground index, its zone's index.
     hosts: Vec<usize>,
     /// Per zone index, its f21 and its alternates' ground indices; none unless its file has
@@ -673,15 +721,15 @@ pub struct AdventureGround {
     /// The spawn, x and z in blocks, and its hex.
     spawn: [f64; 2],
     spawn_hex: Hex,
-    /// The height the plateau flattens the ground to: the spawn zone's shape's base.
-    plateau_base: i32,
+    /// The height the plateau flattens the ground to, that of the land around it or its zone's
+    /// shape's base, and the floor players arrive on, its shape's spawn floor or that height: read
+    /// from the ground when first asked for.
+    plateau: OnceLock<[i32; 2]>,
     /// The sea its zones' shape family sets ([`shapes::sea`]), none for [`SEA_LEVEL`]'s water.
     sea: Option<shapes::toolbox::sea::Sea>,
     /// Whether its sea's top water cell under a lot's or a dungeon's solid is deep water, as its
     /// zones' shape family sets it (`shared.covered_deep` in its file).
     covered_deep: bool,
-    /// The floor players arrive on: the spawn zone's shape's spawn floor, else the base.
-    plateau: i32,
     template: ShellTemplate,
     tint: TintField,
     decorations: Arc<Decorations>,
@@ -944,6 +992,7 @@ impl Packed {
 struct NaturalTile {
     blends: [Packed; (COLUMN_EDGE * COLUMN_EDGE) as usize],
     sites: Option<Sites>,
+    nodes: Option<Box<[shapes::land::Node; shapes::land::NODES]>>,
 }
 
 /// The blends of the block columns read lately, by map column: the movement reads, the
@@ -988,11 +1037,30 @@ impl Naturals {
         *tile.sites.get_or_insert_with(sites)
     }
 
+    /// The relief's nodes of the map column at `origin`, `nodes` working them out the first time.
+    fn nodes(
+        &self,
+        origin: [i32; 2],
+        nodes: impl FnOnce() -> [shapes::land::Node; shapes::land::NODES],
+    ) -> [shapes::land::Node; shapes::land::NODES] {
+        let tile = self.tile((origin[0], origin[1]));
+        let known = |tile: &NaturalTile| tile.nodes.as_deref().copied();
+        if let Some(nodes) = known(&tile.lock().unwrap_or_else(PoisonError::into_inner)) {
+            return nodes;
+        }
+        // Worked out with the lock let go: they read the zones, which this memo keeps too.
+        let made = nodes();
+        let mut tile = tile.lock().unwrap_or_else(PoisonError::into_inner);
+        tile.nodes = Some(Box::new(made));
+        made
+    }
+
     fn tile(&self, origin: (i32, i32)) -> Arc<Mutex<NaturalTile>> {
         self.0.get(&origin).unwrap_or_else(|| {
             let tile = Arc::new(Mutex::new(NaturalTile {
                 blends: [Packed::default(); 256],
                 sites: None,
+                nodes: None,
             }));
             self.0.put(origin, Arc::clone(&tile));
             tile
@@ -1177,7 +1245,7 @@ impl fmt::Debug for AdventureGround {
         f.debug_struct("AdventureGround")
             .field("world", &self.world)
             .field("zones", &self.recipe.zones.len())
-            .field("plateau", &self.plateau)
+            .field("plateau", &self.plateau.get())
             .finish_non_exhaustive()
     }
 }
@@ -1222,12 +1290,28 @@ impl AdventureGround {
         let hosts = (0..recipe.zones.len())
             .chain(alternate_zones.iter().map(|&(host, _)| host))
             .collect();
+        // A zone listed twice, and the many that bend a map's borders (crate::worlds), are one
+        // land: no border runs between two hexes of it.
+        let alike: Vec<usize> = (recipe.zones.iter().enumerate())
+            .map(|(at, zone)| {
+                let same = |other: &ZoneRecipe| {
+                    let template = |zone: &ZoneRecipe| zone.official.map(std::ptr::from_ref);
+                    other.role == crate::worlds::ZoneRole::Biome
+                        && zone.role == other.role
+                        && zone.official.is_some()
+                        && template(other) == template(zone)
+                };
+                let adventure = recipe.realm == Realm::Adventure;
+                let first = adventure.then(|| recipe.zones.iter().position(same));
+                first.flatten().unwrap_or(at)
+            })
+            .collect();
         let (ore_layers, harvest_layers) = Self::layers_of(&recipe);
         let guarded = Self::guarded_of(&recipe);
         let sea = Self::families(&recipe).find_map(shapes::sea);
         let covered_deep = Self::families(&recipe).any(|f| shapes::data::file(f).covered_deep);
         let floor_capped = Self::floor_drawn(&recipe, seed).unwrap_or(false);
-        let shapes = Self::zone_shapes(grounds(), &rows, seed, floor_capped);
+        let shapes = Self::zone_shapes(grounds(), &rows, seed, floor_capped, recipe.realm);
         // The farthest ring a zone's placement names: a fixed hex's distance, a weighted zone's
         // first ring, or a ring zone's or a scattered zone's last. Past it the ring rule decides,
         // without the weighted rule's noise.
@@ -1247,17 +1331,18 @@ impl AdventureGround {
             .unwrap_or(0)
             .clamp(0, 64)
             .saturating_add(2);
-        let mut zones = PointMap::default();
-        for ring in 0..=reach.unsigned_abs() {
-            let hexes = if ring == 0 {
-                vec![Hex::ORIGIN]
-            } else {
-                Hex::ORIGIN.ring(ring)
-            };
-            for hex in hexes {
-                zones.insert(hex, ground_in(&layout, &alternates, hex));
-            }
-        }
+        let rings: Vec<u32> = (0..=reach.unsigned_abs()).rev().collect();
+        let zones = crate::ground_pool::share_out(&rings, |&ring| {
+            let hexes = Hex::ORIGIN.ring(ring).into_iter();
+            hexes
+                .map(|hex| {
+                    let ground = ground_in(&layout, &alternates, hex);
+                    let first = |at: usize| alike.get(at).copied().unwrap_or(at);
+                    (hex, ground.map(first))
+                })
+                .collect::<Vec<_>>()
+        });
+        let zones: PointMap<Hex, Option<usize>> = zones.into_iter().flatten().collect();
         let spawn_hex = recipe.spawn_hex(world.seed);
         let spawn = spawn.map(f64::from);
         let mut ground = Self {
@@ -1266,6 +1351,8 @@ impl AdventureGround {
             layout,
             rows,
             shapes,
+            relief: shapes::land::Relief::new(seed),
+            atlas: Arc::default(),
             hosts,
             alternates,
             off_layout: shapes::Legacy::off_layout(seed),
@@ -1273,8 +1360,7 @@ impl AdventureGround {
             seed,
             spawn,
             spawn_hex,
-            plateau_base: 0,
-            plateau: 0,
+            plateau: OnceLock::new(),
             sea,
             covered_deep,
             template,
@@ -1340,11 +1426,11 @@ impl AdventureGround {
             // A Skylands arrival is on its start's ground (until its pad is placed).
             let [sx, sz] = spawn_column;
             let start = (island.land().natural_top(sx, sz)).filter(|_| sky_file);
-            ground.plateau = start.map_or_else(|| island.spawn_floor(), |(top, _)| top);
+            let floor = start.map_or_else(|| island.spawn_floor(), |(top, _)| top);
+            ground.plateau = OnceLock::from([0, floor]);
             ground.sky = Some(Arc::new(island));
             return ground;
         }
-        ground.settle_plateau();
         ground
     }
 
@@ -1395,12 +1481,17 @@ impl AdventureGround {
     }
 
     /// Its chunks' tint: its grounds' families' where its file has a `tint` table (the Drowned
-    /// World's), else flat ([`TintField::flat`]).
+    /// World's, the adventure worlds'), else flat ([`TintField::flat`]).
     fn tint_of(&self) -> TintField {
-        let Realm::Adventure2(key) = self.recipe.realm else {
-            return TintField::flat();
+        let table = match self.recipe.realm {
+            Realm::Adventure2(key) => key.file().tint.as_ref(),
+            // The worlds on the one relief: the older recipes' keep the flat tint they had.
+            Realm::Adventure if self.recipe.version >= 6 => {
+                Some(&crate::worlds::official::AdventureWorlds::builtin().tint)
+            }
+            _ => None,
         };
-        let Some(table) = key.file().tint.as_ref() else {
+        let Some(table) = table else {
             return TintField::flat();
         };
         let grounds: Vec<Option<&str>> = (0..self.rows.len())
@@ -1416,15 +1507,27 @@ impl AdventureGround {
     }
 
     /// The shape of each ground of `grounds`, `rows` their data/biomes.yaml rows, `seed` the
-    /// ground's, `floor_capped` its world's floor cap ([`shapes::toolbox::floor`]).
+    /// ground's, `floor_capped` its world's floor cap ([`shapes::toolbox::floor`]), `realm` its
+    /// world's.
     fn zone_shapes<'a>(
         grounds: impl Iterator<Item = &'a ZoneRecipe>,
         rows: &[&'static BiomeGen],
         seed: u64,
         floor_capped: bool,
+        realm: Realm,
     ) -> Vec<shapes::ZoneShape> {
+        let adventure = realm == Realm::Adventure;
+        // Zones of one path and biome share a shape, as the hexes a map was mended in do by the
+        // hundred.
+        let mut made: HashMap<(&str, Option<&str>, crate::worlds::Biome), shapes::ZoneShape> =
+            HashMap::new();
+        let whose = |zone: &ZoneRecipe| zone.official.map(|official| official.path.as_str());
         (grounds.zip(rows))
             .map(|(zone, &row)| {
+                let key = (zone.row_name(), whose(zone), zone.biome);
+                if let Some(shape) = made.get(&key) {
+                    return shape.clone();
+                }
                 // The seed of the zone's row: from its path's or its biome's name.
                 let zone_seed = mix(seed ^ salt_of(zone.row_name()));
                 let seeds = shapes::Seeds {
@@ -1433,7 +1536,9 @@ impl AdventureGround {
                     key: zone_seed,
                     family: zone_seed,
                 };
-                shapes::shape_of(zone, row, seeds, floor_capped)
+                let shape = shapes::shape_of(zone, row, seeds, floor_capped, adventure);
+                made.insert(key, shape.clone());
+                shape
             })
             .collect()
     }
@@ -1459,7 +1564,8 @@ impl AdventureGround {
         }
         let (alternate_zones, _) = Self::grounds_of(&self.recipe);
         let grounds = (self.recipe.zones.iter()).chain(alternate_zones.iter().map(|(_, z)| z));
-        self.shapes = Self::zone_shapes(grounds, &self.rows, self.seed, capped);
+        let realm = self.recipe.realm;
+        self.shapes = Self::zone_shapes(grounds, &self.rows, self.seed, capped, realm);
         self.forget();
         self.settle_plateau();
         self
@@ -1477,32 +1583,38 @@ impl AdventureGround {
             })
     }
 
-    /// Works out the plateau's base and its arrival floor from the spawn zone's shape.
+    /// Forgets the plateau's height and its floor: they are read anew.
     fn settle_plateau(&mut self) {
+        self.plateau = OnceLock::new();
+    }
+
+    /// The plateau's height and its floor ([`AdventureGround::plateau`]), worked out.
+    fn plateau_anew(&self) -> [i32; 2] {
         let [x, z] = self.spawn_column();
         let zone = self.ground_at(x, z);
         // Two blocks over the default sea (a dry arrival); level with the top of a family's
         // own.
         let least = self.sea.map_or(SEA_LEVEL + 2, |sea| sea.level);
+        // On the one relief as high as the land around it lies, which is even there.
+        let about = self.start_site(self.spawn_hex).map(|site| site.level());
         let base = zone.map_or(f64::from(least), |zone| self.shapes[zone].shape.base());
+        let base = about.unwrap_or(base);
         // A gem world's start too, once its ship floats there; dry ground at the sea's level
         // without one.
         if self.start_ship() || self.starts_afloat(self.spawn_hex) {
             // Its bed flat under the pad, the arrival on the sea's top.
-            self.plateau_base = base.round() as i32;
-            self.plateau = self.sea_level();
-            return;
+            return [base.round() as i32, self.sea_level()];
         }
         // Within the column's height after the clamp: the conversion is exact.
-        self.plateau_base = (base.round() as i32).clamp(least, MAX_GROUND);
+        let base = (base.round() as i32).clamp(least, MAX_GROUND);
         let floor = self.shape_of(zone).spawn_floor(&SettleAt::new(
             GroundCtx::new(self, zone),
             None,
             [x, z],
-            f64::from(self.plateau_base),
+            f64::from(base),
             0.0,
         ));
-        self.plateau = floor.unwrap_or(self.plateau_base);
+        [base, floor.unwrap_or(base)]
     }
 
     /// Returns the top water cell of its sea: the level its zones' shape family sets in the
@@ -1539,6 +1651,7 @@ impl AdventureGround {
                 self.shapes[zone] = shapes::ZoneShape::new(made, self.shapes[zone].seeds);
             }
         }
+        self.atlas = Arc::default();
         self.forget();
         self.settle_plateau();
         self
@@ -1570,7 +1683,7 @@ impl AdventureGround {
     ) -> Result<Self, WorldError> {
         if let Some(sky) = &self.sky {
             let island = sky::SkyGround::clone(sky).with_arrival(kit, source)?;
-            self.plateau = island.spawn_floor();
+            self.plateau = OnceLock::from([0, island.spawn_floor()]);
             self.sky = Some(Arc::new(island));
             self.forget();
         }
@@ -1932,6 +2045,10 @@ impl AdventureGround {
         // Its footprint's corners and edges' middles in the cell: a warped border bends over
         // some tens of blocks, so the whole footprint is in the cell, and so inside the zone.
         let ([x0, z0], [x1, z1]) = placed.bounds();
+        // No rock or trunk lies in a river's way.
+        if self.on_the_relief(x, z) && self.river_in([x0, z0], [x1, z1], 1) {
+            return None;
+        }
         let (xm, zm) = ((x0 + x1) / 2, (z0 + z1) / 2);
         let cell_of = |cx: i32, cz: i32| self.layout.column_hex(cx, cz);
         let cell = cell_of(x, z);
@@ -2171,7 +2288,7 @@ impl AdventureGround {
     /// `inner` ([`inner`]) how far inside the zone. Off the layout, the plateau's base.
     fn field(&self, zone: Option<usize>, x: i32, z: i32, inner: f64) -> f64 {
         let Some(zone) = zone else {
-            return f64::from(self.plateau_base);
+            return f64::from(self.plateau_base());
         };
         let shape = &self.shapes[zone];
         match &shape.legacy {
@@ -2183,6 +2300,9 @@ impl AdventureGround {
     /// The blended height at `(x, z)` (step 2), before the plateau, the column's
     /// zone `zone`, and whether a flooding zone weighs in it.
     fn blended(&self, sites: &Sites, x: i32, z: i32, zone: Option<usize>) -> Blend {
+        if let Some(blend) = self.on_relief(sites, x, z, zone, true) {
+            return blend;
+        }
         let near = Self::near(sites, x, z);
         // Each zone's field once: its cells share it, as they share its `inner`.
         let mut fields = [(None, 0.0); NEIGHBOURHOOD + 1];
@@ -2250,7 +2370,353 @@ impl AdventureGround {
             height: sum / weights,
             sea,
             spill,
+            forms: f64::INFINITY,
+            pond: None,
         }
+    }
+
+    /// How much higher than an adventure world's the sea lies, and the one relief with it, whose
+    /// heights are told over [`SEA_LEVEL`].
+    pub(crate) fn lift(&self) -> f64 {
+        f64::from(self.sea_level() - SEA_LEVEL)
+    }
+
+    /// The height at `(x, z)` of a zone on the world's one relief ([`shapes::land`]), before the
+    /// plateau, with its rivers and, where `ponds`, its ponds; none for a zone that has its own
+    /// ground.
+    fn on_relief(
+        &self,
+        sites: &Sites,
+        x: i32,
+        z: i32,
+        zone: Option<usize>,
+        ponds: bool,
+    ) -> Option<Blend> {
+        let place = zone.map(|zone| self.shapes[zone].place)?;
+        if place == Stand::Own {
+            return None;
+        }
+        let node = self.node_at([x, z]);
+        let lift = self.lift();
+        let field = || {
+            let near = Self::near(sites, x, z);
+            self.field(zone, x, z, inner(&near, zone))
+        };
+        let at = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+        // The shore runs its own way about the zones' border: bays reach into the land's zone, and
+        // capes out of it.
+        let side = if matches!(place, Stand::Land(_)) {
+            1.0
+        } else {
+            -1.0
+        };
+        let inland = self.relief.inland(self.atlas(), side * node.coast, at);
+        let ashore = node.at_coast(inland.max(0.0));
+        let (height, sea, mut forms) = match place {
+            Stand::Land(land) if inland > 0.0 => (
+                self.relief.land(self.atlas(), &ashore, at, &land, field),
+                false,
+                land.forms_from(node.border).min((inland - 12.0).max(0.0)),
+            ),
+            Stand::Land(_) => {
+                let floor = shapes::land::Relief::sea(&node.at_coast(-inland), BAY_FLOOR);
+                (floor, true, 0.0)
+            }
+            _ if inland > 0.0 => {
+                let cape = shapes::land::Land::CAPE;
+                (
+                    self.relief.land(self.atlas(), &ashore, at, &cape, || 0.0),
+                    true,
+                    f64::INFINITY,
+                )
+            }
+            _ => {
+                let own = self.beside_seas(sites, x, z, zone, field()) - lift;
+                // The capture's islands are shoals here, under the relief's own.
+                let own = if own > 46.0 {
+                    46.0 + 0.2 * (own - 46.0)
+                } else {
+                    own
+                };
+                let own = BAY_FLOOR + (own - BAY_FLOOR) * smoothstep(node.coast / 45.0);
+                let floor = shapes::land::Relief::sea(&node.at_coast(-inland), own);
+                let open = zone.is_some_and(|zone| {
+                    self.ground_path(zone)
+                        .is_some_and(|path| ISLED.contains(&path))
+                });
+                let floor = if open {
+                    self.relief.isles(at, node.coast, floor)
+                } else {
+                    floor
+                };
+                (floor, true, f64::INFINITY)
+            }
+        };
+        // The land lies even for a large dungeon that stands near, and about a start.
+        let height = match place {
+            Stand::Land(land) if ponds && inland > 0.0 && land.own != shapes::land::Own::Held => {
+                let sites = self.even_sites_near([x, z]);
+                let shore = f64::from(SEA_LEVEL + 1);
+                let laid = (sites.iter().flat_map(|sites| sites.iter()))
+                    .fold(height + lift, |h, site| site.laid(h, at))
+                    - lift;
+                laid.max(height.min(shore))
+            }
+            _ => height,
+        };
+        // A river runs out through the shallows too; past them the sea has its own floor.
+        let whole = height;
+        let (mut height, away) = if sea && -inland > SHORE_BLEND {
+            (whole, f64::INFINITY)
+        } else {
+            // In the sea it builds no bank, which would close its mouth.
+            let pools = inland <= 0.0 || matches!(place, Stand::Land(land) if land.pools);
+            self.relief.river(self.atlas(), whole, pools, at)
+        };
+        forms = forms.min(shapes::land::off_river(away));
+        if height < whole - 1.0 {
+            // In a river's valley: a lake with a level of its own would stand over the flank.
+            forms = 0.0;
+        }
+        let mut pond = None;
+        let mut sea = sea || away <= 0.0;
+        if let Some((far, volcano)) = self.atlas().volcano(at[0], at[1]) {
+            let toward = [0, 1].map(|axis| at[axis] - volcano.middle[axis]);
+            let (cone, lava) = volcano.at(far, toward);
+            let foot = VOLCANO_FOOT + cone;
+            // Its foot runs into the land around it, and nothing of the land's own is on it.
+            let on = smoothstep((volcano.radius - far) / (0.35 * volcano.radius));
+            height = if lava.is_some() {
+                foot
+            } else {
+                height + on * (foot.max(height) - height)
+            };
+            forms = forms.min((far - 0.8 * volcano.radius).max(0.0));
+            // Within the world's height: the conversion is exact.
+            pond = lava.map(|top| ((VOLCANO_FOOT + top) as i32, LiquidKind::Lava));
+            pond = pond.filter(|&(top, _)| height < f64::from(top));
+        }
+        if ponds && pond.is_none() && !sea && node.wet() > POND_WET {
+            for found in self.ponds_near([x, z], [x, z]) {
+                if let Some((laid, water)) = found.lay(height, at) {
+                    height = laid;
+                    forms = 0.0;
+                    pond = water.then_some((found.top, LiquidKind::Water));
+                }
+            }
+        }
+        let out = inland <= 0.0 || !matches!(place, Stand::Land(_));
+        if sea && out && node.frozen() && -inland < self.relief.ice_out(at) {
+            // The sea by a frozen coast is ice, its bays and the rivers' mouths with it.
+            let level = f64::from(SEA_LEVEL);
+            if height < level && self.sea_kind() == LiquidKind::Water {
+                (height, sea, forms, pond) = (level, false, 0.0, None);
+            }
+        }
+        if matches!(place, Stand::Land(land) if land.frozen) && inland > 0.0 {
+            // Ice to the water's top, a floor to walk on.
+            if away <= 0.0 && sea {
+                (height, sea, forms) = (f64::from(SEA_LEVEL), false, 0.0);
+            }
+            if let Some((top, LiquidKind::Water)) = pond {
+                (height, pond) = (f64::from(top), None);
+            }
+        }
+        // A few blocks: the conversion is exact.
+        let pond = pond.map(|(top, kind)| (top + lift as i32, kind));
+        Some(Blend {
+            height: height + lift,
+            sea,
+            spill: None,
+            forms,
+            pond,
+        })
+    }
+
+    /// The one relief's height at the block column `(x, z)` before ponds and dungeons' sites, on
+    /// dry land of no set heights.
+    fn dry_relief(&self, x: i32, z: i32) -> Option<f64> {
+        self.dry_ground(x, z, false)
+    }
+
+    /// [`AdventureGround::dry_relief`], with `all` on land of set heights too.
+    fn dry_ground(&self, x: i32, z: i32, all: bool) -> Option<f64> {
+        let zone = self.ground_anew(x, z);
+        let held = |land: shapes::land::Land| !all && land.own == shapes::land::Own::Held;
+        match zone.map(|zone| self.shapes[zone].place) {
+            Some(Stand::Land(land)) if !held(land) => {}
+            _ => return None,
+        }
+        let origin = column_origin(x, z);
+        let sites = self.naturals.sites(origin, || self.sites(origin));
+        let blend = self.on_relief(&sites, x, z, zone, false)?;
+        (!blend.sea).then_some(blend.height)
+    }
+
+    /// The ponds whose squares lie near the box from `low` to `high` ([`shapes::land::Pond`]).
+    fn ponds_near(
+        &self,
+        low: [i32; 2],
+        high: [i32; 2],
+    ) -> impl Iterator<Item = Arc<shapes::land::Pond>> + '_ {
+        let cell = |v: i32| v.div_euclid(shapes::land::POND_CELL);
+        // A pond's rim stays under half a square from its middle, which lies a fifth of one inside:
+        // the squares beside the box's hold any that reach it.
+        let half = shapes::land::POND_CELL / 4;
+        (cell(low[0] - half)..=cell(high[0] + half))
+            .flat_map(move |i| (cell(low[1] - half)..=cell(high[1] + half)).map(move |k| [i, k]))
+            .filter_map(|cell| {
+                GroundCtx::new(self, None).stamp(shapes::land::PONDS, cell, || self.pond_of(cell))
+            })
+    }
+
+    /// The pond of the square `cell`, if its ground holds one: wet land without a biome's set
+    /// heights, a river, a start or a large dungeon by it.
+    fn pond_of(&self, cell: [i32; 2]) -> Option<shapes::land::Pond> {
+        use shapes::land::{Own, Pond};
+        let (middle, radius) = self.relief.pond_drawn(cell)?;
+        let points = Pond::points(middle, radius).map(|p| p.map(|v| v.floor() as i32));
+        let [sx, sz] = [0, 1].map(|axis| middle[axis] - self.spawn[axis]);
+        if sx.hypot(sz) < 160.0 {
+            return None;
+        }
+        let mut heights = [0.0; 17];
+        for (height, [x, z]) in heights.iter_mut().zip(points) {
+            let hex = self.layout.column_hex(x, z);
+            let zone = self.ground_of(hex)?;
+            let held = match self.shapes[zone].place {
+                Stand::Land(land) => land.own == Own::Held || land.wet <= POND_WET,
+                _ => true,
+            };
+            if held || self.recipe.zones[self.hosts[zone]].role == crate::worlds::ZoneRole::Start {
+                return None;
+            }
+            let origin = column_origin(x, z);
+            let sites = self.naturals.sites(origin, || self.sites(origin));
+            let blend = self.on_relief(&sites, x, z, Some(zone), false)?;
+            if blend.sea || blend.forms <= 0.0 {
+                return None;
+            }
+            *height = blend.height - self.lift();
+        }
+        let pond = Pond::on(middle, radius, &heights, self.seed)?;
+        // A few hundred blocks around the pond: the conversions are exact.
+        let hex = self.layout.column_hex(points[0][0], points[0][1]);
+        let by_large = hex.within_two().into_iter().any(|hex| {
+            self.large_square_held(hex).is_some_and(|low| {
+                let high = low.map(|v| v + dungeons::LARGE_SQUARE - 1);
+                pond.meets(low, high, f64::from(dungeons::RELIEF_RAMP_MOST) / 2.0)
+            })
+        });
+        (!by_large).then_some(pond)
+    }
+
+    /// The floor `own` of the sea's zone `zone` at `(x, z)`, mixed with those of the other seas
+    /// beside it (the Lost Isles' and the world's edge).
+    fn beside_seas(&self, sites: &Sites, x: i32, z: i32, zone: Option<usize>, own: f64) -> f64 {
+        let path = |zone: Option<usize>| zone.and_then(|zone| self.ground_path(zone));
+        let mine = path(zone);
+        let other = |zone: Option<usize>| {
+            path(zone) != mine && zone.is_some_and(|zone| self.shapes[zone].place == Stand::Sea)
+        };
+        if !sites.iter().any(|site| other(site.zone)) {
+            return own;
+        }
+        let beside = shapes::toolbox::borders::beside(self, sites, x, z, zone, SHORE_BLEND);
+        let (mut sum, mut total) = (own, 1.0);
+        for (zone, distance) in beside.iter().filter(|&(zone, _)| other(zone)) {
+            let w = 1.0 - smoothstep(distance / SHORE_BLEND);
+            sum += w * self.field(zone, x, z, 0.0);
+            total += w;
+        }
+        sum / total
+    }
+
+    /// The map of the world's land ([`shapes::atlas`]), made the first time.
+    fn atlas(&self) -> &shapes::atlas::Atlas {
+        self.atlas.get_or_init(|| {
+            // What the map follows from: the world, its zones and what each ground is.
+            let mut key = shapes::digest(&self.shapes);
+            fnv(
+                &mut key,
+                format!("{:?} {:?}", self.world, self.spawn).as_bytes(),
+            );
+            fnv(&mut key, format!("{:?}", self.layout.zones()).as_bytes());
+            shapes::atlas::kept(key, || self.atlas_anew())
+        })
+    }
+
+    /// [`AdventureGround::atlas`], made.
+    fn atlas_anew(&self) -> shapes::atlas::Atlas {
+        use shapes::atlas::Spot;
+        let is_land = |ground: usize| matches!(self.shapes[ground].place, Stand::Land(_));
+        // As far as its farthest land, and some of the sea around it.
+        let lands = (self.zones.iter())
+            .filter(|(_, ground)| ground.is_some_and(is_land))
+            .map(|(&hex, _)| self.layout.site(hex));
+        let far = lands.flatten().fold(0.0f32, |far, v| far.max(v.abs()));
+        let layout = self.layout.apart();
+        shapes::atlas::Atlas::new(self.seed, f64::from(far) + 400.0, |x, z| {
+            // Within the map: the conversions are exact.
+            // By the cells' straight borders: the map's own are wider than what these wind.
+            let ground = self.ground_of(layout.cell_at(x as f32, z as f32));
+            let by_spawn = (x - self.spawn[0]).hypot(z - self.spawn[1]);
+            match ground.map(|ground| self.shapes[ground].place) {
+                // The spawn's plateau would fill a river.
+                Some(Stand::Land(land)) if by_spawn < PLATEAU_RADIUS + PLATEAU_RAMP + 30.0 => {
+                    Spot::Land(shapes::land::Land {
+                        rivers: shapes::land::Rivers::None,
+                        ..land
+                    })
+                }
+                Some(Stand::Land(land)) => Spot::Land(land),
+                _ => Spot::Sea,
+            }
+        })
+    }
+
+    /// The relief's nodes of the map column at `origin` ([`shapes::land::Node`]). Two map columns
+    /// share those on their border: each is read among the cells near its own column, whichever
+    /// asks.
+    fn nodes(&self, origin: [i32; 2]) -> [shapes::land::Node; shapes::land::NODES] {
+        use shapes::land::{NODES, REACH, STEP, weight};
+        std::array::from_fn::<_, NODES, _>(|n| {
+            // 0 to 8: the conversion is exact.
+            let n = n as i32;
+            let (x, z) = (origin[0] + n / 3 * STEP, origin[1] + n % 3 * STEP);
+            let column = column_origin(x, z);
+            let sites = self.naturals.sites(column, || self.sites(column));
+            let own = self.ground_anew(x, z);
+            let beside = shapes::toolbox::borders::beside(self, &sites, x, z, own, REACH);
+            let place = |zone: Option<usize>| zone.map(|zone| self.shapes[zone].place);
+            let path = |zone: Option<usize>| zone.and_then(|zone| self.ground_path(zone));
+            let at_sea = !matches!(place(own), Some(Stand::Land(_)));
+            let (mut sum, mut total) = ([0.0; shapes::land::MIXED], 0.0);
+            let (mut border, mut coast) = (REACH, REACH);
+            for (zone, distance) in std::iter::once((own, 0.0)).chain(beside.iter()) {
+                let land = match place(zone) {
+                    Some(Stand::Land(land)) => Some(land),
+                    _ => None,
+                };
+                if let Some(land) = land {
+                    let w = land.pull * weight(distance);
+                    total += w;
+                    for (sum, value) in sum.iter_mut().zip(land.mixed()) {
+                        *sum += w * value;
+                    }
+                }
+                if land.is_none() != at_sea {
+                    coast = coast.min(distance);
+                }
+                if path(zone) != path(own) {
+                    border = border.min(distance);
+                }
+            }
+            // None in the open sea: no land reads it there.
+            let mixed = sum.map(|v| if total > 0.0 { v / total } else { 0.0 });
+            self.relief
+                .node(f64::from(x), f64::from(z), mixed, border, coast)
+        })
     }
 
     /// Returns the water's top for a column of the zone `zone` whose blend and settle give it
@@ -2281,7 +2747,7 @@ impl AdventureGround {
     /// The blended height `blended` at `(x, z)` flattened toward the plateau's base
     /// (step 3), and the plateau's weight there.
     fn flattened(&self, x: i32, z: i32, blended: f64) -> (f64, f64) {
-        let plateau = f64::from(self.plateau_base);
+        let plateau = f64::from(self.plateau_base());
         let s = self.plateau_weight(x, z);
         (plateau + s * (blended - plateau), s)
     }
@@ -2372,9 +2838,17 @@ impl AdventureGround {
                 [x, z],
                 flat,
                 weight,
-            );
+            )
+            .within(blend.forms);
             let shape = self.shape_of(zone);
-            let settled = shape.settle(&at);
+            let mut settled = shape.settle(&at);
+            // Under the spawn's plateau there is none.
+            let pond = blend
+                .pond
+                .filter(|&(top, _)| weight >= 1.0 && settled.height < top);
+            if let (Some(pond), None) = (pond, settled.liquid) {
+                settled.liquid = Some(pond);
+            }
             let height = settled.height.clamp(shape.lowest(), MAX_GROUND);
             // Its own second liquid, otherwise a neighbour's that reaches under it.
             let under = (shape.under(&at, &settled))
@@ -2457,6 +2931,11 @@ impl AdventureGround {
             let filled = cleared && !shape.undermined();
             layers.clip_bands(height - shape.min_roof(), filled);
         }
+        // Down to a little under the water by the shore too, whose floor is the land's or the
+        // sea's.
+        if !cleared && height > water - SHORE_SHOWS {
+            self.mingle(zone, [x, z], (height, water), &mut layers);
+        }
         layers.liquid = natural
             .wet
             .liquid
@@ -2487,6 +2966,242 @@ impl AdventureGround {
             bare,
             water,
         }
+    }
+
+    /// What the ground of the dry block column `(x, z)`, `height` high, is topped with on the one
+    /// relief besides its zone's own soil: ice on frozen water, a volcano's rock and lava, a
+    /// beach's sand, snow on a mountain's top, and a neighbour's soil where the soils' edge swings
+    /// over their border, by [`shapes::ZoneShape::mingle`] at most: one winding line and no spots.
+    fn mingle(
+        &self,
+        zone: Option<usize>,
+        [x, z]: [i32; 2],
+        (height, water): (i32, i32),
+        layers: &mut Layers,
+    ) {
+        let place = zone.map(|zone| self.shapes[zone].place);
+        let own_land = match place {
+            Some(Stand::Land(land)) => Some(land),
+            Some(Stand::Sea) => None,
+            _ => return,
+        };
+        let at = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+        let origin = column_origin(x, z);
+        let sites = self.naturals.sites(origin, || self.sites(origin));
+        if own_land.is_some_and(|land| land.frozen) && height > water && self.is_ice(at, height) {
+            (layers.surface, layers.soil, layers.soil_depth) = (ICE, ICE, 5);
+            layers.plantless = true;
+            return;
+        }
+        if height == self.sea_level() && self.is_sea_ice(at) {
+            (layers.surface, layers.soil, layers.soil_depth) = (ICE, ICE, SEA_ICE_DEPTH);
+            layers.plantless = true;
+            return;
+        }
+        let dry = height > water;
+        if !dry && own_land.is_some_and(|land| !land.beach) {
+            return;
+        }
+        if own_land.is_some_and(|land| land.volcano)
+            && let Some((far, volcano)) = self.atlas().volcano(at[0], at[1])
+        {
+            let toward = [0, 1].map(|axis| at[axis] - volcano.middle[axis]);
+            if volcano.streams(far, toward) {
+                layers.top = Some(LiquidKind::Lava.cell(0));
+                layers.plantless = true;
+            } else if far < (0.56 + 0.12 * self.relief.ragged(at)) * volcano.radius {
+                layers.surface = layers.stone;
+                layers.plantless = true;
+            }
+            return;
+        }
+        let white = |zone: Option<usize>| {
+            zone.is_some_and(|zone| matches!(self.shapes[zone].place, Stand::Land(land) if land.snow))
+                // A few blocks: the conversion is exact.
+                && self.relief.snowy(at[0], at[1], height - self.lift() as i32)
+        };
+        // How far the ground's edge swings out from the border, -1 to 1: long bends with small ones
+        // on them, all flatter than they are long, so that the edge stays one line and leaves no
+        // spots on either side.
+        let swell = |wave: f64, salt: u64| {
+            let noise = shapes::toolbox::relief::Swell { wave, octaves: 1 };
+            noise.at(mix(self.seed ^ salt), at[0], at[1])
+        };
+        let bend = || 0.88 * swell(110.0, 0x4D49_4E47) + 0.12 * swell(34.0, 0x4D49_4E48);
+        // By the shore: the land's zone is this one, or on a cape the nearest.
+        let node = self.node_at([x, z]);
+        if node.coast < 75.0 {
+            let (land, side) = match own_land {
+                Some(land) => (Some((zone, land)), 1.0),
+                None => {
+                    let beside = shapes::toolbox::borders::beside(self, &sites, x, z, zone, 80.0);
+                    let nearest = beside
+                        .iter()
+                        .filter_map(|(other, away)| match self.shapes[other?].place {
+                            Stand::Land(land) => Some((other, land, away)),
+                            _ => None,
+                        })
+                        .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+                    (nearest.map(|(other, land, _)| (other, land)), -1.0)
+                }
+            };
+            let inland = self.relief.inland(self.atlas(), side * node.coast, at);
+            if let Some((Some(from), land)) = land
+                && inland > -70.0
+            {
+                let bend = bend();
+                let over = f64::from(height - self.sea_level());
+                // A few blocks of sand over the water, all that lies hardly higher than it beside
+                // it and all the shallows: no green shows there.
+                let wide = if over <= 1.0 {
+                    3.5 + bend
+                } else {
+                    2.5 + 1.5 * bend
+                };
+                let strip = inland < wide && over < 3.0 + 1.5 * bend;
+                if land.beach && (strip || own_land.is_none() && !dry) {
+                    (layers.surface, layers.soil, layers.plantless) = (SAND, SAND, true);
+                    return;
+                }
+                if own_land.is_none() && (dry || !land.beach) {
+                    let theirs = &self.rows[from].ground;
+                    let coast = land
+                        .coast
+                        .filter(|_| !land.beach)
+                        .map(|(kind, data)| solid(kind, data));
+                    (layers.surface, layers.soil) = (
+                        coast.unwrap_or(theirs.surface),
+                        coast.unwrap_or(theirs.soil),
+                    );
+                    layers.plantless = !dry || !land.beach;
+                    return;
+                }
+            }
+        }
+        if own_land.is_none() || !dry {
+            return;
+        }
+        if white(zone) {
+            let white = &Biome::Tundra.row().ground;
+            (layers.surface, layers.soil) = (white.surface, white.soil);
+            layers.soil_depth = layers.soil_depth.min(3);
+            layers.plantless = true;
+            return;
+        }
+        let reach = zone.map_or(0.0, |zone| self.shapes[zone].mingle);
+        // Only a column topped as its zone's row says: not one of bare stone or a liquid.
+        let own = zone.map(|zone| &self.rows[zone].ground);
+        if reach <= 0.0 || own.is_none_or(|own| own.surface != layers.surface) {
+            return;
+        }
+        let beside = shapes::toolbox::borders::beside(self, &sites, x, z, zone, reach + SOIL_ROUND);
+        let floods = |other: Option<usize>| {
+            other.is_none_or(|other| {
+                self.shapes[other].floods || self.shapes[other].place == Stand::Sea
+            })
+        };
+        if beside.iter().all(|(other, _)| floods(other)) {
+            return;
+        }
+        // The soil of the land most of the ground around is of, read a little aside: the borders'
+        // corners go round, and what is left winds.
+        let aside = [0x4D49_4E47, 0x4D49_4E57]
+            .map(|salt| reach * (0.8 * swell(110.0, salt) + 0.12 * swell(34.0, salt ^ 1)));
+        let from = [0, 1].map(|axis| at[axis] + aside[axis]);
+        let land_of = |zone: Option<usize>| zone.and_then(|zone| self.ground_path(zone));
+        let mut votes: [(Option<usize>, i32); 6] = [(None, 0); 6];
+        let ring = |n: i32, out: f64| {
+            let (cos, sin) = SOIL_RING[n as usize % 4];
+            let side = if n < 4 { out } else { -out };
+            [from[0] + side * cos, from[1] + side * sin]
+        };
+        let points = std::iter::once((from, 2))
+            .chain((0..8).map(|n| (ring(n, 0.5 * SOIL_ROUND), 1)))
+            .chain((0..8).map(|n| (ring(n, SOIL_ROUND), 1)));
+        for (point, vote) in points {
+            // Block columns of a world: the conversions are exact.
+            let found = self.ground_at(point[0].floor() as i32, point[1].floor() as i32);
+            let found = if floods(found) { zone } else { found };
+            // A biome may hold many zones, one a hex: they vote as one.
+            let alike = |held: Option<usize>| held == found || land_of(held) == land_of(found);
+            if let Some(held) = votes.iter_mut().find(|(held, n)| *n == 0 || alike(*held)) {
+                *held = (held.0.filter(|_| held.1 > 0).or(found), held.1 + vote);
+            }
+        }
+        let own_votes = votes
+            .iter()
+            .find(|(held, n)| *n > 0 && land_of(*held) == land_of(zone));
+        let own_votes = own_votes.map_or(0, |held| held.1);
+        let most = votes
+            .iter()
+            .max_by_key(|(held, n)| (*n, std::cmp::Reverse(*held)));
+        if let Some(&(Some(other), n)) = most
+            && land_of(Some(other)) != land_of(zone)
+            && n > own_votes
+        {
+            let theirs = if white(Some(other)) {
+                &Biome::Tundra.row().ground
+            } else {
+                &self.rows[other].ground
+            };
+            (layers.surface, layers.soil) = (theirs.surface, theirs.soil);
+        }
+    }
+
+    /// Whether the sea at `at` is a frozen coast's ice ([`shapes::land::Relief::ice_out`]).
+    fn is_sea_ice(&self, at: [f64; 2]) -> bool {
+        // Block columns of a world: the conversions are exact.
+        let column = at.map(|v| v.floor() as i32);
+        let node = self.node_at(column);
+        if !node.frozen() {
+            return false;
+        }
+        let place = self
+            .ground_at(column[0], column[1])
+            .map(|zone| self.shapes[zone].place);
+        let side = if matches!(place, Some(Stand::Land(_))) {
+            1.0
+        } else {
+            -1.0
+        };
+        let inland = self.relief.inland(self.atlas(), side * node.coast, at);
+        (inland <= 0.0 || side < 0.0) && -inland < self.relief.ice_out(at)
+    }
+
+    /// Whether ground `height` high at `at` in a frozen land is a river's, a lake's or a pond's
+    /// ice.
+    fn is_ice(&self, at: [f64; 2], height: i32) -> bool {
+        // Block columns of a world: the conversions are exact.
+        let column = at.map(|v| v.floor() as i32);
+        let level = f64::from(SEA_LEVEL);
+        (height == self.sea_level() && self.relief.river(self.atlas(), level, true, at).1 <= 0.0)
+            || self.ponds_near(column, column).any(|pond| {
+                pond.top == height
+                    && pond
+                        .lay(f64::from(height) + 1.0, at)
+                        .is_some_and(|(_, water)| water)
+            })
+    }
+
+    /// The relief's numbers at the block column `(x, z)`, between its map column's nodes.
+    fn node_at(&self, [x, z]: [i32; 2]) -> shapes::land::Node {
+        let origin = column_origin(x, z);
+        let nodes = self.naturals.nodes(origin, || self.nodes(origin));
+        let step = shapes::land::STEP;
+        let cell = |v: i32| {
+            let at = (v / step).min(1);
+            // Within the map column: the conversions are exact.
+            (
+                at as usize,
+                (f64::from(v - at * step) + 0.5) / f64::from(step),
+            )
+        };
+        let ((i, tx), (k, tz)) = (cell(x - origin[0]), cell(z - origin[1]));
+        let corner = |di: usize, dk: usize| &nodes[(i + di) * 3 + k + dk];
+        shapes::land::Node::between(
+            [corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)],
+            [tx, tz],
+        )
     }
 
     /// The caves of the block column `(x, z)` and the lowest `y` of their opening to the sky,
@@ -3863,6 +4578,28 @@ impl AdventureGround {
         self.spawn_hex
     }
 
+    /// Its starting hexes players arrive on: the spawn's alone, or from recipe version 6 on, whose
+    /// players come to any, all of an adventure world's.
+    #[must_use]
+    pub(crate) fn arrival_hexes(&self) -> Vec<Hex> {
+        if self.recipe.realm == Realm::Adventure && self.recipe.version >= 6 {
+            self.recipe.starts()
+        } else {
+            vec![self.spawn_hex]
+        }
+    }
+
+    /// The block column of `hex`'s start where players arrive on it: the spawn's, or its shrine's.
+    #[must_use]
+    pub(crate) fn arrival_column(&self, hex: Hex) -> Option<[i32; 2]> {
+        if hex == self.spawn_hex {
+            return Some(self.spawn_column());
+        }
+        let shrine = self.shrines().iter().find(|shrine| shrine.hex == hex)?;
+        let [x, _, z] = shrine.dungeon.origin;
+        Some([x, z])
+    }
+
     /// The ground with the live events `live` in force in its recipe ([`Recipe::with_events`]):
     /// its zones' layers and keys, and an adventure2 file's event lists ([`Recipe::made_during`],
     /// as its WORLD_DATA chooses them; `live` the events at its making).
@@ -3934,7 +4671,12 @@ impl AdventureGround {
     /// ([`AdventureGround::sea_level`]).
     #[must_use]
     pub fn plateau(&self) -> i32 {
-        self.plateau
+        self.plateau.get_or_init(|| self.plateau_anew())[1]
+    }
+
+    /// The height the plateau flattens the ground to.
+    fn plateau_base(&self) -> i32 {
+        self.plateau.get_or_init(|| self.plateau_anew())[0]
     }
 
     /// Returns the ground's part of the terrain's profile id: its version, the world's tier, seed
@@ -4321,6 +5063,6 @@ mod igneous_parity;
 #[cfg(test)]
 mod sky_parity;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod topside_parity;

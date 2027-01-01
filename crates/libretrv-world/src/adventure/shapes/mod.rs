@@ -18,7 +18,9 @@ use crate::columns::{FNV_START, column_origin, fnv};
 use crate::worldgen::{mix, smoothstep};
 use crate::worlds::{Biome, BiomeGen, ZoneRecipe};
 
+pub(crate) mod atlas;
 pub(crate) mod data;
+pub(crate) mod land;
 pub(crate) mod legacy;
 pub(crate) mod toolbox;
 
@@ -54,6 +56,9 @@ pub(crate) const DEFAULT_REACH: f64 = 24.0;
 /// How near a border a column's reach mixes with its neighbours' rows', in blocks: past
 /// it the column takes its own row's ([`Blend::weights`]).
 pub(crate) const MIXED_REACH: f64 = 4.0;
+
+/// How far from a border the edge of an adventure world's top soils swings at most, in blocks.
+pub(crate) const MINGLE: f64 = 26.0;
 
 /// How many times a neighbour's weight falls by `e` over the column's reach ([`Blend::weights`]):
 /// its scale is a fifth of the reach (the official coasts' logistic has a scale of about 5).
@@ -181,6 +186,13 @@ impl Family {
         })
     }
 
+    /// Whether its worlds' zones stand on the one relief ([`land`]): every family's of the
+    /// adventure worlds, the Igneous Islands' and the Drowned World's; the other adventure2 worlds'
+    /// files set their own borders.
+    fn eased(self) -> bool {
+        !matches!(self, Self::Shadow | Self::Vug)
+    }
+
     /// The shape its row `build.row` names, built by its module.
     fn build(self, build: &Build) -> Result<Arc<dyn Shape>, String> {
         match self {
@@ -254,6 +266,8 @@ pub(crate) struct Pad {
     /// The column's Base height: `y` for a Base pad; under an Upper pad its own height, or the
     /// floors' on its lower ground where one reaches it too.
     pub(crate) floor: i32,
+    /// How far down an upper run reaches at least, around the rooms of a dungeon that stands on it.
+    pub(crate) root: Option<i32>,
 }
 
 impl Pad {
@@ -264,6 +278,7 @@ impl Pad {
             y,
             ease: 0.0,
             floor: y,
+            root: None,
         }
     }
 }
@@ -978,6 +993,26 @@ impl<'a> GroundCtx<'a> {
         self.ground.sea_level()
     }
 
+    /// How far the land about the block column `(x, z)` lies under `typical`, the height its
+    /// biome's caves were measured under, 0 or less, in blocks: on the one relief, whose lowland is
+    /// lower than the captures' ground, the caves go down with it. It changes slowly. 0 off the
+    /// relief.
+    pub(crate) fn sunk(&self, x: i32, z: i32, typical: f64) -> i32 {
+        /// As deep as they go: a cave's floor stays over the rock at the bottom.
+        const MOST: f64 = -36.0;
+        let place = self.zone.map(|zone| self.ground.shapes[zone].place);
+        if !matches!(place, Some(Place::Land(_))) {
+            return 0;
+        }
+        let level = self
+            .ground
+            .atlas()
+            .height(f64::from(x) + 0.5, f64::from(z) + 0.5);
+        let level = f64::from(self.ground.sea_level()) + 1.0 + level;
+        // A few dozen blocks: the conversion is exact.
+        (level - typical).clamp(MOST, 0.0).round() as i32
+    }
+
     /// The block column `(x, z)`'s distances to its borders ([`toolbox::borders`]).
     pub(crate) fn borders(&self, x: i32, z: i32) -> toolbox::borders::Borders {
         let origin = column_origin(x, z);
@@ -1024,6 +1059,9 @@ pub(crate) struct SettleAt<'a> {
     pub(crate) ctx: GroundCtx<'a>,
     sites: Option<&'a Sites>,
     borders: OnceCell<toolbox::borders::Borders>,
+    /// How far inside the ground of its zone's own forms the column lies
+    /// ([`land::Land::forms_from`]).
+    forms: f64,
 }
 
 impl<'a> SettleAt<'a> {
@@ -1042,7 +1080,19 @@ impl<'a> SettleAt<'a> {
             ctx,
             sites,
             borders: OnceCell::new(),
+            forms: f64::INFINITY,
         }
+    }
+
+    /// Whether the column stands on the world's one relief ([`land`]).
+    pub(crate) fn on_relief(&self) -> bool {
+        let shapes = &self.ctx.ground.shapes;
+        (self.ctx.zone).is_some_and(|zone| matches!(shapes[zone].place, Place::Land(_)))
+    }
+
+    /// The column `forms` blocks inside the ground of its zone's own forms.
+    pub(crate) fn within(self, forms: f64) -> Self {
+        Self { forms, ..self }
     }
 
     /// The column's border distances, worked out once when asked.
@@ -1056,7 +1106,10 @@ impl<'a> SettleAt<'a> {
     /// The distance to the column's warped zone outline, infinite far from it:
     /// what a settle's changes fade to 0 toward.
     pub(crate) fn border(&self) -> f64 {
-        self.borders().warped_zone
+        if self.forms <= 0.0 {
+            return 0.0;
+        }
+        self.borders().warped_zone.min(self.forms)
     }
 }
 
@@ -1252,6 +1305,18 @@ pub(crate) trait Shape: Send + Sync + fmt::Debug {
     }
 }
 
+/// Where a zone's ground comes from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Place {
+    /// Its shape's field, mixed with its neighbours' ([`Blend`]): any world's but the adventure
+    /// worlds', a club's too, whose builds stand on it.
+    Own,
+    /// The world's relief, by its row's numbers ([`land::Land`]).
+    Land(land::Land),
+    /// A sea's floor beside such land.
+    Sea,
+}
+
 /// A zone's ground: its shape, the seeds it was given, and what the blend and the profile read of
 /// it for every column, read once (its legacy shape's code is then called without dispatch).
 #[derive(Debug, Clone)]
@@ -1276,6 +1341,10 @@ pub(crate) struct ZoneShape {
     /// The share of its land's quantile its field keeps on a sea's outline, if it falls
     /// ([`Coast`]).
     pub(crate) keep: Option<f64>,
+    /// Whether it stands on its world's one relief ([`land`]).
+    pub(crate) place: Place,
+    /// How far from a border its top soil mingles with its neighbour's ([`MINGLE`]), 0 for not.
+    pub(crate) mingle: f64,
     /// Its part of the profile id: its module's version, mixed with its family's own file where
     /// that is an adventure2 world's ([`data::own_digest`]).
     pub(crate) version: u32,
@@ -1296,6 +1365,8 @@ impl ZoneShape {
             coast: None,
             sea: false,
             keep: None,
+            mingle: 0.0,
+            place: Place::Own,
             version: shape.version(),
             shape,
         }
@@ -1310,16 +1381,24 @@ pub(crate) fn has_land(biome: Biome, land: &str) -> bool {
 
 /// The shape of a zone: its path's row of its family's file, else its family's row, else the
 /// legacy shape of `row`, its data/biomes.yaml row. `seeds` is its world's and its row's, the
-/// shape row's key's and its family's added. `floor_capped` is its world's floor cap.
+/// shape row's key's and its family's added. `floor_capped` is its world's floor cap, `adventure`
+/// whether it is an adventure world, where Geode Topside's lands stand on the relief too.
 pub(crate) fn shape_of(
     zone: &ZoneRecipe,
     row: &'static BiomeGen,
     seeds: Seeds,
     floor_capped: bool,
+    adventure: bool,
 ) -> ZoneShape {
     let legacy = || ZoneShape::new(Arc::new(Legacy::new(row, seeds)), seeds);
     let Some(family) = Family::of(zone.biome) else {
-        return legacy();
+        let shape = legacy();
+        // The adventure worlds' edge, their Sea of Regret.
+        let edge = zone.biome == Biome::Sea && zone.official.is_some();
+        return ZoneShape {
+            place: if edge { Place::Sea } else { Place::Own },
+            ..shape
+        };
     };
     let file = data::file(family);
     let found = zone
@@ -1328,6 +1407,11 @@ pub(crate) fn shape_of(
         .or_else(|| file.rows.get_key_value(zone.biome.name()));
     let Some((key, shape_row)) = found else {
         return legacy();
+    };
+    let eased = (family.eased() || adventure && family == Family::Vug) && zone.official.is_some();
+    let shape_row = match file.eased.get(key) {
+        Some(row) if eased => row,
+        _ => shape_row,
     };
     let build = Build {
         key: key.as_str(),
@@ -1344,6 +1428,10 @@ pub(crate) fn shape_of(
     let shape = (family.build(&build))
         .unwrap_or_else(|error| panic!("data/shapes/{}.yaml: {key}: {error}", family.name()));
     let coast = file.coast.as_ref();
+    // The open lava is a sea as the Lost Isles' is, its liquid its own, and so are the Drowned
+    // World's waters.
+    let sea = shape.floods()
+        || matches!(family, Family::Lava | Family::Flood) && shape_row.land.is_none();
     ZoneShape {
         version: shape.version() ^ data::own_digest(family),
         blend: file.blend,
@@ -1351,6 +1439,14 @@ pub(crate) fn shape_of(
         coast: coast.map(|row| Coast { reach: row.reach }),
         sea: coast.is_some_and(|row| row.seas.iter().any(|sea| sea == key)),
         keep: coast.and_then(|row| row.keep.get(key).copied()),
+        place: if !eased {
+            Place::Own
+        } else if sea {
+            Place::Sea
+        } else {
+            shape_row.land.map_or(Place::Own, Place::Land)
+        },
+        mingle: if eased && !sea { MINGLE } else { 0.0 },
         ..ZoneShape::new(shape, build.seeds)
     }
 }
@@ -1401,6 +1497,9 @@ pub(crate) fn salt(name: &str) -> u64 {
 pub(crate) fn digest(shapes: &[ZoneShape]) -> u64 {
     let mut digest = FNV_START;
     fnv(&mut digest, &data::digest().to_le_bytes());
+    if shapes.iter().any(|zone| zone.place != Place::Own) {
+        fnv(&mut digest, &land::VERSION.to_le_bytes());
+    }
     for zone in shapes {
         fnv(&mut digest, &zone.version.to_le_bytes());
     }

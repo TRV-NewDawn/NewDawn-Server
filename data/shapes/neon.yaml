@@ -1,6 +1,7 @@
 # The neon family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # shape `neon` (adventure::shapes::neon): plots flat at ten levels on a 40-block lattice, raised
 # 10-block squares in clusters over them. Still plasma lies flush in the top cell on an unseeded
@@ -12,6 +13,7 @@
 rows:
   neoncity01: &neoncity01
     shape: neon
+    land: {level: 67, rise: 6, hills: 0.1, mountains: 0, rivers: none, even: 0.9, pull: 3, own: held, beach: false}
     blend: 23                # the plots come back 16 to 20 blocks in (survey 2.9)
     soil: tree
     wedge: {depth: [33, 1.6], same_zone: 0.78}

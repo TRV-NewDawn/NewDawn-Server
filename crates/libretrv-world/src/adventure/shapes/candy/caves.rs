@@ -41,6 +41,11 @@ pub(super) struct Caves {
 }
 
 impl Caves {
+    /// The height of the ground its numbers were measured under.
+    pub(super) fn typical(&self) -> f64 {
+        self.from + 2.0
+    }
+
     /// The band's lowest and highest air `y` under the block column `(x, z)`, its ground at
     /// `height` over `soil` cells of grass and dirt.
     pub(super) fn at(

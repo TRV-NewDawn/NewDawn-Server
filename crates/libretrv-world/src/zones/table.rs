@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use super::Hex;
 
-/// The hexes with a slot of their own: `q` and `r` within this many of the origin. A hex is some
-/// 500 blocks wide, so they reach past every world's bounds.
-const NEAR: i32 = 32;
+/// The hexes with a slot of their own: `q` and `r` within this many of the origin, past the edge of
+/// every world that has one (ring 60 in the adventure worlds).
+const NEAR: i32 = 63;
 
 /// The slots along each axis.
 const EDGE: i32 = 2 * NEAR + 1;

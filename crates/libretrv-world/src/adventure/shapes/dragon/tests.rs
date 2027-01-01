@@ -375,7 +375,10 @@ fn volcanic_cavern_floor_is_level() {
         .collect();
     let hex = (1..30)
         .flat_map(|ring| Hex::ORIGIN.ring(ring))
-        .find(|&hex| g.layout().zone_of(hex).is_some_and(|z| fields.contains(&z)))
+        .find(|hex| {
+            let field = |hex: Hex| g.layout().zone_of(hex).is_some_and(|z| fields.contains(&z));
+            hex.within_two().into_iter().all(field)
+        })
         .expect("a Volcanic Fields zone in tier 8, seed 7");
     let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
     let (mut floors, mut grooves) = (0, 0);

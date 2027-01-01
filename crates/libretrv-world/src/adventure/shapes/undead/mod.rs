@@ -18,7 +18,7 @@ use crate::worldgen::{mix, smoothstep};
 use lens::{Cave, Lens, Void};
 
 /// Its version in the profile id: a change of this module's code bumps it.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The salt of the plain's and the tablelands' offsets.
 const SURFACE: u64 = 0x0DEA_D000_0001;
@@ -254,7 +254,13 @@ impl Shape for Vale {
         let mut plain = Settled::plain(at.blended);
         let dell = self.dells.drop(at.x, at.z);
         if dell > 0.0 {
-            let drop = dell * at.plateau * fade();
+            // On the worlds' one relief none about the arrival either, and the nearest shallow.
+            let off = if at.on_relief() {
+                smoothstep((dx.hypot(dz) - (SPAWN_CLEAR - 16.0)) / 16.0)
+            } else {
+                1.0
+            };
+            let drop = dell * at.plateau * fade() * off;
             let ground = Settled::plain(at.blended - drop).height;
             if !(clear && self.dells.rim(at.x, at.z, drop)) {
                 plain.height = ground;

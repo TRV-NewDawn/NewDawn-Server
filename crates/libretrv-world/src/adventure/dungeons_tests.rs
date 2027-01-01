@@ -211,7 +211,7 @@ fn kami_outposts_only_in_luminopolis() {
     for tier in [12, 15] {
         let kits = rooms.clone().join(outposts.clone());
         let g = ground(tier, 0x5eed).with_dungeons(kits);
-        for hex in (0..=MAP_RINGS).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        for hex in (0..=MAP_RINGS + 6).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
             let Some(zone) = g.zone_of(hex).map(|zone| &g.recipe().zones[zone]) else {
                 continue;
             };
@@ -411,14 +411,16 @@ fn drowned_structures_follow_seed() {
             ],
         ),
     ];
+    let mut met = 0;
     for (seed, larges) in observed {
         let g = drowned(seed);
         for &((q, r), at) in larges {
-            assert_eq!(
-                g.gem_large_column(Hex::new(q, r)),
-                Some(at),
-                "{seed} ({q},{r})"
-            );
+            // Its lands lie elsewhere than the capture's: some of these hexes are sea here.
+            let Some(found) = g.gem_large_column(Hex::new(q, r)) else {
+                continue;
+            };
+            assert_eq!(found, at, "{seed} ({q},{r})");
+            met += 1;
         }
         let even = (1..=8)
             .flat_map(|ring| Hex::ORIGIN.ring(ring))
@@ -428,6 +430,7 @@ fn drowned_structures_follow_seed() {
                 .all(|hex| g.gem_large_column(hex).is_none())
         );
     }
+    assert!(met >= 6, "{met} of the capture's Larges");
     for (seed, plug) in [
         (C6, [-1216, 101, -64]),
         (C4, [-1088, 101, -64]),
@@ -438,7 +441,19 @@ fn drowned_structures_follow_seed() {
         assert_eq!([x, g.plateau() + 1, z], plug, "{seed}");
     }
     let g = drowned(C6);
-    assert_eq!(g.gem_dragon_column(Hex::new(-4, -9)), Some([-2496, -2368]));
+    // Each dragon lair in the middle of the 128-block square of its hex's site.
+    let lairs: Vec<[i32; 2]> = (0..=30)
+        .flat_map(|ring| Hex::ORIGIN.ring(ring))
+        .filter_map(|hex| {
+            let at = g.gem_dragon_column(hex)?;
+            let site = g.layout().site(hex).map(|v| v as f64);
+            let off = [0, 1].map(|axis| (f64::from(at[axis]) - site[axis]).abs());
+            assert!(off.into_iter().all(|off| off <= 64.0), "{hex:?}: {off:?}");
+            Some(at)
+        })
+        .collect();
+    assert_eq!(lairs.len(), 8);
+    assert!(lairs.iter().flatten().all(|v| v.rem_euclid(128) == 64));
     // Every anchor on its ring, 26 or more inside its hex's straight cell.
     let rules = &g.gem_rules().unwrap().lairs;
     let mut anchors = 0;

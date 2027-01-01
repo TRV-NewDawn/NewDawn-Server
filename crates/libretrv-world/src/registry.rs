@@ -1234,16 +1234,26 @@ pub fn stops_idle(kind: WorldKind) -> bool {
     )
 }
 
+/// The Unix second it is.
+fn unix_now() -> i64 {
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |at| at.as_secs());
+    i64::try_from(now).unwrap_or(i64::MAX)
+}
+
 /// Whether `world` is past `lifetime` from its making at the Unix second `now`: only an adventure
 /// world, the Sky Realm or a tutorial world, whose tasks' materials run out, expires. The
 /// static ones, the hub and the Shadow Tower's lobby and runs, do not: a hub is made beside a full
-/// one alone. A world whose biomes rotate also expires with its turn ([`TierWorld::made_at`]).
+/// one alone. A world whose biomes rotate also expires with its turn ([`TierWorld::made_at`]), and
+/// an adventure world of an older recipe at once: its ground is no longer the one built on.
 pub fn world_expired(world: &World, lifetime: Option<std::time::Duration>, now: i64) -> bool {
     let Some(lifetime) = lifetime else {
         return false;
     };
-    let turned = |made: TierWorld| made.made_at(now).turn != made.turn;
-    if !world.kind.is_club() && TierWorld::of_row(world).is_some_and(turned) {
+    let past = |made: TierWorld| {
+        let older = made.realm == Realm::Adventure && made.recipe < RECIPE_VERSION;
+        older || made.made_at(now).turn != made.turn
+    };
+    if !world.kind.is_club() && TierWorld::of_row(world).is_some_and(past) {
         return true;
     }
     let lifetime = i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX);
@@ -1960,10 +1970,8 @@ impl Registry {
         spec: &WorldSpec<'_>,
     ) -> Result<World, WorldError> {
         // As the stored world will read ([`TierWorld::of_row`]), its biomes' turn included.
-        let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |at| at.as_secs());
-        let at = i64::try_from(at).unwrap_or(i64::MAX);
         let spec = WorldSpec {
-            tier: spec.tier.map(|tier| tier.made_at(at)),
+            tier: spec.tier.map(|tier| tier.made_at(unix_now())),
             ..*spec
         };
         if let Some(tier) = spec.tier {
@@ -2063,7 +2071,7 @@ impl Registry {
         let world = match newest {
             Some(world) if !self.expired(&world, now) => world.id,
             previous => {
-                let made = TierWorld::new(tier, seed);
+                let made = TierWorld::new(tier, seed).made_at(now).natural();
                 let name = free_name(store, &tier.world_name())?;
                 let spec = WorldSpec::tier(&name, made);
                 let world = self.renew(store, &spec, previous.as_ref())?.id;
@@ -2243,7 +2251,9 @@ impl Registry {
             }
             Overflow::Tier(tier) => {
                 let name = free_name(store, &tier.world_name())?;
-                let spec = WorldSpec::tier(&name, TierWorld::new(tier, seed));
+                // Its map is chosen for the lands of the rotation's turn it opens in.
+                let made = TierWorld::new(tier, seed).made_at(unix_now()).natural();
+                let spec = WorldSpec::tier(&name, made);
                 self.renew(store, &spec, Some(&full))?
             }
             Overflow::Sky => {

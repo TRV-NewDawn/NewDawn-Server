@@ -734,3 +734,120 @@ fn piece_cache_evicts_lru() {
     assert!(cache.get(&path("d")).is_none());
     assert_eq!(cache.cells, 8);
 }
+
+/// A dungeon with a stem that carries a floating slab, a bare slab around it on the ground and a
+/// room under it: the land takes the bare slab's place, stays under the floating one and covers the
+/// room.
+#[test]
+fn foot_is_where_it_stands() {
+    let mut source = MemoryPieces::new();
+    let shape = piece(
+        "mushroom",
+        joint(0, 0, [0, 0, 0]),
+        0,
+        Vec::new(),
+        Vec::new(),
+        &mut source,
+    );
+    let mut cells: Vec<PieceCell> = Vec::new();
+    let mut lay = |pos: [i32; 3]| {
+        cells.push(PieceCell {
+            pos,
+            kind: 21,
+            data: 0x10_2030,
+        })
+    };
+    // A stem 3 wide and 12 high.
+    for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
+        (0..12).for_each(|y| lay([x, y, z]));
+    }
+    for (x, z) in (-30..=30).flat_map(|x| (-30..=30).map(move |z| (x, z))) {
+        lay([x, 12, z]);
+        if (x, z) != (0, 0) {
+            lay([x, -1, z]);
+        }
+    }
+    // A mound 4 high in a corner goes with the slab.
+    for (x, z) in (-29..=-25).flat_map(|x| (-29..=-25).map(move |z| (x, z))) {
+        (0..4).for_each(|y| lay([x, y, z]));
+    }
+    // Pits 5 deep beside the stem on each side, for the piece may be turned: their floor and a cell
+    // of air over the slab, all between is air.
+    let sides = [(24, 0), (-24, 0), (0, 24), (0, -24)];
+    cells.retain(|cell| cell.pos[1] != -1 || !sides.contains(&(cell.pos[0], cell.pos[2])));
+    cells.extend(sides.map(|(x, z)| PieceCell {
+        pos: [x, -6, z],
+        kind: 21,
+        data: 0x10_2030,
+    }));
+    // A room 6 to 9 under the plug in each quarter.
+    let quarters = [(1, 1), (1, -1), (-1, 1), (-1, -1)].into_iter();
+    // Its ceiling lies at 5 under: over it, up to the slab, the land may lie.
+    for (i, k) in quarters.clone() {
+        let ceiling = (10..=20).flat_map(|x| (10..=20).map(move |z| (x, z)));
+        cells.extend(ceiling.map(|(x, z)| PieceCell {
+            pos: [i * x, -5, k * z],
+            kind: 21,
+            data: 0x10_2030,
+        }));
+    }
+    let room = quarters.flat_map(|(i, k)| {
+        (10..=20).flat_map(move |x| {
+            (10..=20).flat_map(move |z| (-9..=-6).map(move |y| [i * x, y, k * z]))
+        })
+    });
+    let bounds = BoundingBox {
+        min: [-30, -9, -30],
+        max: [30, 12, 30],
+    };
+    let held = PieceCells {
+        cells,
+        carves: room.collect(),
+        ..PieceCells::default()
+    };
+    source.insert(shape.path.clone(), held);
+    let kit = kit(
+        KitKind::Dungeon,
+        vec![(
+            Arc::new(PieceShape {
+                bounds,
+                ..(*shape).clone()
+            }),
+            1,
+            1.0,
+        )],
+    );
+    let layout = assemble(&kit, 1).expect("one piece");
+    let foot = foot::Foot::of(&kit, &layout, &source, false).expect("a foot");
+    assert_eq!([foot.reach(0, 0), foot.reach(1, -1)], [Some(0); 2]);
+    assert_eq!([foot.reach(5, 0), foot.reach(20, -7)], [Some(4), Some(7)]);
+    assert_eq!([foot.roof(20, 20), foot.roof(30, 0)], [Some(10); 2]);
+    // The bare slab is left out, the one overhead and the room with its walls are kept.
+    assert_eq!(foot.open(0, 0), None);
+    assert_eq!(
+        [foot.open(0, 20), foot.open(15, 15)],
+        [Some([-1_000, 12]), Some([-4, 12])]
+    );
+    assert_eq!([foot.cover(15, 15), foot.cover(25, 15)], [Some(3), Some(5)]);
+    for (x, z) in [(27, 27), (27, -27), (-27, 27), (-27, -27)] {
+        assert_eq!(foot.open(x, z), Some([-1_000, 12]));
+    }
+    for (x, z) in sides {
+        assert_eq!(foot.open(x, z), None);
+        // The land comes down to the pit's floor, a block a block at least.
+        let out = [x + x.signum(), z + z.signum()];
+        assert_eq!(foot.pit(out[0], out[1]), Some(-4));
+    }
+    // Rock around the room, 9 deep, less by two a block beside it.
+    assert_eq!(
+        [foot.root(15, 15), foot.root(22, 15), foot.root(0, 0)],
+        [Some(12), Some(8), None]
+    );
+    // Beside the slab it may rise a block a block, and far off nothing holds it down.
+    assert_eq!(foot.roof(33, 0), Some(13));
+    assert_eq!(foot.reach(400, 0), None);
+    let placed = PlacedDungeon::new(Arc::new(kit), layout, [100, 71, 200])
+        .with_foot(Some(foot::Footing::Held(Arc::new(foot))));
+    assert_eq!([placed.floor(), placed.reach(105, 200)], [70, 4]);
+    assert_eq!(placed.roof(120, 220), Some(80));
+}

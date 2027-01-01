@@ -1040,7 +1040,8 @@ mod tests {
 
     /// A zone's fields as the official WORLD_DATA holds them: f0, f1 (`.../` for
     /// `biome/adventure2/flood/`), f3, f4, f5's number, f6's name, f8 (`gen/` for `biome/gen/`)
-    /// and f10's name. Then f11, f13, f14, f15, f17, f18's name, f19, f20's last part, f21, f22,
+    /// and f10's name, but that the world is four times as large: where its zones lie (f3, f15) and
+    /// its noise are trvd's. Then f11, f13, f14, f15, f17, f18's name, f19, f20's last part, f21, f22,
     /// f26 and f24. Also how many layers f9 holds.
     #[rustfmt::skip]
     type Row = (
@@ -1066,21 +1067,21 @@ mod tests {
             "gen/adventure2/dungeonlist_fae", "Adventure2_Highlands", 0x349a_a500, 20, true, "",
             &["fae_flood", "fae"], "adventure2_highlands", 1, "flood_fae_shallow_01", 2, 2, 0.0,
             "adventure2/flood/flood_fae", 11),
-        ("TreasureIsles", "…/flood_isletreasure", [8, 0], 2, "00", "isletreasure",
+        ("TreasureIsles", "…/flood_isletreasure", [10, 0], 2, "00", "isletreasure",
             "gen/dungeonlist_isletreasure_snowfest_master_2022", "IsleTreasure", 0x45b7_bf00, 22, true, "",
             &["Treasure Isles", "treasure_isles_flood"], "", 1, "", 0, 2, 0.0, "adventure2/flood/flood_isletreasure", 10),
-        ("OpenSeas", "…/flood_ocean_01", [8, 0], 2, "05", "forest",
+        ("OpenSeas", "…/flood_ocean_01", [15, 0], 2, "05", "forest",
             "", "Adventure2_Highlands", 0x45b7_bf00, 0, true, "",
             &[], "adventure2_highlands", 1, "", 0, 1, 0.0, "adventure2/flood/flood_openocean", 2),
-        ("SeaofRegret", "biome/endoftheworld", [16, 16], 0, "05", "forest",
+        ("SeaofRegret", "biome/endoftheworld", [32, 32], 0, "05", "forest",
             "", "Highlands", 0x3b89_a200, 4, false, "prefabs/zonefx/rain",
             &[], "", 1, "", 0, 2, 0.0, "adventure/seaofregret", 1),
-        ("TreasureIsles", "…/flood_dragonlair", [0, 15], 3, "00", "isletreasure",
+        ("TreasureIsles", "…/flood_dragonlair", [0, 30], 3, "00", "isletreasure",
             "gen/adventure2/dungeonlist_dragonlair_flakbeard", "IsleTreasure", 0x45b7_bf00, 22, true, "",
-            &[], "", 2, "", 0, 1, 0.0, "adventure2/flood/flood_isletreasure_flakbeard", 8),
-        ("OpenSeas", "…/flood_dragonlair", [0, 15], 3, "05", "forest",
+            &[], "", 8, "", 0, 1, 0.0, "adventure2/flood/flood_isletreasure_flakbeard", 8),
+        ("OpenSeas", "…/flood_dragonlair", [0, 30], 3, "05", "forest",
             "gen/adventure2/dungeonlist_dragonlair", "Adventure2_Highlands", 0x3f56_bfff, 29, true, "",
-            &[], "adventure2_highlands", 2, "", 0, 1, 0.0, "adventure2/flood/flood_dragonlair", 0),
+            &[], "adventure2_highlands", 8, "", 0, 1, 0.0, "adventure2/flood/flood_dragonlair", 0),
     ];
 
     /// The Drowned World's WORLD_DATA for the level-12 visit's
@@ -1150,7 +1151,7 @@ mod tests {
                 strings(&loot.each_ref().map(String::as_str)),
                 Some(Val::Bool(true)),
                 Some(Val::Floats(vec![170.0, 170.0])),
-                Some(Val::Floats(vec![300.0, 300.0])),
+                Some(Val::Floats(vec![760.0, 760.0])),
                 Some(Val::Int(12)),
                 Some(Val::F32(0.85)),
                 Some(Val::Bool(false)),

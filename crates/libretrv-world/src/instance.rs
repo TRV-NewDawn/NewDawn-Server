@@ -658,6 +658,10 @@ impl From<ProtectedArea> for Protection {
 /// The dungeon clears a world keeps until trvd takes them, once a second.
 const CLEARS_KEPT: usize = 64;
 
+/// How long the players who join an adventure world arrive at one start, in seconds, before another
+/// is drawn (`Instance::start_now`).
+const START_SLOT: f64 = 15.0;
+
 /// How far from a wild plant's cell a player harvesting it may be, in blocks (the client's own
 /// interaction reach is shorter).
 const WILD_REACH: f32 = 12.0;
@@ -1233,10 +1237,14 @@ impl Instance {
     /// start's arrival column ([`crate::worlds::Recipe::arrival_of`]), standing on the column's
     /// top. This is the fallback while the starts have no pads, and the first start's is the
     /// world's spawn itself. The arrival is then raised by the file's `respawn_plus` (0.1 in the
-    /// Cursed Skylands). It's `None` in any other world.
+    /// Cursed Skylands). In an adventure world whose starts lie anywhere it's one of them by chance
+    /// ([`Instance::start_now`]). It's `None` in any other world.
     fn arrival_now(&self) -> Option<(Position, Position)> {
         let ground = ground_of(&*self.generator)?;
         let recipe = ground.recipe();
+        if recipe.realm == crate::worlds::Realm::Adventure {
+            return self.start_now(ground).map(|at| (at, at));
+        }
         let crate::worlds::Realm::Adventure2(key) = recipe.realm else {
             return None;
         };
@@ -1253,6 +1261,28 @@ impl Instance {
         };
         let plus = file.arrival.respawn_plus.unwrap_or(0.0);
         Some((at, Position::new(at.x, at.y + plus, at.z)))
+    }
+
+    /// Where a player joining an adventure world of scattered starts now arrives: on the shrine of
+    /// one of its starts, each as likely. All who join within [`START_SLOT`] seconds share one, so
+    /// that friends who travel together arrive together. `None` where its starts lie as the
+    /// official ones do.
+    fn start_now(&self, ground: &crate::adventure::AdventureGround) -> Option<Position> {
+        if ground.recipe().version < 6 {
+            return None;
+        }
+        let starts = ground.arrival_hexes();
+        let slot = (self.age_at(self.last_tick.unwrap_or(self.opened)) / START_SLOT) as u64;
+        let draw = crate::worldgen::mix(
+            u64::from(ground.world().seed) ^ crate::worldgen::mix(0x57A7 ^ slot),
+        );
+        let hex = *starts.get((draw % starts.len().max(1) as u64) as usize)?;
+        if hex == ground.spawn_hex() {
+            return Some(self.generator.spawn());
+        }
+        let [x, z] = ground.arrival_column(hex)?;
+        let floor = self.generator.columns()?.top_solid_y(x, z)?;
+        Some(Position::standing_on(BlockPos::new(x, floor, z)))
     }
 
     /// The block visible at `pos` (see the module notes).
@@ -5104,9 +5134,14 @@ impl Instance {
         if origins.is_empty() || self.world.kind.is_club() {
             return None;
         }
+        let ground = self.adventure_ground()?;
+        let starts = ground.arrival_hexes().into_iter();
         Some(crate::spawner::Lay {
             origins,
-            ground: self.adventure_ground()?,
+            starts: starts
+                .filter_map(|hex| ground.arrival_column(hex))
+                .collect(),
+            ground,
             content: Arc::clone(&self.content),
             bounds: self.config.bounds,
             spawn: self.generator.spawn().to_array(),

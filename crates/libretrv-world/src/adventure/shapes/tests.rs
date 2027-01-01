@@ -5,6 +5,7 @@ use super::toolbox::fbm::fbm;
 use super::*;
 use crate::adventure::tests::{ground, made_up_kits, made_up_pads};
 use crate::adventure::{AdventureGround, DRY, Natural, ORE_KIND, PLANT_BODY, SHORE_BLEND, Wet};
+use crate::worlds::TierWorld;
 
 /// The made-up two-level shape's slab: its lowest and highest `y`.
 const SLAB: [i32; 2] = [125, 130];
@@ -175,8 +176,14 @@ fn zone_weights_continuous_and_even() {
     // Rows reaching 14 to 48 blocks (frontier02's coast, the isles, the default, the old legacy).
     // Every zone's share of a column's blend changes by under 0.1 a block, where three zones meet
     // too. Where the zone switches between two columns, each weighs its neighbour almost as its
-    // own. The blend follows the outline the client draws, not the straight one.
-    let g = ground(3, 77);
+    // own. The blend follows the outline the client draws, not the straight one. In a world of the
+    // recipe before the one relief, whose small lands meet often.
+    let level = crate::worlds::ZoneLevel::new(3).unwrap();
+    let world = TierWorld {
+        recipe: 5,
+        ..TierWorld::new(level, 77)
+    };
+    let g = AdventureGround::new(world, crate::columns::ShellTemplate::blank()).unwrap();
     let reaches = [14.0, 20.0, 24.0, 48.0];
     let reach = |zone: Option<usize>| zone.map_or(SHORE_BLEND, |zone| reaches[zone % 4]);
     let shares = |x: i32, z: i32| -> Vec<(Option<usize>, f64)> {
@@ -773,4 +780,152 @@ fn everdark_ground_unchanged() {
         }
     }
     assert_eq!(format!("{digest:016x}"), "b4aa1f57882dd35c");
+}
+
+/// The block columns of `ground` about every 24 blocks over its lands, each with its place.
+fn spread_columns(
+    ground: &AdventureGround,
+) -> impl Iterator<Item = (i32, i32, Option<usize>)> + '_ {
+    (-2_400..2_400).step_by(24).flat_map(move |x| {
+        (-2_400..2_400)
+            .step_by(24)
+            .map(move |z| (x, z, ground.ground_at(x, z)))
+    })
+}
+
+/// The relief's rivers, lakes and ponds lie in beds: no water of theirs stands against air.
+#[test]
+fn rivers_and_ponds_stay_banked() {
+    let (mut river, mut pond) = (0, 0);
+    for (tier, seed) in [(3, 9), (8, 4_242)] {
+        let g = ground(tier, seed);
+        let land = |zone: Option<usize>| {
+            zone.is_some_and(|zone| matches!(g.shapes[zone].place, Place::Land(_)))
+        };
+        for (x, z, _) in spread_columns(&g).filter(|&(_, _, zone)| land(zone)) {
+            let Some((top, LiquidKind::Water)) = g.natural_at(x, z).wet.liquid else {
+                continue;
+            };
+            if g.height(x, z) >= top {
+                continue;
+            }
+            for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
+                let beside = g.cell(nx, top, nz).kind;
+                assert_ne!(beside, 0, "{tier}:{seed} ({x}, {top}, {z}) leaks");
+            }
+            if top == g.sea_level() {
+                river += 1;
+            } else {
+                pond += 1;
+            }
+        }
+    }
+    assert!(
+        river > 40 && pond > 10,
+        "{river} of rivers, {pond} of ponds"
+    );
+}
+
+#[test]
+fn a_frozen_coast_has_ice_and_no_sand() {
+    // The Permafrost's own level. Within a few blocks of its snow the sea is ice, and no top by it
+    // is sand.
+    let g = ground(1, 5);
+    let frozen = |zone: Option<usize>| {
+        zone.is_some_and(|zone| matches!(g.shapes[zone].place, Place::Land(land) if land.frozen))
+    };
+    let sea = |zone: Option<usize>| zone.is_some_and(|zone| g.shapes[zone].place == Place::Sea);
+    let (mut ice, mut sand) = (0, 0);
+    for (x, z, _) in spread_columns(&g).filter(|&(_, _, zone)| frozen(zone)) {
+        // Out from it along x, the first block columns of the sea's zone.
+        let Some(out) = (1..40).find(|&d| sea(g.ground_at(x + d, z))) else {
+            continue;
+        };
+        for d in (out..out + 6).step_by(2) {
+            let (x, height) = (x + d, g.height(x + d, z));
+            let top = g.cell(x, height, z);
+            sand += usize::from(height >= g.sea_level() && top.kind == crate::adventure::SAND.kind);
+            ice += usize::from(height == g.sea_level() && top.kind == 102);
+        }
+    }
+    assert!(ice > 50, "{ice} columns of ice");
+    assert_eq!(sand, 0, "sand by the snow");
+}
+
+/// A start of a world of land stands on the land around it: nowhere in a pit, whatever hills are
+/// near.
+#[test]
+fn starts_stand_level_with_the_land_around() {
+    let mut found = 0;
+    for (tier, seed) in [(0, 5), (3, 9), (7, 21), (10, 7), (12, 11)] {
+        let g = ground(tier, seed);
+        let starts: Vec<[i32; 2]> = (g.recipe.starts().into_iter())
+            .filter_map(|hex| g.start_place(hex))
+            .collect();
+        found += starts.len();
+        for [x, z] in starts {
+            let floor = g.height(x, z);
+            let mut around: Vec<i32> = (0..16)
+                .map(|n| {
+                    let (sin, cos) = (f64::from(n) * std::f64::consts::TAU / 16.0).sin_cos();
+                    // Within a few dozen blocks: the conversions are exact.
+                    g.height(x + (36.0 * cos) as i32, z + (36.0 * sin) as i32) - floor
+                })
+                .collect();
+            around.sort_unstable();
+            assert!(around[8] <= 4, "{tier}:{seed} {x} {z}: {around:?}");
+            assert!(around[0] <= 2, "{tier}:{seed} {x} {z}: {around:?}");
+        }
+    }
+    assert!(found >= 20, "{found} starts");
+}
+
+/// The shore of a land with beaches: a strip of sand some blocks wide, with no grass at the water's
+/// edge.
+#[test]
+fn a_beach_is_narrow_and_all_sand() {
+    use crate::adventure::SAND;
+    let g = ground(0, 5);
+    let level = g.sea_level();
+    let sandy = |zone: Option<usize>| {
+        zone.is_some_and(|zone| matches!(g.shapes[zone].place, Place::Land(land) if land.beach))
+    };
+    let (mut widths, mut grassy, mut edges) = (Vec::new(), 0, 0);
+    for (x, z, _) in spread_columns(&g).filter(|&(_, _, zone)| sandy(zone)) {
+        // Out to the open sea along x, no river's bank, which is green, or pond's.
+        let Some(out) = (1..40).find(|&d| g.height(x + d, z) < level) else {
+            continue;
+        };
+        if g.height(x, z) < level
+            || !(20..60)
+                .step_by(8)
+                .all(|d| g.height(x + out + d, z) < level)
+        {
+            continue;
+        }
+        // Its own shore, not that of one of the isles before it, which have theirs.
+        let land = (0..out).rev().find(|&d| sandy(g.ground_at(x + d, z)));
+        let sea = g.ground_at(x + out + 24, z);
+        let sea = sea.is_some_and(|zone| g.shapes[zone].place == Place::Sea);
+        if !sea || land.is_none_or(|d| out - d > 14) {
+            continue;
+        }
+        let sand = |d: i32| g.cell(x + d, g.height(x + d, z), z).kind == SAND.kind;
+        // Across the shore the shorter way, along x or z: it is crossed at a slant at times.
+        let sand_at = |dx: i32, dz: i32| {
+            let (x, z) = (x + out - 1 + dx, z + dz);
+            let height = g.height(x, z);
+            height >= level && g.cell(x, height, z).kind == SAND.kind
+        };
+        let wide = |dx: i32, dz: i32| (0..40).take_while(|&d| sand_at(d * dx, d * dz)).count();
+        let across = wide(-1, 0).min(wide(0, 1) + wide(0, -1));
+        edges += 1;
+        grassy += usize::from((out - 2..out).any(|d| !sand(d) && g.height(x + d, z) <= level + 1));
+        widths.push(across);
+    }
+    widths.sort_unstable();
+    assert!(edges > 30, "{edges} shores");
+    assert!(20 * grassy <= edges, "{grassy} of {edges} shores grassy");
+    // The flat at the water's own level counts with it.
+    assert!(widths[widths.len() / 2] <= 11, "{widths:?}");
 }

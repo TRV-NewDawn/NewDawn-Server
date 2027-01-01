@@ -7,6 +7,7 @@
 
 use serde::Deserialize;
 
+use super::caves::Caves;
 use super::{Ground, octaves};
 use crate::adventure::shapes::toolbox::fbm::value_noise_grad;
 use crate::adventure::shapes::{
@@ -41,6 +42,10 @@ struct Params {
     uplands: Uplands,
     hexes: Hexes,
     rivers: Rivers,
+    /// A cave band as the Medieval Highlands': the captures' caves were its rivers' tunnels, which
+    /// the world's one river took the place of.
+    #[serde(default)]
+    caves: Option<Caves>,
 }
 
 /// The plain: `base` plus `[weight, wavelength]` octaves of value noise.
@@ -109,6 +114,7 @@ pub(super) struct Fjord {
     uplands: Uplands,
     hexes: Hexes,
     rivers: Rivers,
+    caves: Option<Caves>,
     seed: u64,
     /// The hex lattice's origin, `x` and `z`.
     origin: [f64; 2],
@@ -138,6 +144,7 @@ impl Fjord {
             origin: [2.0 * hexes.across * draw(0), hexes.down * draw(1)],
             hexes,
             rivers: params.rivers,
+            caves: params.caves,
             seed,
         })
     }
@@ -394,6 +401,9 @@ impl Shape for Fjord {
             }
             _ => {
                 let mut layers = self.ground.layers(at);
+                if let Some(caves) = &self.caves {
+                    caves.open(self.seed, at, &mut layers);
+                }
                 // The ceiling cut the grass off.
                 if natural.extra & CUT != 0 && height == natural.height {
                     layers.surface = self.ground.dirt;

@@ -276,9 +276,12 @@ fn sea_held_at_coasts() {
                 let zone = g.zone_at(x, z);
                 if zone.is_some_and(|zone| isles.contains(&zone)) {
                     wet += 1;
-                    let cells = [height, height - 1, height - 2].map(|y| g.cell(x, y, z));
-                    assert_eq!(cells[..2], [SAND, SAND], "({x}, {z})");
-                    assert_ne!(cells[2], SAND, "({x}, {z})");
+                    // By a coast that is no beach the land's own ground runs on under the water.
+                    if g.node_at([x, z]).coast > 80.0 {
+                        let cells = [height, height - 1, height - 2].map(|y| g.cell(x, y, z));
+                        assert_eq!(cells[..2], [SAND, SAND], "({x}, {z})");
+                        assert_ne!(cells[2], SAND, "({x}, {z})");
+                    }
                     assert_eq!(g.cell(x, SEA_LEVEL, z), water(0));
                 }
                 for (nx, nz) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {

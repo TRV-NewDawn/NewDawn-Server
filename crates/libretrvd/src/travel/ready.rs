@@ -345,7 +345,8 @@ mod tests {
     /// Quiet moments until the worlds of `want` alone are served. The
     /// server's own watch may hold a making off for a moment.
     async fn until(ready: &mut Ready, shared: &Arc<Shared>, want: &[u8]) {
-        for _ in 0..200 {
+        // A world takes seconds to make in a debug build.
+        for _ in 0..6_000 {
             ready.step(shared, true).await;
             if tiers(shared) == want {
                 return;

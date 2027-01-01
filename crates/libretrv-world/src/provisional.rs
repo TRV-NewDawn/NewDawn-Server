@@ -27,10 +27,11 @@ pub const HUB_CENTRE_LABEL: &str = "hub centre";
 /// Hub bounds, inclusive (minimum and maximum block).
 pub const HUB_BOUNDS: ([i32; 3], [i32; 3]) = ([-256, 0, -256], [255, 255, 255]);
 
-/// Adventure world bounds, inclusive: +/-8,192, the client's clamp of its seed warm-up box, around
-/// the official worlds' land. That land reaches some 5,900 blocks from the origin before the Sea
-/// of Regret (the sea ring at hex ring 30 of 115-block hexes).
-pub const ADVENTURE_BOUNDS: ([i32; 3], [i32; 3]) = ([-8192, 0, -8192], [8191, 255, 8191]);
+/// Adventure world bounds, inclusive. The official worlds' land reaches some 5,900 blocks from the
+/// origin before the Sea of Regret (the sea ring at hex ring 30 of 115-block hexes), trvd's twice
+/// as far (`worlds::climate`). The client warms its zone seeds up in a box of +/-8,192 at most;
+/// what lies past it, it works out when it is come to, as in the Sky Realm, which has no edge.
+pub const ADVENTURE_BOUNDS: ([i32; 3], [i32; 3]) = ([-13_312, 0, -13_312], [13_311, 255, 13_311]);
 
 /// Top layer of the flat ground (inclusive) of adventure worlds. No terrain rules ship with
 /// the client, so the generator is trvd's.

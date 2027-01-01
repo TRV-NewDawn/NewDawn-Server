@@ -25,7 +25,9 @@
 //! A row bounds its metric by `min`, `max` or `range`, each on every value of a list. Or it
 //! bounds it by `tol` around `official`, one for all or one per value. A tolerance is a number,
 //! or `"<= x"` / `">= x"` for a bound of its own. An `official` list shorter than the metric's
-//! covers its first values. `pending` rows wait for the unit they name. `decorated` rows read the
+//! covers its first values. Where a path stands on its world's one relief ([`super::super::land`])
+//! and departs from the capture on purpose, `relief` is what it has there, and `tol` is around
+//! that. `pending` rows wait for the unit they name. `decorated` rows read the
 //! sample with its decorations standing, read from the install `TRV_INSTALL` names. They are
 //! skipped without one. `where`, `source` and `note` are words for the reader. `within` is a
 //! parameter a family's metric reads.
@@ -119,6 +121,9 @@ pub(crate) enum Tols {
 pub(crate) struct Row {
     #[serde(default)]
     pub(crate) official: Option<Numbers>,
+    /// What the one relief makes of it where that departs from `official`.
+    #[serde(default)]
+    pub(crate) relief: Option<Numbers>,
     #[serde(default)]
     pub(crate) min: Option<f64>,
     #[serde(default)]
@@ -169,7 +174,7 @@ impl Row {
         let Some(tols) = &self.tol else {
             return Ok(());
         };
-        let official = (self.official.as_ref())
+        let official = (self.relief.as_ref().or(self.official.as_ref()))
             .ok_or("a tol without an official value")?
             .values();
         if official.len() > value.len() {

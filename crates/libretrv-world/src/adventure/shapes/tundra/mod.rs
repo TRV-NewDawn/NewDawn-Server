@@ -128,7 +128,9 @@ impl Shape for Tundra {
     /// the roof. The column's height is then the void's floor.
     fn settle(&self, at: &SettleAt<'_>) -> Settled {
         let plain = Settled::plain(at.blended);
-        let top = plain.height;
+        // As if the land stood at the captures' height: the lens goes down with it.
+        let sunk = at.ctx.sunk(at.x, at.z, self.lens.typical());
+        let top = plain.height - sunk;
         let [sx, sz] = at.ctx.spawn();
         let (dx, dz) = (f64::from(at.x) + 0.5 - sx, f64::from(at.z) + 0.5 - sz);
         if dx * dx + dz * dz <= SPAWN_CLEAR * SPAWN_CLEAR {
@@ -140,13 +142,21 @@ impl Shape for Tundra {
         if floor > top || floor < 1 {
             return plain;
         }
+        // On the worlds' one relief ground under the band is a neighbour's slope or a valley: a cave
+        // there would only cut it.
+        let low = f64::from(top) < self.surface.band[0] - 2.0;
+        if at.on_relief() && (low || floor + sunk < 4) {
+            return plain;
+        }
         let roof = top - self.roof;
-        let opens = |reach: f64| at.plateau >= 1.0 && at.border() >= reach;
+        // No mouth goes down to the sea's level there.
+        let dry = !at.on_relief() || floor + sunk > at.ctx.sea_level() + 3;
+        let opens = |reach: f64| dry && at.plateau >= 1.0 && at.border() >= reach;
         let ceiling = if ceiling <= roof {
             ceiling
         } else if self.mouth_reach.is_some_and(opens) {
             return Settled {
-                height: floor - 1,
+                height: floor + sunk - 1,
                 ..plain
             };
         } else {
@@ -157,7 +167,7 @@ impl Shape for Tundra {
         }
         Settled {
             // Within 1 to 255: the conversions are exact.
-            extra: VOID | floor as u32 | ((ceiling as u32) << 8),
+            extra: VOID | (floor + sunk) as u32 | (((ceiling + sunk) as u32) << 8),
             ..plain
         }
     }

@@ -1,6 +1,7 @@
 # The frontier family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # Fitted to the capture (survey-frontier sections 2 to 6: frontier01 four worlds, 366 k natural
 # block columns; frontier02 effectively one world, 275 k) with the wg2 toolkit, seen unless marked.
@@ -13,6 +14,7 @@ rows:
   # mesas, a patchy rock stratum that shows at the coast, and a few flat-floored caves.
   frontier01:
     shape: mesa_plain
+    land: {level: 79, rise: 13, hills: 0.5, mountains: 0.15, rivers: none, even: 0.1, forms: {worn: [0.3, 6], dunes: 9}, pull: 1.5, own: !share 0.35}
     # How far its neighbours reach in, a fifth of it the fall-off (design 3.12 as built). The coast
     # falls from ~79 to 66 over the last 16 blocks with a rock beach on the lowest 10. The land
     # side's q50 at 0-1 / 4-5 / 8-11 / 12-15 blocks from the isles is 66 / 68 / 75 / 78. A higher
@@ -82,10 +84,13 @@ rows:
         least: 6
       # No mesa on a structure: within 8 blocks of a dungeon, shrine or lot the floors ease from the plain (design 3.9).
       keep_out: 8
+    on_relief:
+      params: {keep_out: 14}
   # The Desert of Secrets (biome/frontier02, the Master starting zone): a plateau with sharp straight-flanked ridges and a
   # flat-floored cave layer under them.
   frontier02: &frontier02
     shape: ridge_plateau
+    land: {level: 92, rise: 14, hills: 0.5, mountains: 0.2, rivers: none, forms: {worn: [0.3, 7], dunes: 9}, own: !share 0.7}
     # Grass to the edge at the coast, a cliff band 12-16 blocks wide dropping 15-30 to the sea: q50 69 / 79 / 88 / 91 at
     # 0-1 / 4-5 / 8-11 / 12-15 blocks from the isles. The default reach gives 64 / 79 / 88 / 92 (14 gave 66 / 86 / 92 / 93).
     blend: 24

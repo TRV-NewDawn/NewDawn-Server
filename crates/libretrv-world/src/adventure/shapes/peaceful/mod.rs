@@ -23,6 +23,9 @@ pub(crate) const VERSION: u32 = 1;
 /// The salt of the surface's offset.
 const SURFACE: u64 = 0x9EAC_E000_0001;
 
+/// The least ground over a cave on the worlds' one relief, in blocks.
+const COVER: i32 = 4;
+
 /// How far from the spawn no void runs, in blocks: as far as the legacy caves keep off it, the
 /// plateau, its ramp and 16 more.
 const SPAWN_CLEAR: f64 = PLATEAU_RADIUS + PLATEAU_RAMP + 16.0;
@@ -154,6 +157,10 @@ impl Shape for Peaceful {
         let clear = dx * dx + dz * dz > SPAWN_CLEAR * SPAWN_CLEAR;
         match lens.at(at.x, at.z, top) {
             Void::None => plain,
+            // The lens lies at a height of its own: on the worlds' one relief it stays a cave under
+            // whole ground, where a hill would fall into it in shreds.
+            Void::Open { .. } if at.on_relief() => plain,
+            Void::Closed { ceiling, .. } if at.on_relief() && ceiling > top - COVER => plain,
             Void::Closed { floor, ceiling } if clear => Settled {
                 // Within 1 to 255: the conversions are exact.
                 extra: VOID | floor as u32 | ((ceiling as u32) << 8),

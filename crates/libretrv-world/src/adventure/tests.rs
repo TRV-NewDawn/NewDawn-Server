@@ -171,7 +171,7 @@ fn adventure_ground_is_deterministic() {
             start.as_str(),
             "tier=3",
             "seed=77",
-            "recipe=5",
+            "recipe=6",
             "decor=cbf29ce484222325"
         ],
         "{id}"
@@ -193,7 +193,7 @@ fn surface_switches_with_zone() {
     for (tier, seed) in [(3, 77), (15, 0xdead_beef)] {
         let g = ground(tier, seed);
         let mut borders = 0;
-        for line in lines(1_200, 400) {
+        for line in lines(3_200, 400) {
             let columns: Vec<(Option<usize>, Cell, i32)> = line
                 .iter()
                 .map(|&(x, z)| (g.zone_at(x, z), g.surface(x, z), g.height(x, z)))
@@ -245,7 +245,7 @@ fn heights_run_on_across_zone_borders() {
         let (mut steps, mut gentle, mut cliffs) = (0u32, 0u32, 0u32);
         let (mut at_borders, mut steep_at_borders) = (0u32, 0u32);
         // Lines 200 apart: enough border crossings outside the stepped shapes (tier 15's candy).
-        for line in lines(1_200, 200) {
+        for line in lines(2_400, 400) {
             let columns: Vec<(usize, i32)> = line
                 .iter()
                 .map(|&(x, z)| (g.zone_at(x, z).unwrap(), g.height(x, z)))
@@ -346,8 +346,8 @@ fn columns_hold_the_cells_cell_gives() {
 #[test]
 fn sea_on_sand_past_edge() {
     let g = ground(0, 5);
-    // Past the Sea of Regret's ring 30.
-    let (x, z) = (7_000, 40);
+    // Past the Sea of Regret's ring 60.
+    let (x, z) = (13_000, 40);
     let zone = g.zone_at(x, z).unwrap();
     assert_eq!(g.recipe().zones[zone].role, ZoneRole::Edge);
     let height = g.height(x, z);
@@ -373,14 +373,14 @@ fn sea_on_sand_past_edge() {
 /// sites, at most `most` of them.
 fn columns_of(g: &AdventureGround, row: &str, most: usize) -> Vec<(i32, i32)> {
     let mut found = Vec::new();
-    for hex in (0..30).flat_map(|ring| {
+    for hex in (0..58).flat_map(|ring| {
         if ring == 0 {
             vec![Hex::ORIGIN]
         } else {
             Hex::ORIGIN.ring(ring)
         }
     }) {
-        let Some(zone) = g.layout().zone_of(hex) else {
+        let Some(zone) = g.zone_of(hex) else {
             continue;
         };
         if g.recipe().zones[zone].row_name() != row {
@@ -413,11 +413,14 @@ fn the_spawn_stands_on_a_plateau() {
         let [sx, sz] = g.spawn_column();
         let zone = g.zone_at(sx, sz).unwrap();
         assert_eq!(g.recipe().zones[zone].role, ZoneRole::Start);
-        let base = g.shapes[zone].shape.base().round() as i32;
+        // On the one relief it lies as the land about it does.
+        let about = g.start_site(g.spawn_hex()).map(|site| site.level());
+        assert_eq!(about.is_some(), tier < 15, "tier {tier}");
+        let base = about.unwrap_or_else(|| g.shapes[zone].shape.base());
         assert_eq!(
-            g.plateau_base,
-            base.clamp(SEA_LEVEL + 2, MAX_GROUND),
-            "its zone's base"
+            g.plateau_base(),
+            (base.round() as i32).clamp(SEA_LEVEL + 2, MAX_GROUND),
+            "its land's or its zone's base"
         );
         let plateau = g.plateau();
         let upper = g.levels_planned(sx, sz).upper.is_some();
@@ -443,10 +446,10 @@ fn the_spawn_stands_on_a_plateau() {
             }
         }
         if upper {
-            assert_ne!(plateau, g.plateau_base, "its arrival floor, not its base");
+            assert_ne!(plateau, g.plateau_base(), "its arrival floor, not its base");
             continue;
         }
-        assert_eq!(plateau, g.plateau_base);
+        assert_eq!(plateau, g.plateau_base());
         // The starting zone's ground, no cave running under it near the spawn.
         assert!(allowed(&g, zone).contains(&g.surface(sx, sz)));
         let mut columns = BTreeMap::new();
@@ -501,8 +504,8 @@ fn decorated(tier: u8, seed: u32) -> AdventureGround {
     ground(tier, seed).with_decorations(made_up_decorations())
 }
 
-/// The Lava Flows' spikes keep to stone and grass, its commonest pillar rather to the sand
-/// (biomes.yaml's `growth.tops`): seen 16 and 61 % of them on sand.
+/// The Lava Flows' spikes and pillars stand on its islands' own ground, which has no ring of sand
+/// (seen 16 and 61 % of them on it).
 #[test]
 fn lava_spikes_keep_off_sand() {
     use crate::worlds::{WorldKey, adventure2::IGNEOUS};
@@ -510,7 +513,7 @@ fn lava_spikes_keep_off_sand() {
     let world = TierWorld::adventure2(WorldKey::of(IGNEOUS).unwrap(), level, 7);
     let g = AdventureGround::new(world, template()).unwrap();
     let g = g.with_decorations(made_up_decorations());
-    // Those on sand and all, of the spikes and of the pillar.
+    // Those on sand and all, of the spikes and of the commonest pillar.
     let mut counts = [[0u32; 2]; 2];
     for placed in g.decorations_in([-1_500, -1_500], [1_500, 1_500]) {
         let kind = match placed.name.as_str() {
@@ -522,9 +525,8 @@ fn lava_spikes_keep_off_sand() {
         counts[kind][0] += u32::from((top.kind, top.data) == (20, 2));
         counts[kind][1] += 1;
     }
-    let [spikes, pillars] = counts.map(|[sand, all]| f64::from(sand) / f64::from(all));
     assert!(counts[0][1] > 100 && counts[1][1] > 40, "{counts:?}");
-    assert!(spikes < 0.3 && pillars > 0.4, "{counts:?}");
+    assert_eq!((counts[0][0], counts[1][0]), (0, 0), "{counts:?}");
 }
 
 #[test]
@@ -852,7 +854,8 @@ fn floor_decoration_clears_canopy() {
         Some((low, high, profile.layers.add_cell(low)?))
     };
     let (mut cleared, mut kept) = (0, 0);
-    for decoration in g.decorations_in([-2_000, -2_000], [2_000, 2_000]) {
+    let [cx, cz] = about(&g, |zone| zone.row_name() == "dinosaur_forest_01");
+    for decoration in g.decorations_in([cx - 600, cz - 600], [cx + 600, cz + 600]) {
         let [x, y, z] = decoration.origin;
         let Some((low, high, cell)) = canopy(x, z, y) else {
             continue;
@@ -895,7 +898,14 @@ fn growth_stands_and_hangs() {
     assert!(!upper.is_empty() && !hanging.is_empty());
     for (tier, names, hangs) in [(10, upper, false), (7, hanging, true)] {
         let g = decorated(tier, 5);
-        let placed = g.decorations_in([-2_000, -2_000], [2_000, 2_000]);
+        let [cx, cz] = about(&g, |zone| {
+            if hangs {
+                zone.row_name() == "dinosaur_forest_01"
+            } else {
+                zone.biome == Biome::Giantlands
+            }
+        });
+        let placed = g.decorations_in([cx - 600, cz - 600], [cx + 600, cz + 600]);
         let on: Vec<_> = placed.iter().filter(|p| names.contains(&p.name)).collect();
         assert!(on.len() >= 5, "tier {tier}: {}", on.len());
         for decoration in on {
@@ -1060,13 +1070,20 @@ fn caves_and_ore_placement() {
         } else {
             ground(tier, seed)
         };
+        // About land that holds ore.
+        let ores = ore::OreTable::builtin();
+        let [ox, oz] = if tunnels {
+            [0, 0]
+        } else {
+            about(&g, |zone| !ores.of_zone(zone).is_empty()).map(|v| v.div_euclid(16) * 16)
+        };
         let mut values: BTreeMap<u32, u32> = BTreeMap::new();
         let (mut land, mut ground_cells, mut covered, mut openings) = (0u32, 0u64, 0u64, 0u32);
         // Ore on the ground, beside a cave, and under the ground.
         let mut places = [0u32; 3];
         for cx in -6..6 {
             for cz in -6..6 {
-                let origin = [cx * 208 + 96, cz * 208 - 64];
+                let origin = [ox + cx * 208 + 96, oz + cz * 208 - 64];
                 let column = g.column(origin).unwrap();
                 for lx in 0..16usize {
                     for lz in 0..16usize {
@@ -1239,8 +1256,9 @@ fn zone_ore_comes_from_layers() {
         names.retain(|name| name.contains("_uber12_"));
         names.len()
     };
-    // One for the ore and one for the plants of each of its three biomes.
-    assert_eq!((banded(14), banded(15)), (0, 6));
+    // One for the ore and one for the plants of each of its three biomes and of the isles' sea, the
+    // coves its starts float in.
+    assert_eq!((banded(14), banded(15)), (0, 8));
     let data = crate::worlds::official::AdventureWorlds::builtin();
     for (template, _) in ZoneLevel::all().flat_map(|level| data.zones(level)) {
         for layer in template.layers.iter().filter(|l| l.contains("/ore_")) {
@@ -1576,7 +1594,8 @@ fn node_matches_zone_kinds() {
     let mut golden = [0usize; 2];
     for (tier, seed) in [(0, 5), (4, 77), (8, 5)] {
         let g = ground(tier, seed);
-        let nodes = g.ore_nodes_near([-1_500, -1_500], [1_500, 1_500]);
+        let [cx, cz] = about(&g, |zone| !table.of_zone(zone).is_empty());
+        let nodes = g.ore_nodes_near([cx - 1_500, cz - 1_500], [cx + 1_500, cz + 1_500]);
         let floors = nodes.iter().filter(|n| n.place == Place::Floor).count();
         assert!(
             nodes.len() > 100 && floors > 10,
@@ -1624,14 +1643,13 @@ fn node_matches_zone_kinds() {
     assert!((0.06..=0.15).contains(&share), "{golden:?}");
 }
 
-/// The original lays ore about its covered waters' tops too: in the Uncanny Valley's caverns, under
-/// Frigga's Fjord's vaults and in the Cocoa Craters' roofed lakes. The water keeps its cells, the
+/// The original lays ore about its covered waters' tops too: in the Uncanny Valley's caverns and in
+/// the Cocoa Craters' roofed lakes. The water keeps its cells, the
 /// ore over them stands on it, and a cell read alone is the column's.
 #[test]
 fn covered_waters_hold_ore() {
     let g = ground(15, 0xdead_beef);
-    let mut seen =
-        BTreeMap::from(["faewilds03", "highlands_oxbow", "candy03"].map(|p| (p, [0; 2])));
+    let mut seen = BTreeMap::from(["faewilds03", "candy03"].map(|p| (p, [0; 2])));
     for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
         let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
         let zone = g.zone_at(sx, sz).map(|zone| &g.recipe().zones[zone]);
@@ -1668,6 +1686,20 @@ fn covered_waters_hold_ore() {
     for (path, [nodes, cells]) in &seen {
         assert!(*nodes >= 6 && *cells >= 6, "{path}: {seen:?}");
     }
+}
+
+/// The middle of the first hex from the origin out that lies, with all around it, in zones `of`
+/// takes: the lands lie elsewhere in every world.
+fn about(g: &AdventureGround, of: impl Fn(&crate::worlds::ZoneRecipe) -> bool) -> [i32; 2] {
+    let within = |hex: Hex| {
+        g.zone_of(hex)
+            .is_some_and(|zone| of(&g.recipe().zones[zone]))
+    };
+    let hex = (1..50)
+        .flat_map(|ring| Hex::ORIGIN.ring(ring))
+        .find(|hex| hex.within_two().into_iter().all(within))
+        .expect("such a land");
+    g.layout().site(hex).map(|v| v as i32)
 }
 
 /// The biomes' names the made-up kits are named by, one kit each.
@@ -2130,7 +2162,15 @@ fn dungeon_edges_ease_to_ground() {
                 lines += 1;
                 for (r, [x, z]) in (1..).zip(line) {
                     assert_eq!(d.reach(x, z), r);
-                    let (natural, height) = (g.unpadded_height(x, z), g.height(x, z));
+                    let own = g.natural_at(x, z);
+                    // Past where its shape keeps its towers out, a column is as high as its own.
+                    let near = r <= g.shape_of(own.zone).keep_out();
+                    let natural = if near {
+                        g.unpadded_height(x, z)
+                    } else {
+                        own.height
+                    };
+                    let height = g.height(x, z);
                     let at = format!("{} at ({x}, {z}), reach {r} of {ramp}", d.kit.name);
                     if r > ramp {
                         // No floor reaches it: its own height (a mesa's top, not the plain under
@@ -2186,12 +2226,14 @@ fn ground_reads_dungeon_pieces_once() {
     let mut mapped = g.mapped_dungeons();
     assert!(mapped.len() >= 30, "{}", mapped.len());
     mapped.truncate(30);
+    // Placing them read where each kit's pieces touch the ground.
+    let placing = reads();
     for _ in 0..2 {
         for (_, dungeon) in &mapped {
             ask(&g, dungeon);
         }
     }
-    assert_eq!(reads(), 30, "each dungeon's pieces are read once");
+    assert_eq!(reads() - placing, 30, "each dungeon's pieces are read once");
 }
 
 #[test]
@@ -2261,7 +2303,9 @@ fn hex_places_dungeon_and_lairs() {
             (tuning.large_gap, tuning.site_spread) = (large_gap, site_spread);
             (tuning.gap, tuning.larges_gap) = (NARROW, NARROW);
         });
-        let rings = (2..=MAP_RINGS).flat_map(|ring| g.spawn_hex().ring(ring));
+        // A Novice world's highlands may lie farther off.
+        let far = if tier == 0 { 4 * MAP_RINGS } else { MAP_RINGS };
+        let rings = (2..=far).flat_map(|ring| g.spawn_hex().ring(ring));
         let highlands = |hex: &Hex| {
             let zone = g.zone_of(*hex).unwrap();
             g.recipe().zones[zone].biome == Biome::Highlands
@@ -2348,22 +2392,29 @@ fn hex_places_dungeon_and_lairs() {
     // The recipe lair at the first site, a lair at the second once no recipe design is left.
     let full = full.expect("a hex holds its large dungeon and both lairs");
     assert!(adept.dungeons_of(full).iter().any(is_vault));
-    // Each stands on its own flat floor.
+    // Each stands on its own flat floor, wherever it touches the ground.
     for dungeon in adept.dungeons_of(full).iter() {
+        let mut touched = 0;
         for &(low, high) in dungeon.footprints() {
-            for x in low[0]..=high[0] {
-                for z in low[1]..=high[1] {
+            for (x, z) in (low[0]..=high[0]).flat_map(|x| (low[1]..=high[1]).map(move |z| (x, z))) {
+                if dungeon.reach(x, z) == 0 {
                     assert_eq!(adept.height(x, z), dungeon.floor(), "({x}, {z})");
+                    touched += 1;
                 }
             }
         }
+        // The made-up room is 9 blocks a side, whatever its box.
+        assert!(touched >= 81, "{}: {touched} columns", dungeon.kit.name);
     }
-    // Where the tuning allows any rise and fall, some lair stands over ground steeper than that:
-    // in tier 2, whose highlands hexes are the fjord's stepped hex columns (tier 1's rolling
-    // highlands hold no lair site that steep).
-    let (loose, anywhere) = world(2, 0, i32::MAX);
-    let mut lairs = anywhere.iter().flat_map(|(_, dungeons)| dungeons.iter());
-    assert!(lairs.any(|d| !is_hall(d) && spread(&loose, d) > tuning.site_spread));
+    // Even where the tuning allows any rise and fall, most lairs find even ground.
+    let (loose, anywhere) = world(1, 0, i32::MAX);
+    let lairs = anywhere.iter().flat_map(|(_, dungeons)| dungeons.iter());
+    let (mut steep, mut all) = (0, 0);
+    for lair in lairs.filter(|d| !is_hall(d)) {
+        steep += usize::from(spread(&loose, lair) > tuning.site_spread);
+        all += 1;
+    }
+    assert!(all > 0 && steep * 10 <= all, "{steep} of {all} lairs");
     // The map lists every dungeon.
     let rings = (0..=MAP_RINGS).flat_map(|ring| adept.spawn_hex().ring(ring));
     let placed: usize = rings.map(|hex| adept.dungeons_of(hex).len()).sum();
@@ -2445,7 +2496,8 @@ fn ships_on_the_sea(
         };
         rows.insert(biome, row);
     });
-    let rings = (1..=MAP_RINGS).flat_map(|ring| g.spawn_hex().ring(ring));
+    // The sea lies anywhere.
+    let rings = (1..=4 * MAP_RINGS).flat_map(|ring| g.spawn_hex().ring(ring));
     let ships: Vec<_> = rings
         .filter(|&hex| (g.zone_of(hex)).is_some_and(|zone| g.recipe().zones[zone].biome == biome))
         .flat_map(|hex| g.dungeons_of(hex).to_vec())
@@ -2461,15 +2513,16 @@ fn sunken_dungeon_stands_on_sea() {
     for seed in [77, 78] {
         let (g, ships) = ships_on_the_sea(ground(3, seed), Biome::Isles);
         for ship in ships {
-            // On the sea: its plug one cell over the sea's top, the sea and its floor under its
-            // floor's cells as they were, no ground raised to it.
+            // On the sea: its plug one cell over the sea's top, on an islet of its own that reaches
+            // no higher than the water under it.
             assert!(ship.afloat());
             assert_eq!(ship.origin[1], SEA_LEVEL + 1);
             let (cells, mut carved) = (g.dungeon_cells(&ship), 0);
             let ([x0, z0], [x1, z1]) = ship.extent();
             for (x, z) in (x0..=x1).flat_map(|x| (z0..=z1).map(move |z| (x, z))) {
-                let ground = g.natural_at(x, z).height;
-                assert_eq!(g.height(x, z), ground);
+                let (natural, ground) = (g.natural_at(x, z).height, g.height(x, z));
+                let under = ship.reach(x, z) == 0;
+                assert!(ground >= natural && (!under || ground <= natural.max(SEA_LEVEL)));
                 if ground >= SEA_LEVEL {
                     continue;
                 }
@@ -2502,8 +2555,10 @@ fn ground_reads_own_sea_level() {
     let world = TierWorld::adventure2(crate::worlds::WorldKey::everdark(), level, 1_543_350_857);
     let everdark = AdventureGround::new(world, template()).unwrap();
     let forced = ground(3, 77).with_sea_level(100);
-    // Its spawn zone's base, 92, lifted to the sea's top.
-    assert_eq!((ground(3, 77).plateau(), forced.plateau()), (92, 100));
+    // The land about its spawn lies as much higher as its sea does.
+    let plain = ground(3, 77).plateau();
+    assert!(plain > SEA_LEVEL);
+    assert_eq!(forced.plateau() - plain, 100 - SEA_LEVEL);
     for (g, biome, sea) in [
         (everdark, Biome::ShadowSea, 90),
         (forced, Biome::Isles, 100),
@@ -2559,16 +2614,21 @@ fn everdark_has_ground_per_zone() {
     assert_eq!(digest, 0xf422_7dbb_b93b_46f8, "{digest:#018x}");
 }
 
-/// A world whose file has no `tint` table keeps its tint: the chunk floats
+/// A world without a `tint` table keeps its tint: the chunk floats
 /// of a legacy world, the Everdark and the Sky Realm over 49 map columns, pinned on main before the
 /// Drowned World's family tint.
 #[test]
 fn no_tint_table_keeps_tint() {
     let level = ZoneLevel::new(12).unwrap();
     let everdark = TierWorld::adventure2(crate::worlds::WorldKey::everdark(), level, 1_543_350_857);
+    let of_recipe_5 = TierWorld {
+        recipe: 5,
+        ..TierWorld::new(ZoneLevel::new(3).unwrap(), 77)
+    };
     let mut digest = FNV_START;
     for g in [
-        ground(3, 77),
+        // An adventure world of the recipe before the worlds' own tint.
+        AdventureGround::new(of_recipe_5, template()).unwrap(),
         AdventureGround::new(everdark, template()).unwrap(),
         AdventureGround::new(TierWorld::sky(0x5eed), template()).unwrap(),
     ] {
@@ -2679,8 +2739,18 @@ fn captured_lairs_stand_with_bosses() {
     assert_eq!(lair_biome("frontier_1_a"), Some(Biome::Frontier));
     let outpost = |kit: &Arc<libretrv_content::dungeon::Kit>| kit.name.starts_with("outpost");
     assert!(Biome::ALL.iter().all(|&b| !lairs.in_biome(b).any(outpost)));
-    // Every hex out to 8 rings asks for a lair of its biome.
-    let hexes: Vec<Hex> = (2..=8).flat_map(|ring| Hex::ORIGIN.ring(ring)).collect();
+    // Hexes of the highlands ask for a lair of their biome.
+    let highlands = ground(1, 1);
+    let hexes: Vec<Hex> = (2..=40)
+        .flat_map(|ring| Hex::ORIGIN.ring(ring))
+        .filter(|&hex| {
+            let zone = highlands
+                .zone_of(hex)
+                .map(|zone| &highlands.recipe().zones[zone]);
+            zone.is_some_and(|zone| zone.biome == Biome::Highlands)
+        })
+        .take(200)
+        .collect();
     let g = ground(1, 1)
         .with_dungeons(made_up_kits().join(lairs))
         .with_placed(hexes.iter().map(|&hex| (hex, "lair".to_owned())));
@@ -4295,4 +4365,44 @@ fn ground_unchanged_by_memos() {
         pinned, got,
         "{GROUND_PINS}: a change meant to change the ground: TRV_REPIN=1"
     );
+}
+
+/// The pins of [`club_lands_keep_their_ground`], one line per terraformer's ground.
+const CLUB_PINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/club_pins.txt");
+
+/// A club's builds stand on its world's ground, so no ground a terraformer makes ever changes, nor
+/// the highlands a club starts with: `TRV_REPIN=1` is for a new terraformer alone.
+#[test]
+fn club_lands_keep_their_ground() {
+    use crate::club_world::ClubTemplate;
+    let club = crate::clubs::ClubId(7);
+    let data = crate::data::Data::builtin().clubs();
+    let own = ClubTemplate::of(data, 2, false).unwrap();
+    let mut lands = vec![("own".to_owned(), own.clone())];
+    for objective in crate::terraform::objectives() {
+        for path in [objective.clone(), objective + "#2"] {
+            let zones = [Hex::ORIGIN, Hex::new(1, 0)];
+            let zones = zones.map(|hex| crate::terraform::zone(&path, hex).unwrap());
+            lands.push((path, own.clone().with_terraformed(zones)));
+        }
+    }
+    let got = crate::ground_pool::share_out(&lands, |(name, land)| {
+        let g = land.land(club, template());
+        let mut digest = FNV_START;
+        for hex in [Hex::ORIGIN, Hex::new(1, 0)] {
+            let [x, z] = g.layout().site(hex).map(|v| v as i32);
+            for (i, k) in (-2..=2).flat_map(|i| (-2..=2).map(move |k| (i, k))) {
+                let origin = column_origin(x + i * 52, z + k * 52);
+                fold(&mut digest, &column_digest(&g, origin).to_le_bytes());
+            }
+        }
+        format!("{name} {digest:016x}")
+    });
+    let text = std::fs::read_to_string(CLUB_PINS).unwrap_or_default();
+    if std::env::var_os("TRV_REPIN").is_some_and(|value| value == "1") {
+        std::fs::write(CLUB_PINS, got.join("\n") + "\n").expect("the pins file is writable");
+        return;
+    }
+    let pinned: Vec<&str> = text.lines().collect();
+    assert_eq!(pinned, got, "{CLUB_PINS}: a club's ground changed");
 }

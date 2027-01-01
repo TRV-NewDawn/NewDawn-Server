@@ -537,6 +537,7 @@ fn radiant_giant_fixed_stats() {
                 islands += 16 * usize::from(islands_here);
             }
             let laying = Laying {
+                starts: &[],
                 seed: 0x5eed,
                 spawn: [64.0, 100.0, -64.0],
                 level: 4,

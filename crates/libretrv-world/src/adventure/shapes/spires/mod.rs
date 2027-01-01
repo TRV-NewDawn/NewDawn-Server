@@ -23,7 +23,7 @@ use crate::columns::column_origin;
 use crate::worldgen::smoothstep;
 
 /// Its version in the profile id: a change of this module's code bumps it.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The bit of a column's `extra` that says it is a water's bank: dirt on top.
 const BANK: u32 = 1;
@@ -120,7 +120,8 @@ impl Shape for LevelGround {
     /// channel's bed under water to the floor's level, or a bank.
     fn settle(&self, at: &SettleAt<'_>) -> Settled {
         let plain = Settled::plain(at.blended);
-        let Some(water) = &self.water else {
+        // On the worlds' one relief the world's own lakes and rivers lie in the plain, one water.
+        let Some(water) = self.water.as_ref().filter(|_| !at.on_relief()) else {
             return plain;
         };
         if plain.height != self.floor {

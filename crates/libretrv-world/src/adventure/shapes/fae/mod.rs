@@ -312,7 +312,14 @@ impl Shape for Fae {
                 water,
             } => {
                 let b = gorges.field(at.x, at.z);
-                let height = cut(gorges.depth(b, top));
+                // On the worlds' one relief the ground may lie as low as the water: a gorge runs
+                // out before it, so that its rim holds the water in.
+                let rim = if at.on_relief() {
+                    smoothstep(f64::from(top - water.level - 2) / 12.0)
+                } else {
+                    1.0
+                };
+                let height = cut(rim * gorges.depth(b, top));
                 let wet = |height: i32| {
                     (height < water.level).then_some((water.level, LiquidKind::Water))
                 };

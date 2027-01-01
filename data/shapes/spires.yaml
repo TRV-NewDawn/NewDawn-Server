@@ -1,6 +1,7 @@
 # The spires family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # shape `levels` (adventure::shapes::spires): a level noise picks a flat floor, a ramp, a flat
 # terrace or a wall up to an upland of cone domes. spires01's water is carved into its floor. The
@@ -11,6 +12,7 @@
 rows:
   spires01: &spires01
     shape: levels
+    land: {level: 63, rise: 9, hills: 0.4, mountains: 0.15, rivers: own, even: 0.45, forms: {worn: [0.6, 5], towers: 38}, wet: 0.6, pull: 2, own: !share 0.7}
     soil: !tree_offset 0.77
     params:
       base: 66
@@ -30,6 +32,7 @@ rows:
         fade: [8, 12]        # none in the last 16 blocks before a border
   spires02:
     shape: levels
+    land: {level: 94, rise: 18, hills: 0.8, mountains: 0.75, rivers: own, even: 0.2, snow: true, own: !share 0.6}
     soil: !tree_offset 0.77
     params:
       base: 95

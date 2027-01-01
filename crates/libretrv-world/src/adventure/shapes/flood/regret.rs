@@ -252,15 +252,18 @@ mod tests {
         sea_top: u16,
     }
 
-    /// The rim block columns of `g`: around every third ring-16 hex of the Sea of Regret's, on a
+    /// The ring of hexes its edge starts on.
+    const EDGE: u32 = 32;
+
+    /// The rim block columns of `g`: around every sixth hex of the Sea of Regret's first ring, on a
     /// 3-block grid.
     fn rim(g: &AdventureGround, regret: usize) -> Vec<RimColumn> {
         let size = g.layout().hex_size();
         let reach = size[0].max(size[1]);
-        let hexes = Hex::ORIGIN.ring(16).into_iter();
+        let hexes = Hex::ORIGIN.ring(EDGE).into_iter();
         let ours = hexes.filter(|&hex| g.ground_of(hex) == Some(regret));
         let mut found = Vec::new();
-        for hex in ours.step_by(3) {
+        for hex in ours.step_by(6) {
             let [cx, cz] = hex.centre(size);
             // Within a world's coordinates: the conversions are exact.
             let span = |c: f32| ((c - reach) as i32..=(c + reach) as i32).step_by(3);
@@ -406,19 +409,18 @@ mod tests {
         let g = instance.adventure_ground().unwrap();
         let regret = zone(&g);
         // A face: a column of painwater alone beside one of the sea over painwater, on the way
-        // in from a ring-16 hex's site.
-        let ring = Hex::ORIGIN.ring(16).into_iter();
-        let hex = (ring.filter(|&hex| g.ground_of(hex) == Some(regret)))
-            .nth(5)
-            .unwrap();
-        let [sx, sz] = g.layout().site(hex);
-        let len = (sx * sx + sz * sz).sqrt();
+        // in from the site of a hex of its first ring.
+        let ring = Hex::ORIGIN.ring(EDGE).into_iter();
+        let hexes = ring.filter(|&hex| g.ground_of(hex) == Some(regret));
         let wet = |x: i32, z: i32| g.natural_at(x, z).wet;
         let alone = Some((TOP, LiquidKind::Painwater));
         let sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
-        let face = (0..300)
-            .flat_map(|t| (-30..=30).map(move |l| (t, l)))
-            .find_map(|(t, l)| {
+        let face = hexes
+            .flat_map(|hex| (0..300).map(move |t| (hex, t)))
+            .flat_map(|(hex, t)| (-30..=30).step_by(6).map(move |l| (hex, t, l)))
+            .find_map(|(hex, t, l)| {
+                let [sx, sz] = g.layout().site(hex);
+                let len = (sx * sx + sz * sz).sqrt();
                 // Within a world's coordinates: the conversions are exact.
                 let (t, l) = (t as f32, l as f32);
                 let x = (sx - t * sx / len - l * sz / len) as i32;

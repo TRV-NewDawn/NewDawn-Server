@@ -17,7 +17,7 @@ use libretrv_admin::{
 };
 use libretrv_client::{Event, Movement, Vec3};
 use libretrv_content::kiwi::{self, KiwiColumn};
-use libretrv_world::worlds::{Recipe, TierWorld, ZoneLevel};
+use libretrv_world::worlds::{TierWorld, ZoneLevel};
 use libretrv_world::{AdventureGround, ShellTemplate};
 use libretrvd::MapStreamSettings;
 use libretrvd::world::columns::adventure_entry;
@@ -128,7 +128,7 @@ async fn player_walks_into_next_biome() {
     // The world's definition, from its recipe: the client lays out the zones trvd's ground is
     // made of.
     let world = TierWorld::new(ZoneLevel::NOVICE, SEED);
-    let recipe = Recipe::newest(ZoneLevel::NOVICE);
+    let recipe = world.recipe().unwrap();
     let definition = libretrvd::reading::parse_world_data(player.world_data().unwrap()).unwrap();
     assert_eq!((definition.level, definition.requirement_level), (0, 0));
     assert_eq!(definition.seed, SEED);

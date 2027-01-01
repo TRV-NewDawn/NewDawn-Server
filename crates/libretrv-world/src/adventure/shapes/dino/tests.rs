@@ -455,19 +455,20 @@ fn canopy_covers_forest_floor() {
     // column nothing clears, none in another zone's column, none over a dungeon's ground. The map
     // columns around its first lair and across its first zone line going east.
     let g = ground(7, 11).with_dungeons(made_up_kits());
-    let forest = (g.recipe().zones.iter())
-        .position(|z| z.biome_path() == "biome/dinosaur_forest_01")
-        .expect("the forest's zone");
+    // A world may hold the forest in two zones of its list, side by side.
+    let forest = |zone: Option<usize>| {
+        zone.is_some_and(|zone| g.recipe().zones[zone].biome_path() == "biome/dinosaur_forest_01")
+    };
     let hexes: Vec<Hex> = (1..30)
         .flat_map(|ring| Hex::ORIGIN.ring(ring))
-        .filter(|&hex| g.layout().zone_of(hex) == Some(forest))
+        .filter(|&hex| forest(g.layout().zone_of(hex)))
         .collect();
     let lair = (hexes.iter())
         .find_map(|&hex| g.dungeons_of(hex).first().map(|dungeon| dungeon.origin))
         .expect("a lair in the forest");
     let [sx, sz] = g.layout().site(hexes[0]).map(|v| v as i32);
     let east = (sx..)
-        .find(|&x| g.zone_at(x, sz) != Some(forest))
+        .find(|&x| !forest(g.zone_at(x, sz)))
         .expect("its zone line");
     let mut origins = Vec::new();
     for [cx, cz] in [[lair[0], lair[2]], [east, sz]] {
@@ -478,7 +479,7 @@ fn canopy_covers_forest_floor() {
     }
     let (mut over, mut edge, mut cleared) = (0, [0, 0], 0);
     let beside = |x: i32, z: i32, forest_side: bool| {
-        (AROUND.iter()).any(|[dx, dz]| (g.zone_at(x + dx, z + dz) == Some(forest)) != forest_side)
+        (AROUND.iter()).any(|[dx, dz]| forest(g.zone_at(x + dx, z + dz)) != forest_side)
     };
     for origin in origins {
         let column = map_column(&g, origin);
@@ -486,7 +487,7 @@ fn canopy_covers_forest_floor() {
             let [x, z] = column.at(i);
             let runs = column.runs(i);
             let canopy: Vec<&Run> = runs.iter().filter(|r| r.cell.kind == CANOPY).collect();
-            if g.zone_at(x, z) != Some(forest) {
+            if !forest(g.zone_at(x, z)) {
                 assert!(canopy.is_empty(), "({x}, {z}): a canopy off the forest");
                 edge[0] += usize::from(beside(x, z, false));
             } else if g.cleared(x, z) {

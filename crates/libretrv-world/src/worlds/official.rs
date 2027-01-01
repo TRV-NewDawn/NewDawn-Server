@@ -391,6 +391,8 @@ pub struct AdventureWorlds {
     tutorial: Vec<Listed>,
     /// The live events, by name.
     pub events: BTreeMap<String, Event>,
+    /// The colour of its lands' grass and leaves.
+    pub(crate) tint: crate::worldgen::FamilyTable,
 }
 
 #[derive(Deserialize)]
@@ -403,6 +405,7 @@ struct File {
     rotation: Rotation,
     tiers: BTreeMap<u8, Tier>,
     tutorial: Vec<(String, Mode, i32, i32)>,
+    tint: crate::worldgen::FamilyTable,
 }
 
 #[derive(Deserialize)]
@@ -581,6 +584,7 @@ impl AdventureWorlds {
                 slot.collect::<Result<Vec<_>, DataError>>()
             })
             .collect::<Result<Vec<_>, _>>()?;
+        file.tint.check().map_err(&refuse)?;
         let mut events = file.events;
         for (name, event) in &mut events {
             for zone in &mut event.zones {
@@ -619,6 +623,7 @@ impl AdventureWorlds {
             lists,
             tutorial,
             events,
+            tint: file.tint,
         })
     }
 
@@ -643,6 +648,13 @@ impl AdventureWorlds {
         let turned = (0..turning.len()).filter_map(move |slot| self.turned(slot, turn));
         self.listed(level)
             .chain(turned.map(move |zone| (zone, rule)))
+    }
+
+    /// The Lost Isles' zone, in no level's list or in many.
+    #[must_use]
+    pub fn isles(&self) -> Option<&OfficialZone> {
+        let key = zone_key("isletreasure");
+        self.templates.iter().find(|template| template.key == key)
     }
 
     /// The zone the slot `slot` of the rotation has in the turn `turn`.

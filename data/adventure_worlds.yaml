@@ -1396,6 +1396,48 @@ rotation:
   icons: {highlands: forest, frontier: frontier, tundra: tundra, giantlands: giantland, undead: undead, fae: fae,
     dinosaur: dinosaur, spires: spires, candy: candy, neoncity: neon, isletreasure: pirate, dragon: dragon,
     geode_vug/weathered: wasteland, geode_vug/cerise: sandsea, geode_vug/hollow: dunes}   # The install's
+# The colour of grass and leaves: two numbers at each corner of a 16-block section, A and B, 0 to 1, by which the client
+# tints them (libretrv_world::worldgen::TintField; data/adventure2/drowned.yaml's `tint` has the form). The lands' numbers
+# are the original game's. The blend is wider than its 41 blocks: a land's colour turns slowly into its neighbour's.
+tint:
+  noises:
+    wide: {a: [[200, 600], [200, 80], [175, 400]], b: [[100, 400], [80, 8], [-50, 600]]}
+    near: {a: [[200, 150], [200, 80], [175, 100]], b: [[100, 100], [80, 30], [-50, 120]]}
+  families:
+    plain:
+      noise: wide
+      grounds: [highlands02, highlands_oxbow, highlands_undead, peacefulhills_falltrees_caves,
+        peacefulhills_falltrees, peacefulhills_falltrees_caves_tutorial, frontier01, frontier02, tundra01,
+        tundra02, tundra03, faewilds01, faewilds02, faewilds03, candy01, candy02, candy03, dragon01, dragon02,
+        dragon03, neoncity01, endoftheworld]
+      rows: [[0, 0, 1, 0, 1]]
+    isles:
+      noise: near
+      grounds: [pirate01]
+      rows: [[0, 0.855, 0.955, 0.198, 0.998], [64, 0.045, 0.145, 0.002, 0.802]]
+    spires:
+      noise: near
+      grounds: [spires01, spires02]
+      rows: [[0, 0.475, 0.975, 0.899, 0.999], [80, 0.1925, 0.6925, 0.8385, 0.9385], [96, 0.025, 0.525, 0.801,
+        0.901]]
+    preserve:
+      noise: near
+      grounds: [dinosaur_forest_01]
+      rows: [[0, 0.78225, 0.97725, 0.1, 0.25], [80, 0.714, 0.909, 0.1, 0.25], [96, 0.5684, 0.7634, 0.1, 0.25],
+        [112, 0.4228, 0.6178, 0.1, 0.25], [128, 0.37275, 0.56775, 0.1, 0.25]]
+    swamp:
+      noise: near
+      grounds: [dinosaur_swamp_01]
+      rows: [[0, 0.41175, 0.99675, 0.8, 1], [96, 0.363, 0.948, 0.8, 1], [112, 0.35325, 0.93825, 0.8, 1]]
+    uplands:
+      noise: wide
+      grounds: [giantlands_01]
+      rows: [[0, 1, 1, 0, 1], [16, 0.9375, 0.9375, 0, 1], [32, 0.875, 0.875, 0, 1], [48, 0.8125, 0.8125, 0, 1],
+        [64, 0.75, 0.75, 0, 1], [80, 0.6875, 0.6875, 0, 1], [96, 0.625, 0.625, 0, 1], [112, 0.5625, 0.5625, 0,
+        1], [128, 0.5, 0.5, 0, 1], [144, 0.4375, 0.4375, 0, 1], [160, 0.375, 0.375, 0, 1], [176, 0.3125, 0.3125,
+        0, 1], [192, 0.25, 0.25, 0, 1], [208, 0.1875, 0.1875, 0, 1], [224, 0.125, 0.125, 0, 1], [240, 0.0625,
+        0.0625, 0, 1]]
+  blend: 120
 # The tutorial world's zones in the client's order, as the official $Tutorial WORLD_DATA lists
 # them. The sea starts at ring 6, and the start village's hex is fixed at the origin. The
 # highlands weigh 10 from ring 6 and 4 from ring 2; the peaceful tutorial zone weighs 1

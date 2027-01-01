@@ -1,6 +1,7 @@
 # The tundra family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # The Permafrost (survey-tundra sections 2 and 4, the capture; seen unless marked). A plain
 # heightfield of value-noise octaves is mapped onto each path's band of heights and clamped there,
@@ -21,6 +22,7 @@ rows:
   # Dead of Winter (biome/tundra02, the Adept outpost's ground too): y 94 to 107, flat at both ends.
   tundra02: &tundra02
     shape: clamped_fbm
+    land: {level: 97, rise: 15, hills: 0.6, mountains: 0.25, rivers: own, forms: {worn: [0.5, 5], downs: 4, dunes: 3.5}, wet: 0.7, frozen: true, beach: false}
     wedge: {depth: [43, 2.25], same_zone: 0.85}
     params:
       # Clean natural tops q10/50/90/99 95/101/105/109 (interior sd 4.1, each level 94-106 holding 4-9 %); 92.5 % of the
@@ -52,6 +54,7 @@ rows:
   # Icy Hills (biome/tundra01; 95 % of its sample one world, low confidence): a floor at 92, hills rising to 125.
   tundra01:
     shape: clamped_fbm
+    land: {level: 100, rise: 20, hills: 1, mountains: 0.7, rivers: own, forms: {worn: [6, 8], crags: [0, 5]}, wet: 0.5, frozen: true, beach: false, tall: 0.73}
     wedge: {depth: [43, 2.25], same_zone: 0.85}
     params:
       # Clean natural tops q10/50/90/99 94/102/115/125, sd 8.4; 80 % of the steps 0; abs top difference 64 apart p50/p90
@@ -75,9 +78,12 @@ rows:
         follow: 0.6
         mid: 101.5
       roof: 2
+    on_relief:
+      params: {lens: {footprint: {level: 0.265}}}
   # Frozen Wastes (biome/tundra03; two worlds, low confidence): high ground, its top clamped near 130.
   tundra03:
     shape: clamped_fbm
+    land: {level: 112, rise: 24, hills: 1, mountains: 1, rivers: own, forms: {worn: [3.5, 18], crags: [2, 22], rifts: 17}, wet: 0.5, frozen: true, beach: false, tall: 0.73}
     wedge: {depth: [43, 2.25], same_zone: 0.85}
     params:
       # Clean natural tops q10/50/90/99 105/119/127/130, sd 8.2, max 133; differences at a lag of 64 p50/75/90 6/11/15
@@ -98,5 +104,8 @@ rows:
         symmetric: true
       # Roofs from 1 cell; no mouths.
       roof: 1
+    # Under ground about 117, as the captures'; the relief's hills lift it.
+    on_relief:
+      params: {lens: {footprint: {level: 0.29}, follow: 0.5, mid: 117}}
   # trvd's own recipes' tundra zones.
   tundra: *tundra02

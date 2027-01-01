@@ -747,6 +747,8 @@ pub struct Kits {
     /// Per kit, how the placement takes it.
     draws: Vec<KitDraw>,
     source: Arc<dyn PieceSource>,
+    /// The feet of its layouts, shared by every world that places from it.
+    pub(crate) feet: Arc<foot::Feet>,
 }
 
 impl std::fmt::Debug for Kits {
@@ -771,6 +773,7 @@ impl Kits {
             kits: Vec::new(),
             draws: Vec::new(),
             source: Arc::new(MemoryPieces::new()),
+            feet: Arc::default(),
         }
     }
 
@@ -893,6 +896,7 @@ impl Kits {
             kits,
             draws,
             source,
+            feet: Arc::default(),
         }
     }
 
@@ -1073,6 +1077,7 @@ pub struct Link {
 }
 
 mod cuts;
+pub(crate) mod foot;
 mod stamp;
 #[cfg(test)]
 mod tests;
@@ -1188,6 +1193,11 @@ pub struct PlacedDungeon {
     /// Its pieces' footprints in the world, and their box.
     boxes: Vec<([i32; 2], [i32; 2])>,
     extent: ([i32; 2], [i32; 2]),
+    /// Where it stands on the ground, told by its blocks and not its boxes
+    /// ([`PlacedDungeon::with_foot`]).
+    foot: Option<foot::Footing>,
+    /// On an upper level, how deep it goes into it ([`PlacedDungeon::with_root`]).
+    root: Option<foot::Footing>,
     /// How far around its footprints the ground eases back to the natural ground, in blocks.
     ramp: i32,
     /// Whether it is in the air ([`PlacedDungeon::at_height`]).
@@ -1228,6 +1238,8 @@ impl PlacedDungeon {
             origin,
             boxes,
             extent,
+            foot: None,
+            root: None,
             ramp: 0,
             in_air: false,
             afloat: false,
@@ -1260,6 +1272,62 @@ impl PlacedDungeon {
             whole_spans: true,
             ..self
         }
+    }
+
+    /// This dungeon with the ground flat only where it touches it, `foot` its layout's
+    /// ([`foot::Foot::of`]); without one the ground is flat in all its boxes.
+    #[must_use]
+    pub(crate) fn with_foot(self, foot: Option<foot::Footing>) -> Self {
+        Self { foot, ..self }
+    }
+
+    /// This dungeon, which stands on an upper level, with rock around its rooms under it, `foot`
+    /// its layout's.
+    #[must_use]
+    pub(crate) fn with_root(self, foot: Option<foot::Footing>) -> Self {
+        Self { root: foot, ..self }
+    }
+
+    /// How far down the upper level it stands on reaches in the block column `(x, z)`, around its
+    /// rooms; none away from them.
+    pub(crate) fn root(&self, x: i32, z: i32) -> Option<i32> {
+        let root = self.root.as_ref()?.get(&self.kit, &self.layout)?;
+        let deep = root.root(x - self.origin[0], z - self.origin[2])?;
+        Some(self.floor() - deep)
+    }
+
+    /// Something where rock hangs around its rooms ([`PlacedDungeon::with_root`]).
+    pub(crate) fn hangs(&self) -> Option<()> {
+        self.root.as_ref().map(|_| ())
+    }
+
+    /// Its foot, where it has one ([`PlacedDungeon::with_foot`]).
+    pub(crate) fn foot(&self) -> Option<Arc<foot::Foot>> {
+        self.foot.as_ref()?.get(&self.kit, &self.layout)
+    }
+
+    /// Whether it has a foot ([`PlacedDungeon::foot`]).
+    pub(crate) fn has_foot(&self) -> bool {
+        self.foot.is_some()
+    }
+
+    /// The highest the ground of the block column `(x, z)` may stand under what hangs over it.
+    pub(crate) fn roof(&self, x: i32, z: i32) -> Option<i32> {
+        let over = self.foot()?.roof(x - self.origin[0], z - self.origin[2])?;
+        Some(self.floor() + over)
+    }
+
+    /// The height of the floor of the open pit at its side nearest the block column `(x, z)`, more
+    /// by one a block beside it ([`foot::Foot::pit`]); none where none gapes.
+    pub(crate) fn pit(&self, x: i32, z: i32) -> Option<i32> {
+        let low = self.foot()?.pit(x - self.origin[0], z - self.origin[2])?;
+        Some(self.floor() + low)
+    }
+
+    /// The lowest the ground of the block column `(x, z)` may lie over what is buried under it.
+    pub(crate) fn cover(&self, x: i32, z: i32) -> Option<i32> {
+        let deep = self.foot()?.cover(x - self.origin[0], z - self.origin[2])?;
+        Some(self.floor() - deep)
     }
 
     /// Returns this dungeon with its map record at its first quest spot (tag 3), otherwise its
@@ -1417,6 +1485,10 @@ impl PlacedDungeon {
     /// the gaps along x and along z: 0 inside one.
     #[must_use]
     pub fn reach(&self, x: i32, z: i32) -> i32 {
+        if let Some(foot) = self.foot() {
+            let reach = foot.reach(x - self.origin[0], z - self.origin[2]);
+            return reach.unwrap_or(i32::MAX);
+        }
         let gap = |at: i32, low: i32, high: i32| (low - at).max(at - high).max(0);
         self.boxes
             .iter()
@@ -1953,6 +2025,22 @@ impl DungeonCells {
     #[must_use]
     pub fn at(&self, x: i32, y: i32, z: i32) -> Option<Option<Cell>> {
         self.columns.get(&(x, z))?.at(y)
+    }
+
+    /// Its cells without the slab and the air `dungeon`, whose they are, has far from what stands
+    /// on it ([`foot::Foot::open`]).
+    pub(crate) fn within_yard(mut self, dungeon: &PlacedDungeon) -> Self {
+        let Some(foot) = dungeon.foot() else {
+            return self;
+        };
+        let [px, py, pz] = dungeon.origin;
+        for (&(x, z), column) in &mut self.columns {
+            if let Some([under, over]) = foot.open(x - px, z - pz) {
+                let left = |&(y, _): &(i32, Option<Cell>)| y - py <= under || y - py >= over;
+                *column = CellColumn::of(column.cells().filter(left).collect::<Vec<_>>());
+            }
+        }
+        self
     }
 
     /// Its cells with each block column, rising, as `change` leaves it.

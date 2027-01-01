@@ -9,12 +9,14 @@ use std::time::{Duration, Instant};
 use libretrv_content::dungeon::Kit;
 use libretrv_content::kiwi::Cell;
 
-use super::shapes::{Level, Levels, Pad};
+use super::shapes::toolbox::detmath;
+use super::shapes::{GroundCtx, Level, Levels, Pad, Place};
 use super::sky::land;
 use super::{AdventureGround, Natural, PLATEAU_RADIUS, PLATEAU_RAMP, Recent};
 use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
+use crate::dungeons::foot::Footing;
 use crate::dungeons::{DungeonCells, KitClass, Kits, Layout, PlacedDungeon, assemble};
 use crate::five_star::{FiveStarData, FiveStarRow};
 use crate::ground_pool::share_out;
@@ -87,6 +89,33 @@ pub const FLOOR_RAMP: i32 = 8;
 /// about 5 blocks a column, read as for [`FLOOR_RAMP`]).
 pub const FLOOR_RAMP_MOST: i32 = 24;
 
+/// How far around what a dungeon stands on, on the adventure worlds' one relief, the ground rises
+/// and falls no steeper than three blocks in four, in blocks.
+const CLEAR_AROUND: i32 = 14;
+
+/// The most blocks of a ramp on the adventure worlds' one relief ([`super::shapes::land`]), and how
+/// long it is for each block of the ground's largest step: the ground then comes to a dungeon as a
+/// slope a player walks, about a block up a block, and no wall stands at its side.
+pub const RELIEF_RAMP_MOST: i32 = 46;
+const RELIEF_RAMP_LEAST: i32 = 18;
+const RELIEF_RAMP: f64 = 1.5;
+
+/// The most the ground may rise and fall under a lair on that relief at the first
+/// [`EVEN_TRIES`] quarters of its site's points: it stands on even ground where its hex has any,
+/// and else where the tuning's `site_spread` allows.
+const EVEN_SPREAD: i32 = 7;
+const EVEN_TRIES: u64 = 3;
+
+/// How near a dungeon's footprints a river or a lake of that relief may come, in blocks: the ground
+/// eases back to its own there and would fill the bed.
+const OFF_RIVER: i32 = 10;
+/// The largest step from a large dungeon's floor to the ground around it, on that relief: more
+/// would cut a pit into a slope or set it on a dam.
+const LARGE_STEP: i32 = 18;
+
+/// How many times the tuning's `site_tries` a lair site on that relief tries.
+const RELIEF_TRIES: u64 = 3;
+
 /// How far around a dungeon's pieces the dungeons a map column keeps reach ([`AdventureGround::dungeons_covering`]'s
 /// margin at most), in blocks.
 pub const NEAR_MARGIN: i32 = 64;
@@ -94,7 +123,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 15;
+pub const PLACING_VERSION: u32 = 36;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -180,6 +209,64 @@ struct Drawn {
     refused: BTreeMap<Refusal, usize>,
 }
 
+/// How deep a large dungeon on an upper level may reach under its floor, in blocks.
+const PLATE_DEEP: i32 = 40;
+
+/// How far a lair on an upper level keeps from the ramps up to it, in blocks.
+const OFF_RAMP: i32 = 12;
+
+/// The even ground a large dungeon's square or a start gets on the worlds' one relief, before
+/// anything stands there: the land comes to it over [`SITE_OVER`] blocks and keeps a part of its
+/// own shape.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct EvenSite {
+    low: [i32; 2],
+    side: i32,
+    level: f64,
+}
+
+/// The side of a start's even ground, in blocks: its shrine stands free in the middle of it.
+const START_SQUARE: i32 = 64;
+/// How far from its middle and how far apart the points lie whose median is a start's level.
+const START_ABOUT: i32 = 72;
+const START_STEP: i32 = 24;
+/// How far from its hex's site a start other than the arrival's may stand, and the steps between
+/// the places it chooses from.
+const START_MOVES: i32 = 96;
+/// How far over the sea its ground lies at least.
+const START_OVER_SEA: i32 = 5;
+
+/// How far around its square its land eases to it, in blocks, and the share of the land's own shape
+/// that is left in the square.
+const SITE_OVER: f64 = 84.0;
+const SITE_LEFT: f64 = 0.14;
+
+impl EvenSite {
+    /// How high its ground lies.
+    pub(super) fn level(&self) -> f64 {
+        self.level
+    }
+
+    /// How far `at` lies from the square, 0 in it.
+    fn away(&self, at: [f64; 2]) -> f64 {
+        let gap = |axis: usize| {
+            let (low, high) = (
+                f64::from(self.low[axis]),
+                f64::from(self.low[axis] + self.side),
+            );
+            (low - at[axis]).max(at[axis] - high).max(0.0)
+        };
+        gap(0).hypot(gap(1))
+    }
+
+    /// `height` at `at` with the site's ground in it.
+    pub(super) fn laid(&self, height: f64, at: [f64; 2]) -> f64 {
+        let own = crate::worldgen::smoothstep(self.away(at) / SITE_OVER);
+        let own = SITE_LEFT + (1.0 - SITE_LEFT) * own;
+        self.level + own * (height - self.level)
+    }
+}
+
 /// The dungeons of a ground, and what it has worked out of them so far.
 pub(super) struct DungeonPlan {
     kits: Kits,
@@ -192,7 +279,7 @@ pub(super) struct DungeonPlan {
     tuning: data::Dungeons,
     hexes: Mutex<HashMap<Hex, Arc<HexDungeons>>>,
     /// Each hex's own draw worked out so far ([`Drawn`]).
-    draws: Mutex<HashMap<Hex, Arc<Drawn>>>,
+    draws: Mutex<HashMap<Hex, Once<Drawn>>>,
     /// Each hex's large dungeon as its draw places it, worked out so far
     /// ([`AdventureGround::large_sited`]).
     larges: Mutex<HashMap<Hex, Option<Arc<PlacedDungeon>>>>,
@@ -611,13 +698,12 @@ impl AdventureGround {
 
     /// `hex`'s own draw ([`Drawn`]), worked out once a ground.
     fn drawn_of(&self, hex: Hex) -> Arc<Drawn> {
-        let memo = || (self.dungeons.draws.lock()).unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = memo().get(&hex) {
-            return Arc::clone(found);
-        }
-        let found = Arc::new(self.place_dungeons(hex));
-        memo().insert(hex, Arc::clone(&found));
-        found
+        let slot = {
+            let mut draws = (self.dungeons.draws.lock()).unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(draws.entry(hex).or_default())
+        };
+        // Whoever else asks for it now waits for it: no draw reads another.
+        Arc::clone(slot.get_or_init(|| Arc::new(self.place_dungeons(hex))))
     }
 
     /// Whether `lair`, drawn in `hex` at `rank`, gives way to a lair that a nearby hex drew within
@@ -958,9 +1044,7 @@ impl AdventureGround {
         {
             return None;
         }
-        let draw = |salt: u64| {
-            mix(self.seed ^ mix(0xD0_6E00 ^ salt ^ mix(hex.q as u64 ^ mix(hex.r as u64))))
-        };
+        let draw = |salt: u64| self.large_draw(hex, salt);
         if let Some(name) = plan.placed.get(&hex) {
             let named: Vec<Arc<Kit>>;
             let kits = match name.as_str() {
@@ -1016,6 +1100,41 @@ impl AdventureGround {
         sited.find(|sited| self.grounded(sited.clone()).is_some())
     }
 
+    /// The draws of `hex`'s large dungeon.
+    fn large_draw(&self, hex: Hex, salt: u64) -> u64 {
+        mix(self.seed ^ mix(0xD0_6E00 ^ salt ^ mix(hex.q as u64 ^ mix(hex.r as u64))))
+    }
+
+    /// Whether `hex` draws a large dungeon, which one aside: read by the ground itself, so no
+    /// ground is read here (a five-star dungeon is chosen by the ground it would stand on).
+    fn draws_large(&self, hex: Hex) -> bool {
+        let Some(zone) = self.zone_of(hex).map(|zone| &self.recipe.zones[zone]) else {
+            return false;
+        };
+        let plan = &*self.dungeons;
+        let row = &plan.rows[&zone.biome];
+        let sky = self.recipe.realm == Realm::Sky;
+        if zone.role != ZoneRole::Biome
+            || row.air.is_some()
+            || (sky && hex.distance(Hex::ORIGIN) <= 1)
+        {
+            return false;
+        }
+        plan.placed.contains_key(&hex)
+            || self.world.tier >= row.from_tier
+                && (row.large_anywhere || odd(hex))
+                && unit(self.large_draw(hex, 1)) < row.large
+    }
+
+    /// The square of `hex`'s large dungeon ([`AdventureGround::large_square`]) where it draws one,
+    /// before any ground is read.
+    pub(super) fn large_square_held(&self, hex: Hex) -> Option<[i32; 2]> {
+        if self.dungeons.is_empty() || self.gem_rules().is_some() {
+            return None;
+        }
+        self.draws_large(hex).then(|| self.large_square(hex))?
+    }
+
     /// Returns the lowest corner of the world-aligned square of [`LARGE_SQUARE`] blocks that
     /// `hex`'s large dungeon is placed in.
     pub(super) fn large_square(&self, hex: Hex) -> Option<[i32; 2]> {
@@ -1054,7 +1173,237 @@ impl AdventureGround {
             let [mx, mz] = low.map(|v| (v + LARGE_SQUARE / 2) as f32 + 0.5);
             self.layout.cell_at(mx, mz) == hex
         };
-        near.into_iter().map(|(_, low)| low).find(|&low| held(low))
+        let mut squares = near.into_iter().filter(|&(_, low)| held(low));
+        // A few hundred blocks: the conversions are exact.
+        if !self.on_the_relief(sx as i32, sz as i32) {
+            return squares.next().map(|(_, low)| low);
+        }
+        // On the one relief the evenest square, without a river in it where there is one.
+        let cost = |(distance, low): (f64, [i32; 2])| {
+            let high = low.map(|v| v + LARGE_SQUARE - 1);
+            let wet = if self.river_in(low, high, OFF_RIVER) {
+                1_000.0
+            } else {
+                0.0
+            };
+            (self.rise_in(low, high) + wet + 0.05 * distance, low)
+        };
+        squares
+            .map(cost)
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+            .map(|(_, low)| low)
+    }
+
+    /// Whether a river, a lake or a volcano of the world's one relief comes within `off` blocks of
+    /// the box from `low` to `high`.
+    pub(super) fn river_in(&self, low: [i32; 2], high: [i32; 2], off: i32) -> bool {
+        const STEP: i32 = 6;
+        let along = |axis: usize| {
+            let (from, to) = (low[axis] - off, high[axis] + off);
+            (from..to).step_by(STEP as usize).chain([to])
+        };
+        // Past the river's valley its map tells nothing: far from all water one read is enough.
+        let middle = [0, 1].map(|axis| f64::from(low[axis] + high[axis]) / 2.0);
+        let half = (0..2).map(|axis| f64::from(high[axis] - low[axis]) / 2.0 + f64::from(off));
+        let corner = half.fold(0.0, f64::hypot);
+        let corners = [0, 1, 2, 3, 4].map(|n| match n {
+            4 => middle,
+            n => [[low[0], high[0]][n % 2], [low[1], high[1]][n / 2]].map(f64::from),
+        });
+        let on_volcano = |[x, z]: [f64; 2]| {
+            let volcano = self.atlas().volcano(x, z);
+            volcano.is_some_and(|(far, volcano)| far < 0.9 * volcano.radius)
+        };
+        if off >= OFF_RIVER && corners.into_iter().any(on_volcano) {
+            return true;
+        }
+        if corner + 12.0 < super::shapes::atlas::RIVER_REACH
+            && self.atlas().water(middle[0], middle[1]).is_none()
+        {
+            return false;
+        }
+        // Half the diagonal between the points read, so that none slips through.
+        let near = f64::from(STEP) / std::f64::consts::SQRT_2;
+        along(0).any(|x| {
+            along(1).any(|z| {
+                let at = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+                self.relief.river(self.atlas(), 0.0, false, at).1 < near
+            })
+        })
+    }
+
+    /// `height` at the block column `(x, z)` of the one relief with its river's bed and banks in
+    /// it.
+    fn river_through(&self, [x, z]: [i32; 2], height: i32) -> i32 {
+        let at = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+        let lift = self.lift();
+        let (cut, away) = self
+            .relief
+            .river(self.atlas(), f64::from(height) - lift, true, at);
+        let cut = cut + lift;
+        let zone = self.ground_at(x, z);
+        let frozen =
+            |zone: usize| matches!(self.shapes[zone].place, Place::Land(land) if land.frozen);
+        if away <= 0.0 && zone.is_some_and(frozen) {
+            return self.sea_level();
+        }
+        // The banks at the foot of a floor steepen; past them the floor stands as it does.
+        if away < f64::from(OFF_RIVER) - 2.0 {
+            // Within the column: the conversion is exact.
+            (cut.round() as i32).min(height)
+        } else {
+            height
+        }
+    }
+
+    /// The squares of the large dungeons and the starts near the map column of the block column
+    /// `(x, z)`, whose ground lies even for them ([`EvenSite`]), the starts last: they lie as they
+    /// are.
+    pub(super) fn even_sites_near(&self, [x, z]: [i32; 2]) -> Option<Arc<Vec<EvenSite>>> {
+        use super::shapes::land::{SITES, SITES_NEAR, STARTS};
+        if self.gem_rules().is_some() {
+            return None;
+        }
+        let larges = !self.dungeons.is_empty();
+        let origin = column_origin(x, z);
+        let ctx = || GroundCtx::new(self, None);
+        ctx().stamp(
+            SITES_NEAR,
+            origin.map(|v| v.div_euclid(COLUMN_EDGE)),
+            || {
+                let half = COLUMN_EDGE / 2;
+                let home = self.layout.column_hex(origin[0] + half, origin[1] + half);
+                let about = |hex: &Hex| {
+                    let hex = *hex;
+                    ctx().stamp(SITES, [hex.q, hex.r], || {
+                        larges.then(|| self.large_site(hex)).flatten()
+                    })
+                };
+                let start =
+                    |hex: &Hex| ctx().stamp(STARTS, [hex.q, hex.r], || self.start_site(*hex));
+                let hexes = home.within_two();
+                let found = (hexes.iter().filter_map(about)).chain(hexes.iter().filter_map(start));
+                let middle = origin.map(|v| f64::from(v + half));
+                let near: Vec<EvenSite> = found
+                    .map(|site| *site)
+                    .filter(|site| site.away(middle) < SITE_OVER + f64::from(COLUMN_EDGE))
+                    .collect();
+                (!near.is_empty()).then_some(near)
+            },
+        )
+    }
+
+    /// The even ground of `hex`'s large dungeon, if it has one on dry land of the one relief.
+    fn large_site(&self, hex: Hex) -> Option<EvenSite> {
+        let low = self.large_square_held(hex)?;
+        let high = low.map(|v| v + LARGE_SQUARE - 1);
+        if self.river_in(low, high, OFF_RIVER) {
+            return None;
+        }
+        let mut heights = Vec::with_capacity(25);
+        for (i, k) in (0..5).flat_map(|i| (0..5).map(move |k| (i, k))) {
+            let [x, z] = [
+                low[0] + i * (LARGE_SQUARE - 1) / 4,
+                low[1] + k * (LARGE_SQUARE - 1) / 4,
+            ];
+            heights.push(self.dry_relief(x, z)?);
+        }
+        heights.sort_by(f64::total_cmp);
+        Some(EvenSite {
+            low,
+            side: LARGE_SQUARE,
+            level: heights[heights.len() / 2],
+        })
+    }
+
+    /// The even ground about the start of `hex`, if it is one on dry land of the one relief: as
+    /// high as the land about it lies.
+    pub(super) fn start_site(&self, hex: Hex) -> Option<EvenSite> {
+        let middle = self.start_place(hex)?;
+        let along = || (-START_ABOUT..=START_ABOUT).step_by(START_STEP as usize);
+        let mut heights: Vec<f64> = along()
+            .flat_map(|dx| along().map(move |dz| [middle[0] + dx, middle[1] + dz]))
+            .filter_map(|[x, z]| self.dry_ground(x, z, true))
+            .collect();
+        heights.sort_by(f64::total_cmp);
+        let level = heights.get(heights.len() / 2)?.round();
+        // The tutorial's village stands at its official height: there the land comes to it.
+        let level = match self.recipe.realm {
+            Realm::Tutorial => self.shape_of(self.ground_at(middle[0], middle[1])).base(),
+            _ => level,
+        };
+        Some(EvenSite {
+            low: middle.map(|v| v - START_SQUARE / 2),
+            side: START_SQUARE,
+            level: level.max(f64::from(self.sea_level() + 3)),
+        })
+    }
+
+    /// Where the start of `hex` stands on the one relief, `None` for any other hex: the arrival's
+    /// in its column, any other near its site where the land lies evenest, off rivers and the
+    /// shore.
+    pub(super) fn start_place(&self, hex: Hex) -> Option<[i32; 2]> {
+        let zone = &self.recipe.zones[self.zone_of(hex)?];
+        // Players arrive on a two-level land's plates, which lie even.
+        let aside = zone.two_levels() || self.gem_rules().is_some() || self.starts_afloat(hex);
+        if zone.role != ZoneRole::Start || aside {
+            return None;
+        }
+        if hex == self.spawn_hex {
+            let [x, z] = self.spawn_column();
+            return self.on_the_relief(x, z).then_some([x, z]);
+        }
+        // Within the world: the conversions are exact.
+        let site = self.layout.site(hex).map(|v| v.floor() as i32);
+        let half = START_SQUARE / 2;
+        let along = || (-START_MOVES..=START_MOVES).step_by(START_STEP as usize);
+        let held = |[x, z]: [i32; 2]| {
+            let mut corners =
+                [[-half, -half], [-half, half], [half, -half], [half, half]].into_iter();
+            corners.all(|[dx, dz]| {
+                let at = [x + dx, z + dz].map(|v| v as f32 + 0.5);
+                self.layout.cell_at(at[0], at[1]) == hex
+            })
+        };
+        let boxed = |[x, z]: [i32; 2]| ([x - half, z - half], [x + half, z + half]);
+        let mut places: Vec<(f64, [i32; 2])> = along()
+            .flat_map(|dx| along().map(move |dz| [dx, dz]))
+            .map(|[dx, dz]| {
+                (
+                    f64::from(dx).hypot(f64::from(dz)),
+                    [site[0] + dx, site[1] + dz],
+                )
+            })
+            .filter(|&(_, at)| held(at))
+            .map(|(far, at)| (self.rise_in(boxed(at).0, boxed(at).1) + 0.05 * far, at))
+            .collect();
+        places.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        // The evenest on the map that is high and dry on the ground too: no shore and no valley's
+        // floor.
+        let least = f64::from(self.sea_level() + START_OVER_SEA);
+        let dry = |&[x, z]: &[i32; 2]| {
+            let (low, high) = boxed([x, z]);
+            let steps = [-half, 0, half];
+            let mut points = steps.iter().flat_map(|dx| steps.map(|dz| [x + dx, z + dz]));
+            points.all(|[x, z]| {
+                self.dry_ground(x, z, true)
+                    .is_some_and(|height| height >= least)
+            }) && !self.river_in(low, high, OFF_RIVER)
+        };
+        places.into_iter().map(|(_, at)| at).find(dry)
+    }
+
+    /// How far the world's one relief rises and falls in the box from `low` to `high`, in blocks.
+    fn rise_in(&self, low: [i32; 2], high: [i32; 2]) -> f64 {
+        let along = |axis: usize| {
+            (0..5)
+                .map(move |k| f64::from(low[axis]) + f64::from(k * (high[axis] - low[axis])) / 4.0)
+        };
+        let heights = along(0).flat_map(|x| along(1).map(move |z| self.atlas().height(x, z)));
+        let (least, most) = heights.fold((f64::MAX, f64::MIN), |(least, most), height| {
+            (least.min(height), most.max(height))
+        });
+        most - least
     }
 
     /// Returns a kit of `kits` as `hex`'s large dungeon in its square
@@ -1083,7 +1432,38 @@ impl AdventureGround {
             .filter_map(|n| assemble(kit, draw(3 + n)))
             .map(|layout| PlacedDungeon::new(Arc::clone(kit), layout, [x, 0, z]).with_class(class))
             .find(inside)?;
-        Some(placed)
+        let foot = self.foot_of(&placed.kit, &placed.layout, [x, z], false);
+        Some(placed.with_foot(foot))
+    }
+
+    /// Where `kit`'s `layout` stands on the ground, for a dungeon near the block column `(x, z)` on
+    /// the world's one relief ([`Footing`]); none elsewhere.
+    fn foot_of(
+        &self,
+        kit: &Kit,
+        layout: &Layout,
+        [x, z]: [i32; 2],
+        hangs: bool,
+    ) -> Option<Footing> {
+        if !self.on_the_relief(x, z) {
+            return None;
+        }
+        let zone = self.zone_at(x, z);
+        let island = zone.is_some_and(|zone| self.recipe.zones[zone].biome == Biome::Isles);
+        let kits = &self.dungeons.kits;
+        Footing::new(&kits.feet, kits.source(), (kit, layout), [island, hangs])
+    }
+
+    /// Whether the ground under what hangs of `placed` would have to be dug away deeper than
+    /// [`LARGE_STEP`]: it would hang in a pit.
+    fn in_a_pit(&self, placed: &PlacedDungeon) -> bool {
+        let ([x0, z0], [x1, z1]) = placed.extent();
+        (x0..=x1).step_by(8).any(|x| {
+            (z0..=z1).step_by(8).any(|z| {
+                let roof = placed.roof(x, z);
+                roof.is_some_and(|roof| self.natural_at(x, z).height - roof > LARGE_STEP)
+            })
+        })
     }
 
     /// `placed`, a large dungeon sited in its square ([`AdventureGround::at_site`]), on its ground.
@@ -1100,9 +1480,18 @@ impl AdventureGround {
             placed.on_sea(self.sea_level())
         } else {
             let [x, _, z] = placed.origin;
-            let (placed, _) = self.on_ground(placed)?;
+            let (placed, around) = self.on_ground(placed)?;
             if !placed.upper() && self.wet(x, z) {
                 return None;
+            }
+            if !placed.upper() && self.on_the_relief(x, z) {
+                let ends = around.first().into_iter().chain(around.last());
+                let steep = ends.map(|end| (end - placed.floor()).abs()).max();
+                let (low, high) = placed.extent();
+                let wet = self.river_in(low, high, OFF_RIVER);
+                if wet || steep.is_some_and(|step| step > LARGE_STEP) || self.in_a_pit(&placed) {
+                    return None;
+                }
             }
             placed
         };
@@ -1112,7 +1501,21 @@ impl AdventureGround {
             placed
         };
         self.in_square(&placed).ok()?;
-        Some(placed)
+        (!self.in_peaceful(&placed)).then_some(placed)
+    }
+
+    /// Whether `placed`, a large dungeon of the hex beside, reaches into the Peaceful Hills, which
+    /// hold none.
+    fn in_peaceful(&self, placed: &PlacedDungeon) -> bool {
+        let ([x0, z0], [x1, z1]) = placed.extent();
+        let peaceful = |x: i32, z: i32| {
+            let zone = self.zone_at(x, z);
+            zone.is_some_and(|zone| self.recipe.zones[zone].biome == Biome::Peaceful)
+        };
+        let across = |low: i32, high: i32| [low, low + (high - low) / 2, high];
+        across(x0, x1)
+            .into_iter()
+            .any(|x| across(z0, z1).into_iter().any(|z| peaceful(x, z)))
     }
 
     /// Whether `placed` is on the sea: half or more of the points around its footprints
@@ -1155,7 +1558,10 @@ impl AdventureGround {
         if level == Some(true) && !stands_upper {
             return None;
         }
-        let upper = level.unwrap_or(stands_upper);
+        // Rooms as deep as the plates are high would reach the ground under them.
+        let deep = -placed.layout.bounds(&placed.kit).0[1];
+        let through = deep > PLATE_DEEP && self.on_the_relief(x, z);
+        let upper = level.unwrap_or(stands_upper && !through);
         self.placed_on(placed, upper, around)
     }
 
@@ -1191,10 +1597,43 @@ impl AdventureGround {
         }
         // Sorted: the largest step is to the lowest or the highest.
         let step = (floor - heights.first()?).max(heights.last()? - floor);
-        let ramp = (step / 2).clamp(FLOOR_RAMP, FLOOR_RAMP_MOST);
+        let ramp = if self.on_the_relief(x, z) && !upper {
+            // A few hundred blocks at most: the conversion is exact.
+            let ramp = (f64::from(step) * RELIEF_RAMP).ceil() as i32;
+            ramp.clamp(RELIEF_RAMP_LEAST, RELIEF_RAMP_MOST)
+        } else {
+            (step / 2).clamp(FLOOR_RAMP, FLOOR_RAMP_MOST)
+        };
         let placed = placed.with_floor(floor).with_ramp(ramp);
-        let placed = if upper { placed.on_upper() } else { placed };
+        let placed = if upper {
+            let [x, _, z] = placed.origin;
+            let root = self.foot_of(&placed.kit, &placed.layout, [x, z], true);
+            placed.on_upper().with_foot(None).with_root(root)
+        } else {
+            placed
+        };
         Some((placed, heights))
+    }
+
+    /// `placed` on dry land of the one relief, in a world whose dungeons stand on their squares'
+    /// tops elsewhere: the ground makes room for it as in an adventure world. None where it is too
+    /// steep.
+    pub(super) fn seated(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
+        let [x, _, z] = placed.origin;
+        let foot = self.foot_of(&placed.kit, &placed.layout, [x, z], false);
+        let placed = placed.with_foot(foot);
+        let around = self.levels_around(&placed);
+        let (placed, around) = self.placed_on(placed, false, around)?;
+        let ends = around.first().into_iter().chain(around.last());
+        let steep = ends.map(|end| (end - placed.floor()).abs()).max();
+        (steep.is_none_or(|step| step <= LARGE_STEP) && !self.in_a_pit(&placed)).then_some(placed)
+    }
+
+    /// Whether the block column `(x, z)`'s zone stands on the world's one relief
+    /// ([`super::shapes::land`]).
+    pub(super) fn on_the_relief(&self, x: i32, z: i32) -> bool {
+        self.ground_at(x, z)
+            .is_some_and(|zone| matches!(self.shapes[zone].place, Place::Land(_)))
     }
 
     /// Whether `placed`, with `around` the levels of the ring around its footprints, sits on its
@@ -1333,8 +1772,16 @@ impl AdventureGround {
         refused: &mut BTreeMap<Refusal, usize>,
     ) -> Option<PlacedDungeon> {
         if let Some(at) = at {
+            // On the relief where the ground lies evenest in its square, and nowhere on a slope a
+            // floor would cut a step into.
+            let spreads = [EVEN_SPREAD, self.dungeons.tuning.site_spread, LARGE_STEP];
+            let relief = !upper && self.on_the_relief(at[0], at[1]);
+            let spreads = if relief { &spreads[..] } else { &[i32::MAX] };
             let mut last = None;
-            let lair = (0..SQUARE_TRIES).find_map(|n| {
+            let tries = spreads
+                .iter()
+                .flat_map(|&most| (0..SQUARE_TRIES).map(move |n| (most, n)));
+            let lair = tries.into_iter().find_map(|(most, n)| {
                 let layout = assemble(kit, draw(3 + n))?;
                 let slide = draw(0x100 + n);
                 let axis = (slide & 1) as usize;
@@ -1343,7 +1790,8 @@ impl AdventureGround {
                 let mut point = at;
                 let first = at[axis].rem_euclid(LARGE_SQUARE) < LAIR_SQUARE;
                 point[axis] += if first { by } else { -by };
-                let lair = self.lair_at(hex, kit, &layout, point, others, (upper, true));
+                let lair = PlacedDungeon::new(Arc::clone(kit), layout, [point[0], 0, point[1]]);
+                let lair = self.lair_at(hex, lair, others, upper, most);
                 lair.map_err(|refusal| last = Some(refusal)).ok()
             });
             if let Some(refusal) = last.filter(|_| lair.is_none()) {
@@ -1352,9 +1800,20 @@ impl AdventureGround {
             return lair;
         }
         let layout = (0..ASSEMBLY_TRIES).find_map(|n| assemble(kit, draw(3 + n)))?;
-        (0..u64::from(self.dungeons.tuning.site_tries)).find_map(|n| {
+        let [sx, sz] = self.layout.site(hex).map(|v| v as i32);
+        let even = self.on_the_relief(sx, sz) && !upper;
+        // Hills leave less even ground than the plains the tuning's count was found on.
+        let more = if even { RELIEF_TRIES } else { 1 };
+        let tries = more * u64::from(self.dungeons.tuning.site_tries);
+        (0..tries).find_map(|n| {
             let point = self.point_in(hex, [0, 1, 2].map(|k| draw(0x100 + 3 * n + k)));
-            match self.lair_at(hex, kit, &layout, point, others, (upper, false)) {
+            let spread = if even && 4 * n < EVEN_TRIES * tries {
+                EVEN_SPREAD
+            } else {
+                self.dungeons.tuning.site_spread
+            };
+            let lair = PlacedDungeon::new(Arc::clone(kit), layout.clone(), [point[0], 0, point[1]]);
+            match self.lair_at(hex, lair, others, upper, spread) {
                 Ok(lair) => Some(lair),
                 Err(refusal) => {
                     *refused.entry(refusal).or_default() += 1;
@@ -1364,22 +1823,23 @@ impl AdventureGround {
         })
     }
 
-    /// `layout` of `kit` as a lair of `hex` at `point`. Its plug sits one cell above the median
+    /// `lair` as one of `hex` where it stands. Its plug sits one cell above the median
     /// natural ground around its footprints, on the upper level where `upper`, else on the lower
     /// ground. It goes beside `others`, the hex's dungeons so far, and the large dungeons near, if
-    /// the point holds it: in a square (`square`) however steep the ground is, as a large dungeon
-    /// (seen: as many on the Cerise Sandsea's hills as on the Wastelands' plain).
+    /// the point holds it and its ground rises and falls by `most` blocks at most. In a square off
+    /// the relief that is any ground, as a large dungeon's (seen: as many on the Cerise Sandsea's
+    /// hills as on the Wastelands' plain).
     fn lair_at(
         &self,
         hex: Hex,
-        kit: &Arc<Kit>,
-        layout: &Layout,
-        [x, z]: [i32; 2],
+        lair: PlacedDungeon,
         others: &[Arc<PlacedDungeon>],
-        (upper, square): (bool, bool),
+        upper: bool,
+        most: i32,
     ) -> Result<PlacedDungeon, Refusal> {
-        let lair = PlacedDungeon::new(Arc::clone(kit), layout.clone(), [x, 0, z])
-            .with_class(self.dungeons.kits.class_of(kit));
+        let class = self.dungeons.kits.class_of(&lair.kit);
+        let lair = lair.with_class(class);
+        let [x, _, z] = lair.origin;
         // What its floor leaves as it is first, the cheapest first: the hex's gaps, its cell, the
         // large dungeons' gaps, the water; the ground's reads cost more.
         let tuning = &self.dungeons.tuning;
@@ -1398,9 +1858,21 @@ impl AdventureGround {
         if !self.clear_of_larges(hex, &lair) {
             return Err(Refusal::Gap);
         }
+        let (low, high) = lair.extent();
+        if !upper && self.on_the_relief(x, z) && self.river_in(low, high, OFF_RIVER) {
+            return Err(Refusal::Sea);
+        }
         // Water under an upper level's lair is no matter.
         if !upper && self.wet(x, z) {
             return Err(Refusal::Sea);
+        }
+        // The rock around its rooms would close a ramp up to the plate.
+        if upper && self.on_the_relief(x, z) {
+            let (low, high) = (low.map(|v| v - OFF_RAMP), high.map(|v| v + OFF_RAMP));
+            let zone = self.ground_at(x, z);
+            if (self.shape_of(zone)).reserved(&GroundCtx::new(self, zone), low, high) {
+                return Err(Refusal::Gap);
+            }
         }
         // A 3 * 3 grid over its footprint's box, and the ring around it, on its level (a lair drawn
         // on the upper level is placed there or nowhere). The grid alone, read first, may already
@@ -1413,16 +1885,32 @@ impl AdventureGround {
             .collect();
         let spread = |heights: &[i32]| {
             let (low, high) = (heights.iter().min(), heights.iter().max());
-            !square && (low.zip(high)).is_some_and(|(low, high)| high - low > tuning.site_spread)
+            low.zip(high).is_some_and(|(low, high)| high - low > most)
         };
         if spread(&heights) {
             return Err(Refusal::Spread);
         }
+        // Where it stands on that ground takes the longest to work out: for a site that held so
+        // far.
+        let lair = if upper {
+            lair
+        } else {
+            let foot = self.foot_of(&lair.kit, &lair.layout, [x, z], false);
+            lair.with_foot(foot)
+        };
         let around = self.levels_around(&lair);
         if upper && !self.stands_upper(&lair, &around) {
             return Err(Refusal::Level);
         }
         let (lair, around) = self.placed_on(lair, upper, around).ok_or(Refusal::Sea)?;
+        // Its floor would move a pond's shore.
+        let (low, high) = lair.extent();
+        let ramp = lair.ramp();
+        let wide = (low.map(|v| v - ramp), high.map(|v| v + ramp));
+        let by_pond = |pond: Arc<super::shapes::land::Pond>| pond.meets(wide.0, wide.1, 0.0);
+        if self.on_the_relief(x, z) && self.ponds_near(wide.0, wide.1).any(by_pond) {
+            return Err(Refusal::Sea);
+        }
         self.in_height(&lair)?;
         self.off_plateau(&lair)?;
         heights.extend(around);
@@ -1499,6 +1987,11 @@ impl AdventureGround {
 
     /// [`AdventureGround::ring_of`]'s points on the rings `rings` blocks outside the footprints.
     fn rings_of(&self, placed: &PlacedDungeon, rings: &[i32]) -> Vec<[i32; 2]> {
+        if let Some(foot) = placed.foot() {
+            let [x, _, z] = placed.origin;
+            let ring = rings.iter().flat_map(|&out| foot.ring(out, FLOOR_STEP));
+            return ring.map(|[dx, dz]| [x + dx, z + dz]).collect();
+        }
         let along = |low: i32, high: i32| {
             let steps = (0..).map(move |n| low + n * FLOOR_STEP);
             steps.take_while(move |&at| at < high).chain([high])
@@ -1598,7 +2091,7 @@ impl AdventureGround {
         let near = if self.dungeons.is_empty() {
             Vec::new()
         } else {
-            self.dungeons_covering(x, z, FLOOR_RAMP_MOST)
+            self.dungeons_covering(x, z, RELIEF_RAMP_MOST)
         };
         // The floors on `level`.
         let on = |level: Level| {
@@ -1607,11 +2100,50 @@ impl AdventureGround {
                 .map(|(reach, ramp, floor, _)| (reach, ramp, floor));
             let dungeons = (near.iter())
                 .filter(move |dungeon| dungeon.upper() == (level == Level::Upper))
-                .filter(|dungeon| !dungeon.afloat())
+                .filter(|dungeon| !dungeon.afloat() && !dungeon.in_air())
                 .map(|dungeon| (dungeon.reach(x, z), dungeon.ramp(), dungeon.floor()));
             shrines.chain(dungeons)
         };
         let (base, pull) = eased(height, on(Level::Base));
+        let roofs = near
+            .iter()
+            .filter(|dungeon| !dungeon.afloat() && !dungeon.upper() && !dungeon.in_air());
+        // What stands or gapes in the land near it slopes to its floor: no wall and no pit there.
+        let base =
+            (roofs.clone().filter(|dungeon| dungeon.has_foot())).fold(base, |base, dungeon| {
+                let reach = dungeon.reach(x, z);
+                if reach == 0 || reach > CLEAR_AROUND {
+                    return base;
+                }
+                let most = 1 + reach * 3 / 4;
+                base.clamp(dungeon.floor() - most, dungeon.floor() + most)
+            });
+        let base = roofs
+            .clone()
+            .filter_map(|dungeon| dungeon.roof(x, z))
+            .fold(base, i32::min);
+        // An open pit at a dungeon's side has a flank of the land's, not a cut as straight as its
+        // box.
+        let base = roofs
+            .clone()
+            .filter_map(|dungeon| self.pit_flank(dungeon, x, z))
+            .fold(base, i32::min);
+        let base = roofs
+            .filter_map(|dungeon| dungeon.cover(x, z))
+            .fold(base, i32::max);
+        let base = self
+            .islet_about(&near, [x, z], natural)
+            .map_or(base, |islet| base.max(islet));
+        // A river keeps its bed through a dungeon's ramp.
+        let base = if base != natural.height && self.on_the_relief(x, z) {
+            self.river_through([x, z], base)
+        } else {
+            base
+        };
+        // The rock a dungeon on the upper level reaches into with its rooms.
+        let root = (near.iter().filter(|dungeon| dungeon.upper()))
+            .filter_map(|dungeon| self.ragged_root(dungeon, x, z))
+            .min();
         let upper = || on(Level::Upper).filter(|&(reach, ramp, _)| reach <= ramp);
         if let Some((_, _, floor)) = upper().next() {
             let from = shape.upper(natural).unwrap_or(floor);
@@ -1621,6 +2153,16 @@ impl AdventureGround {
                 y,
                 ease,
                 floor: base,
+                root,
+            };
+        }
+        if let Some((y, root)) = shape.upper(natural).zip(root) {
+            return Pad {
+                level: Level::Upper,
+                y,
+                ease: 0.0,
+                floor: base,
+                root: Some(root),
             };
         }
         Pad {
@@ -1628,7 +2170,135 @@ impl AdventureGround {
             y: base,
             ease: pull,
             floor: base,
+            root: None,
         }
+    }
+
+    /// The highest the ground may stand in the block column `(x, z)` beside an open pit of
+    /// `dungeon`'s ([`PlacedDungeon::pit`]): a flank from the pit's floor up, here steep and there
+    /// gentle, with lumps on it, its foot round at the box's corners.
+    fn pit_flank(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+        use super::shapes::toolbox::relief::Swell;
+        let reach = dungeon.reach(x, z);
+        if reach > RELIEF_RAMP_MOST {
+            return None;
+        }
+        let low = dungeon.pit(x, z)?;
+        let at = [f64::from(x), f64::from(z)];
+        let noise = |salt: u64, wave: f64| {
+            Swell { wave, octaves: 2 }.at(mix(self.seed ^ 0x0009_0078 ^ salt), at[0], at[1])
+        };
+        // Its distance as the crow flies, where the reach is a square's.
+        let (from, to) = dungeon.extent();
+        let gap = |at: i32, low: i32, high: i32| f64::from((low - at).max(at - high).max(0));
+        let out = f64::from(reach).max(gap(x, from[0], to[0]).hypot(gap(z, from[1], to[1])));
+        let steep = 1.0 + 0.6 * noise(1, 31.0);
+        let lumps = 2.5 * (1.0 + noise(2, 11.0));
+        // A few hundred blocks at most: the conversion is exact.
+        Some(low - reach + (steep * out + lumps).round() as i32)
+    }
+
+    /// The ground of the islet that a dungeon of `near` which stands in the isles' sea has about
+    /// it, in the block column `(x, z)`: sand a few blocks out from its walls, then shallows down
+    /// to the sea's floor, so that it stands on something. None elsewhere, or by a ship.
+    fn islet_about(
+        &self,
+        near: &[Arc<PlacedDungeon>],
+        [x, z]: [i32; 2],
+        natural: &Natural,
+    ) -> Option<i32> {
+        use super::shapes::toolbox::relief::Swell;
+        // The dragon lair's isles are the same ones' (data/biomes.yaml).
+        let isled =
+            |path: &str| super::ISLED.contains(&path) || path.ends_with("/flood_dragonlair");
+        let level = self.sea_level();
+        if natural.height >= level
+            || !natural
+                .zone
+                .and_then(|zone| self.ground_path(zone))
+                .is_some_and(isled)
+        {
+            return None;
+        }
+        let stands =
+            |dungeon: &&Arc<PlacedDungeon>| dungeon.afloat() && dungeon.class != KitClass::Ship;
+        // How far out of a rounded plot about each, whatever its box: no islet is square.
+        let round = |dungeon: &Arc<PlacedDungeon>| {
+            let (low, high) = dungeon.extent();
+            let off = [x, z].map(f64::from);
+            let off = [0, 1].map(|axis| off[axis] - f64::from(low[axis] + high[axis]) / 2.0);
+            let half = [0, 1].map(|axis| 1.18 * f64::from(high[axis] - low[axis] + 1) / 2.0 + 6.0);
+            let side = |axis: usize| detmath::pow((off[axis].abs() / half[axis]).max(1e-3), 2.5);
+            // Along the line to its middle.
+            let share = detmath::pow(side(0) + side(1), 0.4);
+            off[0].hypot(off[1]) * (1.0 - 1.0 / share)
+        };
+        let out = near
+            .iter()
+            .filter(stands)
+            .map(round)
+            .min_by(f64::total_cmp)?;
+        let inside = near
+            .iter()
+            .filter(stands)
+            .any(|dungeon| dungeon.reach(x, z) == 0);
+        let at = [f64::from(x), f64::from(z)];
+        let uneven = |salt: u64, wave: f64| {
+            Swell { wave, octaves: 2 }.at(mix(self.seed ^ 0x0009_0077 ^ salt), at[0], at[1])
+        };
+        let out = out - 9.0 * uneven(1, 37.0) - 3.0 * uneven(3, 11.0);
+        // Just over the water by its walls, a beach, then down the faster the farther out.
+        let rise = if out <= 0.0 {
+            1.6 + 0.8 * uneven(2, 14.0)
+        } else {
+            1.0 - 0.34 * out - 0.012 * out * out
+        };
+        // Within a few dozen blocks of the sea's level: the conversion is exact.
+        let islet = level + rise.round().max(-60.0) as i32;
+        Some(if inside { islet.min(level) } else { islet })
+    }
+
+    /// How far down the rock around the rooms of `dungeon`, on a plate, hangs in the block column
+    /// `(x, z)` ([`PlacedDungeon::root`]): its outline wanders, and lumps and spikes hang from it,
+    /// all of it outward and down, so that it bares no room.
+    fn ragged_root(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+        use super::shapes::toolbox::relief::Swell;
+        /// The side of the squares that may hold a spike, in blocks.
+        const SPIKES: i32 = 9;
+        dungeon.hangs()?;
+        let at = [f64::from(x), f64::from(z)];
+        let noise = |salt: u64, wave: f64| {
+            Swell { wave, octaves: 2 }.at(mix(self.seed ^ 0x0009_0075 ^ salt), at[0], at[1])
+        };
+        // A few blocks: the conversions are exact.
+        let aside = [1, 2].map(|salt| (11.0 * noise(salt, 27.0)).round() as i32);
+        let root = (dungeon.root(x, z).into_iter())
+            .chain(dungeon.root(x + aside[0], z + aside[1]))
+            .min()?;
+        let deep = f64::from(dungeon.floor() - root);
+        // Nothing at its rim, more the deeper it hangs.
+        let grown = (deep / 14.0).min(1.0);
+        let lumps =
+            0.5 * deep.min(30.0) * (noise(3, 21.0) + 0.1).max(0.0) + 6.0 * noise(4, 8.0).max(0.0);
+        let (ci, ck) = (x.div_euclid(SPIKES), z.div_euclid(SPIKES));
+        let spikes = (-1..=1)
+            .flat_map(|i| (-1..=1).map(move |k| (ci + i, ck + k)))
+            .map(|(i, k)| {
+                let cell = mix(self.seed ^ 0x0009_0076 ^ mix(i as u64 ^ mix(k as u64)));
+                let draw = |n: u64| unit(mix(cell ^ n));
+                let middle = [i, k]
+                    .map(|v| f64::from(v * SPIKES))
+                    .map(|v| v + 1.0 + 7.0 * draw(v.to_bits()));
+                let far = (at[0] - middle[0]).hypot(at[1] - middle[1]) / (1.8 + 2.6 * draw(2));
+                let long = if draw(3) < 0.55 {
+                    4.0 + 13.0 * draw(4)
+                } else {
+                    0.0
+                };
+                long * (1.0 - far).max(0.0)
+            });
+        let spike = spikes.fold(0.0, f64::max);
+        Some(root - (grown * (lumps + spike)).round() as i32)
     }
 
     /// Whether the box of block columns from `low` to `high` comes within `margin` of a dungeon's
@@ -1695,7 +2365,26 @@ impl AdventureGround {
         let centre = [low[0] + half(0), low[1] + half(1)];
         self.dungeons_by_column(column_origin(centre[0], centre[1]))
             .iter()
-            .any(|dungeon| which(dungeon) && dungeon.meets(low, high, CLEAR_MARGIN))
+            .any(|dungeon| {
+                which(dungeon)
+                    && dungeon.meets(low, high, CLEAR_MARGIN)
+                    && (!dungeon.has_foot() || Self::stands_in(dungeon, low, high))
+            })
+    }
+
+    /// Whether `dungeon` touches the ground within [`CLEAR_MARGIN`] of the box from `low` to
+    /// `high`, or hangs too low over it for what would grow there.
+    fn stands_in(dungeon: &PlacedDungeon, low: [i32; 2], high: [i32; 2]) -> bool {
+        // A single column holds grass, a wider box a tree.
+        let room = if low == high { 5 } else { 45 };
+        (low[0]..=high[0]).any(|x| {
+            (low[1]..=high[1]).any(|z| {
+                dungeon.reach(x, z) <= CLEAR_MARGIN
+                    || dungeon
+                        .roof(x, z)
+                        .is_some_and(|roof| roof - dungeon.floor() < room)
+            })
+        })
     }
 
     /// Lets go of the placed dungeons' cells kept ([`AdventureGround::shed`]).
@@ -1782,6 +2471,7 @@ impl AdventureGround {
                 tracing::warn!(kit = %dungeon.kit.name, %error, "a dungeon's pieces did not read; it stands bare");
                 DungeonCells::default()
             })
+            .within_yard(dungeon)
     }
 
     /// The objects a placed dungeon's pieces place ([`PlacedDungeon::objects`]), read as its cells
@@ -1853,8 +2543,13 @@ impl AdventureGround {
             let [rx, _, rz] = dungeon.record_spot();
             !dungeon.class.unmapped() && (!gem || self.in_entry(rx, rz))
         };
-        (0..=MAP_RINGS)
+        let hexes: Vec<Hex> = (0..=MAP_RINGS)
             .flat_map(|ring| self.spawn_hex.ring(ring))
+            .collect();
+        if !self.dungeons.is_empty() {
+            share_out(&hexes, |&hex| drop(self.hex_dungeons(hex)));
+        }
+        (hexes.into_iter())
             .flat_map(|hex| {
                 let found = self.dungeons_of(hex);
                 (found.iter().filter(listed))

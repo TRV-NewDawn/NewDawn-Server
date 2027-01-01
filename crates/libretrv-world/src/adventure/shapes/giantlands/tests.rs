@@ -261,6 +261,7 @@ fn arrival_has_own_plate() {
             y: 132,
             ease,
             floor: 60,
+            root: None,
         })
     };
     assert_eq!(shape.plate(3, None), Some((126, 128)), "the natural plate");

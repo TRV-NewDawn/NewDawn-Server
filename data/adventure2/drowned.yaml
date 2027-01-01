@@ -28,7 +28,7 @@ scenario:
   portal_key: adventure2portal_flood            # world f10, the atlas item's key
   mode: 12                                      # scenario f10
   hex_size: [170, 170]                          # scenario f5
-  noise_scale: [300, 300]                       # scenario f7
+  noise_scale: [760, 760]                       # scenario f7; seen 300: wider here, for islands of a size
   jitter: 0.85                                  # scenario f12
   ring_random: true                             # scenario f3
   f13: false                                    # scenario f13, meaning unknown
@@ -396,7 +396,7 @@ zones:
     path: biome/adventure2/flood/flood_isletreasure
     biome: flood_isletreasure
     role: biome
-    place: [weighted, 8, 0]
+    place: [weighted, 10, 0]   # seen 8
     look: {objective: $Objective_TreasureIsles, music: Set_State_mus_biome_00, lighting: prefabs/zonelighting/isletreasure, colour: 0x45b7bf00, sprite: 22}
     dungeons: biome/gen/dungeonlist_isletreasure
     events:
@@ -412,7 +412,7 @@ zones:
     path: biome/adventure2/flood/flood_ocean_01
     biome: flood_ocean
     role: biome
-    place: [weighted, 8, 0]
+    place: [weighted, 15, 0]   # seen 8: open sea between the islands
     look: {objective: $Objective_OpenSeas, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/forest, colour: 0x45b7bf00, sprite: 0, clouds: prefabs/zoneclouds/adventure2_highlands}
     layers: [biome/gen/openocean_underwaterspawns, biome/gen/fishingpools_water_open_levelbanded]
     loot: [LootTable_Biome_Adventure2_Highlands]
@@ -422,7 +422,7 @@ zones:
     path: biome/endoftheworld
     biome: flood_regret
     role: edge
-    place: [ring, 16, 16]
+    place: [ring, 32, 32]   # seen 16: the land reaches twice as far here
     look: {objective: $Objective_SeaofRegret, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/forest, weather: prefabs/zonefx/rain, colour: 0x3b89a200, sprite: 4}
     layers: [biome/homeworld/gen/unmodifiable]
     loot: [LootTable_Biome_Highlands]
@@ -435,8 +435,8 @@ zones:
     path: biome/adventure2/flood/flood_dragonlair
     biome: flood_dragonlair
     role: biome
-    place: [scattered, 0, 15]
-    count: 2
+    place: [scattered, 0, 30]
+    count: 8
     look: {objective: $Objective_TreasureIsles, music: Set_State_mus_biome_00, lighting: prefabs/zonelighting/isletreasure, colour: 0x45b7bf00, sprite: 22}
     dungeons: biome/gen/adventure2/dungeonlist_dragonlair_flakbeard
     layers: [biome/gen/adventure2/lair_isletreasure, biome/gen/lair_isletreasure_vendor, biome/gen/cornerstones01_landonly,
@@ -449,8 +449,8 @@ zones:
     path: biome/adventure2/flood/flood_dragonlair
     biome: flood_dragonlair
     role: biome
-    place: [scattered, 0, 15]
-    count: 2
+    place: [scattered, 0, 30]
+    count: 8
     look: {objective: $Objective_OpenSeas, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/forest, colour: 0x3f56bfff, sprite: 29, clouds: prefabs/zoneclouds/adventure2_highlands}
     dungeons: biome/gen/adventure2/dungeonlist_dragonlair
     loot: [LootTable_Biome_Adventure2_Highlands]
@@ -513,6 +513,7 @@ ground:
     # The Leafy Archipelago.
     flood_highlands_01:
       shape: highlands
+      land: {level: 108, rise: 20, hills: 1, mountains: 0.8, rivers: own, forms: {worn: [3, 14], crags: [0, 9], mounds: 2}, wet: 0.8, snow: true, tall: 0.75}
       params:
         # Seen height correlation 0.46-0.50 at 64 and about 0 at 128; a simplex at 270 gives 0.48 at 64.
         wave: 270
@@ -532,16 +533,17 @@ ground:
         # Each line moved by its swing times the cut noise (sd 1.8): sd 0.6 and 3, the caps' shares by height. The plants
         # by top, each a share of its cap's dry columns.
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[34, 32, 0.0045], [8, 18, 0.0024], [8, 17, 0.0014]]}
-            - {from: 102.5, swing: 0.34, cell: [3, 2], cells: 2, plants: [[34, 32, 0.0061], [8, 10, 0.004]]}
-            - {from: 119, swing: 1.7, cell: [2, 0], cells: 1, plants: [[8, 0, 0.0213], [34, 0, 0.00017], [34, 1, 0.00017], [34, 2, 0.00017]]}
+            - {cell: [2, 0], cells: 1, plants: [[8, 0, 0.0213], [34, 0, 0.0005], [34, 1, 0.0005], [34, 2, 0.0005], [8, 10, 0.002]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         src: "the field's form"
     # Its shallows, zone 1's odd-odd hexes.
     flood_highlands_shallow_01:
       shape: highlands_sh
+      land: {level: 103, rise: 5, hills: 0.35, mountains: 0.1, rivers: own, forms: {worn: [1, 6], downs: 4}, wet: 1}
       params:
         wave: 220                     # Seen a wavelength of 100-250; ours in it
         # Seen interior tops, wet and dry, both visits.
@@ -554,10 +556,10 @@ ground:
           carve: [[128, 0], [130, 0.31], [134, 0.31], [135, 0.55], [140, 0.59], [154, 0.68]], src: "captures"}
         # As the main ground's; the plants per 1,000 land columns made shares of their caps' columns.
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[34, 32, 0.0056], [8, 18, 0.0025], [8, 17, 0.0012]]}
-            - {from: 102.5, swing: 0.34, cell: [3, 2], cells: 2, plants: [[34, 32, 0.0056], [8, 10, 0.005]]}
-            - {from: 119, swing: 1.7, cell: [2, 0], cells: 1, plants: [[8, 0, 0.026]]}
+            - {cell: [2, 0], cells: 1, plants: [[8, 0, 0.026], [8, 10, 0.002]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         slopes: {least: 2, share: 0.33, src: "dirt tops on 16-37 % of the slopes of 2-5"}
@@ -565,6 +567,7 @@ ground:
     # The Haunted Isles.
     flood_undead_01:
       shape: undead
+      land: {level: 106, rise: 16, hills: 0.9, mountains: 0.6, rivers: own, forms: {worn: [2, 9], crags: [2, 12], mounds: 6}, wet: 0.6, snow: true, tall: 0.8}
       params:
         land:
           # Seen land-mask correlation 0.71 at 32, 0.47 at 64, about 0 at 128; a simplex at 270.
@@ -583,22 +586,23 @@ ground:
         # 15-20 % of the shelf's 5-8 % of the land's, none over 140. A 3:1 floor cell. Under the sea
         # a roof under 2 opens the column (19-22 % of the seabed, 6.8 % of the land, 3 % of the
         # water columns breached). The noises' scales ours.
-        caves: {mask: 56, wave: 12, carve: [[69, 0.27], [70, 0.2], [99, 0.15], [100, 0.08], [129, 0.05], [139, 0.05], [140, 0]],
+        caves: {mask: 56, wave: 12, carve: [[69, 0.27], [70, 0.2], [99, 0.15], [100, 0.2], [129, 0.2], [139, 0.15], [170, 0.1], [180, 0]],
           roof: [[0, 0], [0.12, 1.5], [0.2, 2.5], [0.55, 5], [0.92, 8], [1, 10]], floor: [[0, 12], [0.1, 14], [0.5, 16.5], [0.9, 18], [1, 20]],
           cell: [3, 1], breach: 2, src: "captures"}
         # Sand two cells under 102.5 (S 102/103/104 at 20/60/20 %), stone 3:0 two under 118 (T: 6 % at 114, 50 % at 118, 99 %
         # at 126), grass 2:1 one above; wet tops sand. Plants a share of their cap's tops.
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[8, 1, 0.0014]]}
-            - {from: 102.5, swing: 0.34, cell: [3, 0], cells: 2, plants: [[34, 32, 0.0059], [8, 1, 0.0041]]}
-            - {from: 118, swing: 1.4, cell: [2, 1], cells: 1, plants: [[8, 1, 0.0217]]}
+            - {cell: [2, 1], cells: 1, plants: [[8, 1, 0.0217], [34, 32, 0.002]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         src: "the field's form"
     # Its shallows, zone 2's odd-odd hexes.
     flood_undead_shallow_01:
       shape: undead_sh
+      land: {level: 103, rise: 5, hills: 0.3, mountains: 0.1, rivers: own, forms: {mounds: 5, downs: 3}, wet: 1}
       params:
         land:
           wave: 180                   # Seen one field about 150-200 across; ours in it
@@ -617,16 +621,17 @@ ground:
         # As the main ground's, the grass line at 118.5 +/- 4; the plants per land column made shares of
         # their caps'.
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[8, 1, 0.0012]]}
-            - {from: 102.5, swing: 0.34, cell: [3, 0], cells: 2, plants: [[34, 32, 0.0054], [8, 1, 0.0029]]}
-            - {from: 118.5, swing: 1.7, cell: [2, 1], cells: 1, plants: [[8, 1, 0.0162]]}
+            - {cell: [2, 1], cells: 1, plants: [[8, 1, 0.0162], [34, 32, 0.002]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         src: "the field's form"
     # The Magical Atoll.
     flood_fae_01:
       shape: fae
+      land: {level: 106, rise: 16, hills: 0.7, mountains: 0.5, rivers: own, forms: {worn: [1, 5], mounds: 3, terraces: 0.45}, wet: 1, snow: true, tall: 0.8}
       params:
         land:
           # Seen fit: the exe's simplex, 2 octaves at about 400, mapped onto the interior table
@@ -650,16 +655,17 @@ ground:
         # 95 % at 152), grass 2:4 one above; wet tops sand. The plants per dry column made shares of
         # their caps' (sand 23 % of the dry columns).
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[8, 9, 0.00036]]}
-            - {from: 102.6, swing: 0.34, cell: [3, 3], cells: 2, plants: [[8, 6, 0.0027], [8, 7, 0.0017], [8, 8, 0.0014], [34, 6, 0.00009]]}
-            - {from: 149.5, swing: 1.5, cell: [2, 4], cells: 1, plants: [[8, 6, 0.0027], [8, 7, 0.0017], [8, 8, 0.0014], [34, 6, 0.00009]]}
+            - {cell: [2, 4], cells: 1, plants: [[8, 6, 0.0054], [8, 7, 0.0034], [8, 8, 0.0028], [34, 6, 0.0002]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         src: "the noises"
     # Its shallows, zone 3's odd-odd hexes.
     flood_fae_shallow_01:
       shape: fae_sh
+      land: {level: 103, rise: 5, hills: 0.3, mountains: 0.1, rivers: own, forms: {mounds: 4, terraces: 0.3}, wet: 1}
       params:
         land:
           wave: 175                   # the captures' 150-200
@@ -673,10 +679,10 @@ ground:
         # Sand two cells to 102 (90-94 % at 102, 14-22 % at 103), fae stone 3:3 two to 120 +/- 4, grass 2:4 one above.
         # The plants per dry column made shares of their caps'.
         caps:
+          # Seen: sand to 102.5, bare stone over it and grass from about 119 up. Here the islands stand on the one
+          # relief and are green from their beaches up, as the same lands of the adventure worlds.
           dry:
-            - {cell: [20, 1], cells: 2, plants: [[8, 9, 0.0008]]}
-            - {from: 102.6, swing: 0.25, cell: [3, 3], cells: 2, plants: [[8, 6, 0.0057], [8, 7, 0.0035], [8, 8, 0.0023]]}
-            - {from: 120, swing: 1.7, cell: [2, 4], cells: 1, plants: [[8, 6, 0.0057], [8, 7, 0.0035], [8, 8, 0.0023]]}
+            - {cell: [2, 4], cells: 1, plants: [[8, 6, 0.0057], [8, 7, 0.0035], [8, 8, 0.0023]]}
           wet: {cell: [20, 1], cells: 2}
           src: "captures"
         src: "the field's form"

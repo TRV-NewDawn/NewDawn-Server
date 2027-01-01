@@ -1127,7 +1127,7 @@ mod tests {
     const DROWNED_SEEDS: [u32; 3] = [2_058_216_969, 2_832_657_604, 865_423_899];
 
     /// The Drowned World (the world's part): every level validates. The start hex's site, world
-    /// f15 and the scattered lair zones of each captured seed are the official ones. Zone 4's
+    /// f15 of each captured seed are the official ones. Zone 4's
     /// list is the one of the events at its making. The Drowned biomes have both rows and its
     /// paths name them, the adventure worlds' Sea of Regret unchanged. Its ground stands on the
     /// placeholder, a floor at 67 under water to 100.
@@ -1142,14 +1142,9 @@ mod tests {
         let level = ZoneLevel::new(12).unwrap();
         assert!(Recipe::adventure2(drowned, ZoneLevel::new(5).unwrap(), 1).is_err());
         // The start hex's site, f15 (each the 128-square centre of
-        // hex (0, 0)'s site), and the scattered zones' hexes.
+        // hex (0, 0)'s site).
         let sites = [[-1142.5, -6.0], [-1161.6, -89.1], [-1214.8, 10.6]];
         let fields = [[-64, -1, -64], [-64, -1, 64], [64, -1, -64]];
-        let scattered: [[[i32; 2]; 4]; 3] = [
-            [[5, -1], [15, 0], [15, -2], [2, -15]],
-            [[13, -1], [7, -3], [-4, -9], [2, -7]],
-            [[13, -15], [14, -3], [2, -13], [7, 5]],
-        ];
         for (at, seed) in DROWNED_SEEDS.into_iter().enumerate() {
             let world = TierWorld::adventure2(drowned, level, seed);
             let (recipe, layout) = (world.recipe().unwrap(), world.layout().unwrap());
@@ -1160,16 +1155,14 @@ mod tests {
                 "{seed}: {site:?}"
             );
             assert_eq!(recipe.spawn_field(seed), Some(fields[at]), "{seed}");
-            let mut lairs: Vec<(usize, [i32; 2])> = hexes(15)
-                .filter_map(|hex| Some((layout.zone_of(hex)?, [hex.q, hex.r])))
-                .filter(|&(zone, _)| zone >= 7)
-                .collect();
-            let mut expected: Vec<(usize, [i32; 2])> = (scattered[at].iter().enumerate())
-                .map(|(n, &hex)| (7 + n / 2, hex))
-                .collect();
-            lairs.sort_unstable();
-            expected.sort_unstable();
-            assert_eq!(lairs, expected, "{seed}");
+            // The dragon lairs: eight of each of the two zones in a world four times as large as the
+            // official one, which had two.
+            let lairs = |of: usize| {
+                hexes(30)
+                    .filter(|&hex| layout.zone_of(hex) == Some(of))
+                    .count()
+            };
+            assert_eq!((lairs(7), lairs(8)), (8, 8), "{seed}");
         }
         // Zone 4's list by the events of the world's making, kept by the recipe; the others'.
         let recipe = Recipe::adventure2(drowned, level, ADVENTURE2_RECIPE_VERSION).unwrap();
@@ -1740,9 +1733,10 @@ mod tests {
                     top == 59 || (under.kind, under.data) == (kind, 16),
                     "{x} {z}"
                 );
-                // Its floor is sand, bare stone in the band along the hexes' borders, or a node's ore.
+                // Its floor is sand, bare stone in the band along the hexes' borders, a node's ore, or
+                // by an island that one's own ground.
                 let floor = ground.cell(x, top, z).kind;
-                assert!([sand, 3, 27].contains(&floor), "{x} {z}: {floor}");
+                assert!([sand, 3, 27, 2, 1].contains(&floor), "{x} {z}: {floor}");
             } else if zone == 1 {
                 land += 1;
             }
@@ -1779,6 +1773,11 @@ mod tests {
                 let air = (62..86).filter(|&y| ground.cell(x, y, z).kind == 0);
                 let air: Vec<i32> = air.collect();
                 let span = air.first().zip(air.last());
+                // Ore may stand on a cave's floor.
+                let ore = |low: &i32| ground.cell(x, low - 1, z).kind == 27;
+                if air.first().is_some_and(ore) {
+                    continue;
+                }
                 assert_eq!(
                     span.map(|(low, high)| (low - 1, high + 1)),
                     cave,

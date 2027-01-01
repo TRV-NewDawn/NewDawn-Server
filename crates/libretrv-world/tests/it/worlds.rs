@@ -42,8 +42,8 @@ fn tier_world_made_once() {
         ..options()
     };
     let novice = ZoneLevel::NOVICE;
-    // The seed is the caller's (trvd draws one); the base seed does not count.
-    let expected = TierWorld::new(novice, TierWorld::seed_for(0, novice));
+    // The seed is chosen from the caller's (trvd draws one); the base seed does not count.
+    let expected = TierWorld::new(novice, TierWorld::seed_for(0, novice)).natural();
     let world = {
         let (mut t, seen) = recording(Store::open(&path).unwrap(), options.clone());
         let world = t.registry.fixed_tier_world(&mut t.store, novice).unwrap();

@@ -22,7 +22,7 @@ scenario:
   portal_key: adventure2portal_flood_lava       # world f10, the atlas item's key
   mode: 12                                      # scenario f10
   hex_size: [170, 170]                          # scenario f5
-  noise_scale: [300, 300]                       # scenario f7
+  noise_scale: [640, 640]                       # scenario f7; seen 300: wider here, for islands of a size
   jitter: 0.85                                  # scenario f12
   ring_random: true                             # scenario f3
   f13: false                                    # scenario f13, meaning unknown
@@ -211,7 +211,7 @@ zones:
     path: biome/adventure2/flood/flood_dragon_01
     biome: flood_dragon
     role: biome
-    place: [weighted, 6, 1]
+    place: [weighted, 5, 1]                     # seen 6 to 3: more open lava, so that the land lies in islands
     look: {objective: $Objective_LavaFlows, music: Set_State_mus_biome_06, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xc2612dff, sprite: 26, clouds: prefabs/zoneclouds/adventure2_highlands}
     dungeons: biome/gen/adventure2/dungeonlist_dragon
     layers: [biome/gen/ore_fire, biome/gen/adventure2/floodlava/flood_dragon_spawns, biome/gen/adventure2/lair_dragon,
@@ -225,7 +225,7 @@ zones:
     path: biome/adventure2/flood/flood_ocean_lava_01
     biome: flood_lava
     role: biome
-    place: [weighted, 3, 0]
+    place: [weighted, 7, 0]
     look: {objective: $Objective_LavaEmpty, music: Set_State_mus_biome_06, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xff4a24ff, sprite: 0, clouds: prefabs/zoneclouds/adventure2_highlands}
     layers: [biome/gen/fishingpools_lava_open]
     loot: [LootTable_Biome_Adventure2_Highlands]
@@ -235,7 +235,7 @@ zones:
     path: biome/adventure2/flood/flood_ocean_lava_02
     biome: flood_ocean_lava_02
     role: edge
-    place: [ring, 16, 16]
+    place: [ring, 32, 32]   # seen 16: the land reaches twice as far here
     look: {objective: $Objective_HabaneroSea, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/dragon, colour: 0xffac38ff, sprite: 0, clouds: prefabs/zoneclouds/pirate}
     layers: [biome/homeworld/gen/unmodifiable]
     f22: 1
@@ -274,6 +274,10 @@ ground:
     # The Lava Flows: 10.3 million block columns seen.
     flood_dragon_01:
       shape: flows
+      # The islands stand on the world's one relief (data/shapes, `land`), Dragonfire's: ranges, crags and volcanoes,
+      # the craters and hills below over them. Without this line they are as the captures show them.
+      land: {level: 79, rise: 15, hills: 0.6, mountains: 0.6, rivers: none, forms: {worn: [2, 9], crags: [1, 9]}, own: !share 0.45,
+        volcano: true, snow: false, beach: false}
       params:
         # The land and the lava hold together as the captures' (correlation 0.92, 0.75, 0.62, 0.47, 0.27 at 4, 16,
         # 32, 64 and 128 blocks), the same along x and z; the octaves' weights ours in it. A hex is all land, all
@@ -306,14 +310,13 @@ ground:
           cell: [3, 10]
           least: 1
           src: "two octaves of the exe's simplex at 50 blocks: a cave 1 to 6 cells either way of its middle at 73 to 77"
-        # Sand two cells to 67, stone two to 79, grass one above; half of the tops at 67 and at 79 are capped either way.
+        # Seen: sand two cells to 67, stone two to 79, grass one above; half of the tops at 67 and at 79 are capped either
+        # way. Here the islands are their own ground down to the lava, with no ring of sand around them.
         # The plants a share of their cap's tops.
         caps:
           dry:
-            - {cell: [20, 2], cells: 2, plants: [[34, 9, 0.0028], [34, 10, 0.0015]]}
-            - {from: 67.0, swing: 0.8, cell: [3, 4], cells: 2, plants: [[34, 7, 0.0087], [34, 8, 0.0070], [34, 9, 0.0042], [34, 10, 0.0020]]}
-            - {from: 79.0, swing: 1.6, cell: [2, 5], cells: 1, plants: [[34, 7, 0.0150], [34, 8, 0.0061]]}
-          wet: {cell: [20, 2], cells: 2}
+            - {cell: [2, 5], cells: 1, plants: [[34, 7, 0.0087], [34, 8, 0.0070], [34, 9, 0.0042], [34, 10, 0.0020]]}
+          wet: {cell: [2, 5], cells: 2}
           src: "4 visits: 1.66, 0.68 and 1.08 million tops"
         src: "4 visits"
     # The Habanero Sea, the world's edge: the open lava's floor under painlava 73.

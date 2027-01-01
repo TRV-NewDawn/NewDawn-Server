@@ -182,7 +182,13 @@ impl Shape for Hollow {
 
     fn settle(&self, at: &SettleAt<'_>) -> Settled {
         let mut settled = Settled::plain(at.blended);
-        let open = at.plateau * smoothstep(at.border() / self.close);
+        let mut open = at.plateau * smoothstep(at.border() / self.close);
+        if at.on_relief() {
+            // Where the relief brings the dunes down to a neighbour or the sea no cavern is left
+            // to lie open.
+            open *=
+                smoothstep((at.blended - self.closes_at) / (self.ceiling.y + 2.0 - self.closes_at));
+        }
         let (floor, ceiling) = self.cavern(at.x, at.z, open);
         // Within the column's height: the conversions are exact.
         let round = |v: f64| v.round() as i32;

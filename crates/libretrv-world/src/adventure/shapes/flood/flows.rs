@@ -293,9 +293,13 @@ impl Flows {
 }
 
 impl Shape for Flows {
+    /// On the world's relief, which has the coast, the plateau's craters and hills alone.
     fn field(&self, x: i32, z: i32, _: f64) -> f64 {
         // Block coordinates of a world are well within an f32's whole numbers.
         let (fx, fz) = (x as f32, z as f32);
+        if self.row.land.is_some() {
+            return self.plateau(fx, fz);
+        }
         let coast = self.coast.eval2(fx, fz);
         let floor = self.pieces.floor.height(&self.floor, x, z);
         let shore = self.shore.height(coast).max(floor);
@@ -314,7 +318,7 @@ impl Shape for Flows {
         let (x, z, top) = (at.x, at.z, settled.height);
         // Within the column's heights: the conversion is exact.
         let own = self.field(x, z, 0.0).round() as i32;
-        if (self.pieces.band).holds(&at.ctx, x, z, top, own) {
+        if !at.on_relief() && (self.pieces.band).holds(&at.ctx, x, z, top, own) {
             settled.extra = BAND;
         } else if at.plateau >= 1.0
             && let Some(cave) = self.caves.at(x, z)

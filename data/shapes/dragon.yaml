@@ -1,6 +1,7 @@
 # The dragon family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # The Dragonfire Peaks, fitted to the capture's dragon01-03 stores (survey-dragon sections 3 to 5
 # and 7) with the wg2 toolkit. The pillar lattice, the lava levels and the soil tree are seen rules.
@@ -16,6 +17,7 @@ rows:
   # from it. Pillars on six slots of every 100 x 100 tile, tops 77-81.
   dragon01:
     shape: ember
+    land: {level: 70, rise: 6, hills: 0.2, mountains: 0, rivers: none, even: 0.7, pull: 3, own: held, beach: false, volcano: true}
     blend: 16
     wedge: {depth: [30, 1.75], same_zone: 0.2}
     params:
@@ -33,6 +35,8 @@ rows:
       pillars: {tops: [[77, 13], [78, 24], [79, 32], [80, 15], [81, 9]], slope: 0.12}
       fade: 4
       keep_out: 8
+    on_relief:
+      params: {keep_out: 14}
   # Dragon's Teeth (biome/dragon02, and trvd's own recipes' dragon zones). Officially a faceted
   # plain (steps 0/1/2 72.5/24.8/2.1 %, flats 13 across, sd 2.93). Ground of 80 or higher on 17 %,
   # crests a median 89. The cover on 25 % of 66-71, 41 % of 72-77 and all of 78 up, a third of that
@@ -40,6 +44,7 @@ rows:
   # floor 47, roof 58 (54 to 69), higher under higher ground.
   dragon02: &teeth
     shape: teeth
+    land: {level: 76, rise: 12, hills: 0.5, mountains: 0.55, rivers: none, even: 0.1, forms: {worn: [2, 10], crags: [2, 12]}, own: !share 1.0, beach: false}
     wedge: {depth: [30, 1.75], same_zone: 0.18}
     params:
       base: 72
@@ -80,6 +85,8 @@ rows:
         floor_term: {amp: 1.5, wave: 24}, rise: 30, region: {wave: 64}, share: 0.27, width: 0.1}
       supports: {cell: 48, rate: 0.85, radius: [1, 2]}
       keep_out: 8
+    on_relief:
+      params: {keep_out: 14}
   dragon: *teeth
   # The Volcanic Fields (biome/dragon03). The official zone has a crust at 86 (underside 78) over a
   # cavern floor at 50-53 under 74 % of it. Lava at 49 on a bed at 48 on 21 % of the columns, a
@@ -87,6 +94,7 @@ rows:
   # crust's facets steps 0/1/2 78.2/18.5/2.8 %, sd 3.46.
   dragon03:
     shape: volcanic
+    land: {level: 85, rise: 14, hills: 0.5, mountains: 0.25, rivers: none, even: 0.2, own: held, beach: false, volcano: true}
     wedge: {depth: [30, 1.75], same_zone: 0.18}
     params:
       base: 85.5

@@ -207,6 +207,13 @@ impl Shape for Candy {
             let l = lakes.field_at(self.seed, f64::from(at.x), f64::from(at.z));
             if l > lakes.level && at.plateau > 0.0 {
                 let fade = at.plateau * smoothstep(at.border() / lakes.fade);
+                // On the worlds' one relief a lake ends before the ground falls under its rim.
+                let rim = if at.on_relief() {
+                    smoothstep((at.blended - f64::from(lakes.surface) - 0.5) / 3.0)
+                } else {
+                    1.0
+                };
+                let fade = fade * rim;
                 void = lakes.void_at(l, fade);
             }
         }
@@ -276,8 +283,9 @@ impl Shape for Candy {
         }
         if let Some(caves) = &self.caves
             && !at.cleared
-            && let Some((low, high)) = caves.at(self.seed, at.x, at.z, ground, soil)
-            && let (Ok(low), Ok(high)) = (u8::try_from(low), u8::try_from(high))
+            && let sunk = at.ctx().sunk(at.x, at.z, caves.typical())
+            && let Some((low, high)) = caves.at(self.seed, at.x, at.z, ground - sunk, soil)
+            && let (Ok(low), Ok(high)) = (u8::try_from(low + sunk), u8::try_from(high + sunk))
         {
             layers.push_band(Band {
                 low,

@@ -1,6 +1,7 @@
 # The fae family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 #
 # The Fae Forest, fitted to the capture (worlds 12, 14, 16, 20, 28, 30; survey-fae sections 2 and 4)
 # with the wg2 toolkit. The noises are the exe's 2D simplex and its bomb of parametric spirals
@@ -33,6 +34,7 @@ rows:
   # ramp, 5-16 deep. They bottom out at 81-90 beside the hall, which opens into their sides.
   faewilds01: &bewitching
     shape: fae
+    land: {level: 96, rise: 16, hills: 0.7, mountains: 0.6, rivers: own, forms: {worn: [1, 5], mounds: 2, terraces: 0.45}, wet: 0.7, snow: true, own: !share 0.8, beach: false}
     # 3:0 under the soil along hex borders: half-width 16 to depth 8, then 0.42 less a block (design
     # 2.2). 3:0 is 11.5 % of the stone 12 / 16 / 20 under the top (the design's same-zone rate 0.2
     # gave 7.9 %).
@@ -72,6 +74,7 @@ rows:
   # at 6-10, 24 % at 11-20, 6 % past. The wet floors at 75, the dry ones at 71-78.
   faewilds02:
     shape: fae
+    land: {level: 96, rise: 16, hills: 0.7, mountains: 0.6, rivers: own, forms: {worn: [1, 5], mounds: 2, terraces: 0.45}, wet: 1, snow: true, own: !share 0.8, beach: false}
     # The wedge as fae01's; 3:0 is 17.3 % of the deep stone (the design's 0.2-0.9, tuned).
     wedge: {depth: [46, 2.4], same_zone: 0.7}
     params:
@@ -110,6 +113,7 @@ rows:
   # %. Low ones are 3 to 5 high (47 %).
   faewilds03:
     shape: fae
+    land: {level: 96, rise: 16, hills: 0.7, mountains: 0.6, rivers: own, forms: {worn: [1, 6], mounds: 10, terraces: 0.6}, wet: 0.7, snow: true, own: !share 0.8, beach: false}
     # The wedge as fae01's; 3:0 is 22.2 % of the deep stone (the design's 0.8-0.9).
     wedge: {depth: [46, 2.4], same_zone: 0.9}
     params:

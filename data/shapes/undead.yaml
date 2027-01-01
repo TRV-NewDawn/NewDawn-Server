@@ -1,6 +1,7 @@
 # The undead family's ground shapes (libretrv_world::adventure::shapes). A row's key is a
 # biome path's last part or the family's biome name; a zone takes its path's row, else its family's, else its
-# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, blend, tunnels, soil, wedge, plants, params.
+# data/biomes.yaml `ground` row (the legacy shape). Keys: shape, land, on_relief, blend, tunnels, soil, wedge,
+# plants, params.
 rows:
   # The Cursed Vale (biome/highlands_undead): a flat plain at y 82 to 95 and tablelands at 108 to 117 joined by long
   # even ramps, over one flat cave band open in places as pits, and soil dells. Fitted to the capture
@@ -8,6 +9,7 @@ rows:
   # unless marked. The noises are the exe's 2D simplex; the fits are statistical, not the official node trees.
   highlands_undead: &vale
     shape: vale
+    land: {level: 91, rise: 16, hills: 0.9, mountains: 0.6, rivers: own, forms: {worn: [2, 9], crags: [2, 14], mounds: 6}, wet: 0.6, snow: true, own: !share 0.5, beach: false}
     # The interior's surface comes back 12 to 20 blocks in.
     blend: 20
     # 3:0 under the soil down to 44 - 2.1 d blocks at d from a zone border (41 37 33 30 26 22 18 14

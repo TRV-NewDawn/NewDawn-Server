@@ -460,7 +460,7 @@ fn conveyance_moves_as_ridden() {
     // Above the Sea of Regret past the world's edge, in its top cell, a layer down, back up, out.
     let sea_level = SEA_LEVEL as f32;
     for y in [3.0, 0.4, -0.6, 0.4, 2.0] {
-        f.moved(1, [7_000.5, sea_level + y, 40.5]);
+        f.moved(1, [13_000.5, sea_level + y, 40.5]);
     }
     for told in [drain(&mut to_alice), drain(&mut to_bob)] {
         let field = |state: &ComponentView<'_>, num| match state.get(0, num) {

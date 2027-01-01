@@ -2533,9 +2533,8 @@ pub(crate) mod tests {
     const C4: u32 = 2_058_216_969;
     const C6: u32 = 2_832_657_604;
 
-    /// The Drowned World's chunk tint per ground family: its 13 captured corners within 0.001.
-    /// Each is 48 or more from another family so that none blends, and each is of the family its
-    /// row names. Every ground of the world has a family.
+    /// The Drowned World's chunk tint per ground family: its 13 captured corners within 0.001, by
+    /// the field of the family each row names. Every ground of the world has a family.
     #[test]
     fn drowned_corners_take_family_tint() {
         // (seed, family, corner in blocks, A, B): the capture's corner sets.
@@ -2562,19 +2561,21 @@ pub(crate) mod tests {
         for (seed, family, [x, y, z], a, b) in corners {
             let g = &grounds.iter().find(|(s, _)| *s == seed).unwrap().1;
             let families = g.tint().families.as_ref().unwrap();
-            let (x, z) = (x / 16, z / 16);
-            let mix = families.mix(x, z).unwrap();
-            let own = families.table.families.keys().nth(mix.own);
-            assert_eq!(own.map(String::as_str), Some(family), "{x} {z}");
-            assert!(mix.other.is_none(), "{x} {z}");
-            let [got_b, got_a] = g.tint().at(x, usize::try_from(y / 16).unwrap(), z);
+            let own = families
+                .table
+                .families
+                .keys()
+                .position(|name| name == family);
+            let [got_b, got_a] = families
+                .table
+                .values(own.unwrap(), [x, y, z].map(|v| v as f32));
             let near = (got_a - a).abs() < 0.001 && (got_b - b).abs() < 0.001;
             assert!(near, "{family} {x} {y} {z}: {got_a} {got_b}");
         }
     }
 
-    /// The Igneous Islands' chunk tint: five recorded corners within 0.001, each 48 or more from
-    /// another zone, two in the Lava Flows and three in the lava.
+    /// The Igneous Islands' chunk tint: five recorded corners within 0.001 by the field of one of
+    /// its families, the Lava Flows' or the lava's.
     #[test]
     fn igneous_corners_take_family_tint() {
         let g = gem_world(crate::worlds::adventure2::IGNEOUS, 2_786_856_479, 15);
@@ -2587,11 +2588,11 @@ pub(crate) mod tests {
             ([-208, 32, 1008], 0.569_759_8, 0.390_012_44),
             ([-80, 96, 4032], 0.403_369_04, 0.227_853_3),
         ] {
-            let [got_b, got_a] = g
-                .tint()
-                .at(x / 16, usize::try_from(y / 16).unwrap(), z / 16);
-            let near = (got_a - a).abs() < 0.001_f32 && (got_b - b).abs() < 0.001_f32;
-            assert!(near, "{x} {y} {z}: {got_a} {got_b}");
+            let near = (0..families.table.families.len()).any(|own| {
+                let [got_b, got_a] = families.table.values(own, [x, y, z].map(|v| v as f32));
+                (got_a - a).abs() < 0.001_f32 && (got_b - b).abs() < 0.001_f32
+            });
+            assert!(near, "{x} {y} {z}");
         }
     }
 

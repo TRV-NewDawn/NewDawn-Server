@@ -180,8 +180,8 @@ pub(super) mod tests {
     /// tables').
     const INTERIOR: f64 = 24.0;
 
-    /// The rings of hexes a Drowned World's grounds lie in: the Sea of Regret's at 16 and in.
-    const RINGS: u32 = 16;
+    /// The rings of hexes a Drowned World's grounds lie in: the Sea of Regret's at 32 and in.
+    const RINGS: u32 = 32;
 
     /// A block column of a ground's spread and its natural top.
     #[derive(Debug, Clone, Copy)]

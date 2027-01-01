@@ -78,6 +78,11 @@ pub(super) struct Lens {
 }
 
 impl Lens {
+    /// The height of the ground its numbers were measured under.
+    pub(super) fn typical(&self) -> f64 {
+        self.mid
+    }
+
     /// The void under the block column `(x, z)` of a path whose noises take `seed`, its surface at
     /// `top`: its lowest and highest air `y`; `None` where there is none.
     pub(super) fn at(&self, seed: u64, x: i32, z: i32, top: i32) -> Option<(i32, i32)> {

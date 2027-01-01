@@ -867,6 +867,8 @@ pub struct Laying<'a> {
     pub seed: u64,
     /// The world's spawn point.
     pub spawn: [f32; 3],
+    /// The block columns players arrive in besides.
+    pub starts: &'a [[i32; 2]],
     /// The world's zone level.
     pub level: u8,
     /// Whether the world lists the adventure worlds' `worldnpctags` service (seen from
@@ -1467,13 +1469,17 @@ impl Column<'_> {
     }
 
     /// Whether a mob of `kind` at `home` is `points.arrival_clear` or more from the world's spawn
-    /// on the ground plane, and farther than it searches.
+    /// and its other starts on the ground plane, and farther than it searches.
     fn clear_of_spawn(&self, kind: MobId, home: [i32; 3]) -> bool {
         let points = self.laying.data.spawn_layers().points;
         let search = (self.laying.search)(kind).unwrap_or(0.0);
-        let spawn = self.laying.spawn;
-        let away = (home[0] as f32 + 0.5 - spawn[0]).hypot(home[2] as f32 + 0.5 - spawn[2]);
-        away >= points.arrival_clear.max(search)
+        let [x, _, z] = self.laying.spawn;
+        // Block columns of a world: the conversions are exact.
+        let starts = (self.laying.starts.iter()).map(|at| at.map(|v| v as f32 + 0.5));
+        std::iter::once([x, z]).chain(starts).all(|[x, z]| {
+            let away = (home[0] as f32 + 0.5 - x).hypot(home[2] as f32 + 0.5 - z);
+            away >= points.arrival_clear.max(search)
+        })
     }
 }
 
@@ -1969,6 +1975,7 @@ mod tests {
         Laying {
             seed,
             spawn,
+            starts: &[],
             level,
             npc_tags: true,
             quest_elites: true,

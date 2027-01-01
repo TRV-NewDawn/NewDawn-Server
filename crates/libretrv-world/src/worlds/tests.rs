@@ -70,11 +70,37 @@ fn builtin_recipes_make_worlds() {
         assert_eq!((recipe.version, recipe.tier), (RECIPE_VERSION, tier));
         // The official world's grid and list: the sea ring at 30, players on ring 8.
         let data = official::AdventureWorlds::builtin();
-        assert_eq!(recipe.zones.len(), data.zones(tier).count(), "{tier}");
-        assert_eq!((recipe.hex_size, recipe.jitter_factor), ([115.0; 2], 0.85));
-        assert_eq!((recipe.noise_scale, recipe.ring_random), ([300.0; 2], true));
-        assert_eq!(recipe.zones[0].rule, ZoneRule::new(Placement::Ring, 30, 30));
-        assert_eq!(recipe.layout().cell_seeds, CellSeeds::Integer);
+        let official = Recipe::of(tier, 5).unwrap();
+        assert_eq!(official.zones.len(), data.zones(tier).count(), "{tier}");
+        assert_eq!(official.noise_scale, [300.0; 2]);
+        assert_eq!(
+            official.zones[0].rule,
+            ZoneRule::new(Placement::Ring, 30, 30)
+        );
+        // The newest keeps its cells and the land of its list, in wider patches, twice as far and
+        // without its rings but the sea's; a sea of the Lost Isles is added where its starts would
+        // stand alone.
+        for recipe in [&official, &recipe] {
+            assert_eq!((recipe.hex_size, recipe.jitter_factor), ([115.0; 2], 0.85));
+            assert!(recipe.ring_random);
+            assert_eq!(recipe.layout().cell_seeds, CellSeeds::Integer);
+        }
+        assert!(recipe.noise_scale[0] >= 1_000.0, "{tier}");
+        assert_eq!(recipe.zones[0].rule, ZoneRule::new(Placement::Ring, 60, 60));
+        let lands = |recipe: &Recipe| -> BTreeSet<String> {
+            let zones = recipe
+                .zones
+                .iter()
+                .filter(|zone| zone.role != ZoneRole::Edge);
+            zones.map(|zone| zone.biome_path()).collect()
+        };
+        let (old, mut new) = (lands(&official), lands(&recipe));
+        if !old.contains("biome/pirate01") {
+            new.remove("biome/pirate01");
+        }
+        assert_eq!(old, new, "{tier}");
+        let rings = (recipe.zones.iter()).filter(|zone| zone.rule.placement == Placement::Ring);
+        assert!(rings.clone().all(|zone| zone.role == ZoneRole::Edge));
     }
     assert_eq!(
         Recipe::of(ZoneLevel::NOVICE, RECIPE_VERSION + 1),
@@ -327,18 +353,19 @@ fn zone_takes_path_row() {
     assert_eq!(forest.row().ground.stone, Biome::Dino.row().ground.stone);
 }
 
+/// The official layout, which version 5 keeps: every world's arrival on the eighth ring.
 #[test]
 fn players_arrive_on_ring_8() {
     let mut drawn = BTreeSet::new();
     for tier in ZoneLevel::all() {
-        let recipe = Recipe::newest(tier);
+        let recipe = Recipe::of(tier, 5).unwrap();
         for seed in SEEDS.into_iter().chain(1000..1010) {
             let hex = recipe.spawn_hex(seed);
             assert_eq!(hex.distance(Hex::ORIGIN), 8, "{tier} seed {seed:#x}");
             drawn.insert((hex.q, hex.r));
             // The spawn lies in its hex's cell, a starting zone's.
             let [x, z] = recipe.spawn(seed);
-            let layout = TierWorld::new(tier, seed).layout().unwrap();
+            let layout = ZoneLayout::new(&recipe.layout(), seed);
             assert_eq!(layout.cell_at(x, z), hex);
             let zone = &recipe.zones[layout.zone_at(x, z).unwrap()];
             assert_eq!(
@@ -351,6 +378,7 @@ fn players_arrive_on_ring_8() {
     assert_eq!(drawn.len(), 6);
 }
 
+/// The official layout, which version 5 keeps: rings about the middle that every world shares.
 #[test]
 fn sea_and_featured_biome_ring() {
     // Novice's highlands, Uber 3's Neon City, Uber 9's mixed eight.
@@ -360,7 +388,7 @@ fn sea_and_featured_biome_ring() {
         (12, None),
     ] {
         let tier = ZoneLevel::new(tier).unwrap();
-        let recipe = Recipe::newest(tier);
+        let recipe = Recipe::of(tier, 5).unwrap();
         for seed in SEEDS {
             let layout = ZoneLayout::new(&recipe.layout(), seed);
             let (mut ringed, mut featured_hexes) = (0, 0);
@@ -422,8 +450,10 @@ fn refuses_empty_recipe() {
         with(&|r| r.zones[0].rule = ZoneRule::new(Placement::Ring, 8, 8)),
         Err(RecipeError::Edge)
     );
-    // The starting hexes: none on the arrival ring, two on one hex, one not fixed.
-    assert_eq!(with(&|r| r.arrival_ring = Some(5)), Err(RecipeError::Start));
+    // The starting hexes: none on the arrival ring where the official layout has one, two on one
+    // hex, one not fixed.
+    let off_ring = |r: &mut Recipe| (r.version, r.arrival_ring) = (5, Some(5));
+    assert_eq!(with(&off_ring), Err(RecipeError::Start));
     let start = base
         .zones
         .iter()
@@ -513,7 +543,21 @@ fn tier_world_is_store_row() {
     }
     let world = TierWorld::new(ZoneLevel::new(5).unwrap(), 9);
     assert_eq!(world.recipe, RECIPE_VERSION);
-    assert_eq!(world.recipe().unwrap(), Recipe::newest(world.tier));
+    // The newest recipe with its map mended: the zones as they are, its starts moved, then the
+    // hexes that take another biome, each a zone on its own hex.
+    let (made, newest) = (world.recipe().unwrap(), Recipe::newest(world.tier));
+    let (listed, mended) = made.zones.split_at(newest.zones.len());
+    for (zone, new) in listed.iter().zip(&newest.zones) {
+        assert_eq!((zone.key(), zone.role), (new.key(), new.role));
+        assert!(zone.rule == new.rule || zone.role == ZoneRole::Start);
+    }
+    assert!(!mended.is_empty());
+    for zone in mended {
+        assert_eq!(
+            (zone.rule.placement, zone.role),
+            (Placement::Fixed, ZoneRole::Biome)
+        );
+    }
 }
 
 /// Uber 12's land is the turn's three biomes, a new trio every three hours. The recorded turns: 0
@@ -526,10 +570,14 @@ fn uber_12_biomes_take_turns() {
         let world = TierWorld::new(ZoneLevel::MAX, 7).made_at(at);
         let recipe = world.recipe().unwrap();
         recipe.validate().unwrap();
-        assert_eq!(recipe.zones.len(), 13);
-        let land = (recipe.zones.iter()).filter(|zone| zone.role == ZoneRole::Biome);
-        land.map(|zone| zone.key().replace("adventure/", ""))
-            .collect()
+        let land = (recipe.zones.iter()).filter(|zone| zone.rule.placement == Placement::Weighted);
+        let mut lands: Vec<String> = land
+            .map(|zone| zone.key().replace("adventure/", ""))
+            .collect();
+        // A sea of the Lost Isles where the turn has none.
+        let sea = lands.split_off(lands.len().min(3));
+        assert!(sea.is_empty() || sea == ["isletreasure"], "{sea:?}");
+        lands
     };
     for (turn, seen) in [
         (
@@ -604,4 +652,66 @@ fn tiers_get_own_seeds() {
         TierWorld::seed_for(42, ZoneLevel::NOVICE),
         TierWorld::seed_for(43, ZoneLevel::NOVICE)
     );
+}
+
+/// Who joins an adventure world arrives on any of its starts: those who come together on one,
+/// others later on another, and each comes back from a death to its own.
+#[test]
+fn players_arrive_on_any_start() {
+    use crate::adventure::AdventureGround;
+    use crate::test_rig::{account, flat_hub, palette, registry};
+    use crate::{
+        BlockCatalog, ClassCatalog, ColumnSet, ColumnTerrain, PlayerSeed, ShellTemplate,
+        WorldContent, WorldFactory, WorldSpec, events::SessionId,
+    };
+    use libretrv_store::Store;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let blocks = BlockCatalog::from_palette(&palette()).unwrap();
+    let classes = ClassCatalog::from_classes(&[crate::test_rig::class("knight")]).unwrap();
+    let content = Arc::new(WorldContent::new(blocks, classes));
+    let flat = flat_hub(&content.blocks);
+    let blocks = content.blocks.clone();
+    let factory = move |spec: &WorldSpec<'_>| {
+        let mut setup = flat.setup(spec)?;
+        if let Some(world) = spec.tier {
+            let ground = AdventureGround::new(world, ShellTemplate::blank())?;
+            let ground = ground.with_shrines(&crate::adventure::tests::made_up_pads());
+            let spawn = ground.spawn_column();
+            let entry = [crate::column_origin(spawn[0], spawn[1])];
+            let set = ColumnSet::adventure(ground, entry)?;
+            setup.generator = Box::new(ColumnTerrain::from_set(set, &blocks, spawn)?);
+        }
+        Ok(setup)
+    };
+    let mut registry = registry(content, factory);
+    let mut store = Store::open_in_memory().unwrap();
+    let level = ZoneLevel::new(0).unwrap();
+    let world = registry.tier_world(&mut store, level, 0, 4_242).unwrap();
+    let t0 = Instant::now();
+    registry.tick(t0);
+    let mut stood: HashMap<[i32; 2], usize> = HashMap::new();
+    for n in 1..=40u64 {
+        // Two a slot: they arrive together.
+        registry.tick(t0 + Duration::from_secs(n * 15 + 1));
+        let mut pair = Vec::new();
+        for session in [SessionId(2 * n), SessionId(2 * n + 1)] {
+            let seed = PlayerSeed::new(account(&mut store, session.0));
+            registry.join(&mut store, world, session, seed).unwrap();
+            let instance = registry.instance(world).unwrap();
+            let at = instance.sim.players[&session].position;
+            assert_eq!(
+                instance.arrival_of(session),
+                Some(at),
+                "it comes back there"
+            );
+            pair.push([at.x.floor() as i32, at.z.floor() as i32]);
+        }
+        assert_eq!(pair[0], pair[1], "friends arrive together");
+        *stood.entry(pair[0]).or_default() += 1;
+    }
+    assert!(stood.len() >= 5, "{stood:?}");
+    assert!(stood.values().all(|&times| times <= 16), "{stood:?}");
 }

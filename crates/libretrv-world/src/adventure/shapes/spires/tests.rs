@@ -8,7 +8,6 @@ use crate::adventure::shapes::harness::fixture::PathRows;
 use crate::adventure::shapes::harness::metrics::Metrics;
 use crate::adventure::shapes::harness::sample::{BLOCK_COLUMNS, Run, Sample};
 use crate::adventure::shapes::harness::{self, Extra};
-use crate::adventure::tests::ground;
 use crate::block_kinds::liquid;
 use crate::zones::Hex;
 
@@ -488,12 +487,22 @@ fn the_forbidden_spires_match_the_capture() {
 /// the warped outline, which this reads in straight lines (with slack for the outline).
 const DRY_BY_OTHERS: i32 = 5;
 
-/// The water keeps off other paths' ground. No water column has another path's within
+/// The water of a club's spires, which the worlds' one relief has no part in, keeps off other
+/// paths' ground. No water column has another path's within
 /// [`DRY_BY_OTHERS`] (none in the last 16 blocks before a border). The plain at the
 /// water's level still runs up to it, so no river runs into a neighbour's hill.
 #[test]
 fn water_avoids_other_paths() {
-    let g = ground(7, 11);
+    let data = crate::data::Data::builtin().clubs();
+    let hexes = (0..4).flat_map(|ring| Hex::ORIGIN.ring(ring));
+    let zones = hexes.filter(|hex| (hex.q + 2 * hex.r).rem_euclid(3) != 0);
+    let zones =
+        zones.map(|hex| crate::terraform::zone("scenario/objective/home/spires", hex).unwrap());
+    let club = crate::club_world::ClubTemplate::of(data, 2, false).unwrap();
+    let g = club.with_terraformed(zones).land(
+        crate::clubs::ClubId(11),
+        crate::columns::ShellTemplate::blank(),
+    );
     let (layout, zones) = (g.layout(), &g.recipe().zones);
     let row = |x: i32, z: i32| g.zone_at(x, z).map(|zone| zones[zone].row_name());
     let by_others = |x: i32, z: i32| {

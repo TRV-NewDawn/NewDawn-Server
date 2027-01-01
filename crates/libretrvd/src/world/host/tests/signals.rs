@@ -569,7 +569,8 @@ fn wild_plant_begin_moves_steps() {
     let instance = f.host.registry.instance(f.hub).unwrap();
     let ground = instance.adventure_ground().unwrap();
     let [sx, sz] = ground.spawn_column();
-    let wild = (0..24)
+    // Its lands are wide: the next that grows one may lie some thousand blocks off.
+    let wild = (0..80)
         .flat_map(|ring: i32| {
             let side = -ring..=ring;
             side.flat_map(move |a| [(a, -ring), (a, ring), (-ring, a), (ring, a)])

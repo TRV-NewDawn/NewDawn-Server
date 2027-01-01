@@ -422,7 +422,17 @@ impl AdventureGround {
         };
         let plug = plug.clamp(rules.large_plug.least, rules.large_plug.most);
         let placed = PlacedDungeon::new(Arc::clone(kit), layout, [x, 0, z]);
-        let placed = placed.with_class(KitClass::Large).on_sea(plug - 1);
+        let placed = placed.with_class(KitClass::Large);
+        let dry = || {
+            !self
+                .rings_of(&placed, &[2])
+                .iter()
+                .any(|&[x, z]| self.under_sea(x, z))
+        };
+        if self.sky.is_none() && self.on_the_relief(x, z) && dry() {
+            return Some(self.seated(placed)?.with_box_record());
+        }
+        let placed = placed.on_sea(plug - 1);
         Some(placed.with_whole_spans().with_box_record())
     }
 
@@ -516,12 +526,19 @@ impl AdventureGround {
                                 return None;
                             }
                         }
-                        let mut tops: Vec<i32> = (ring.into_iter())
-                            .map(|[x, z]| self.sea_top(x, z))
-                            .collect();
-                        tops.sort_unstable();
-                        let top = *tops.get(tops.len() / 2)?;
-                        lair.on_sea(top).with_whole_spans()
+                        if self.on_the_relief(x, z)
+                            && !ring.iter().any(|&[x, z]| self.under_sea(x, z))
+                        {
+                            // On land of the one relief, which makes room for it.
+                            self.seated(lair)?
+                        } else {
+                            let mut tops: Vec<i32> = (ring.into_iter())
+                                .map(|[x, z]| self.sea_top(x, z))
+                                .collect();
+                            tops.sort_unstable();
+                            let top = *tops.get(tops.len() / 2)?;
+                            lair.on_sea(top).with_whole_spans()
+                        }
                     }
                 };
                 self.in_height(&lair).ok()?;

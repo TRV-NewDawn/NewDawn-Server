@@ -61,7 +61,7 @@ impl Shape for Shallows {
         let mut settled = Settled::plain(at.blended);
         // Within the column's heights: the conversion is exact.
         let own = self.field(at.x, at.z, 0.0).round() as i32;
-        if (self.pieces.band).holds(&at.ctx, at.x, at.z, settled.height, own) {
+        if !at.on_relief() && (self.pieces.band).holds(&at.ctx, at.x, at.z, settled.height, own) {
             settled.extra = BAND;
         }
         settled.liquid = self.pieces.sea.over(settled.height);

@@ -365,7 +365,7 @@ impl Shape for Undead {
         let (x, z, top) = (at.x, at.z, settled.height);
         // Within the column's heights: the conversion is exact.
         let own = self.field(x, z, 0.0).round() as i32;
-        if (self.pieces.band).holds(&at.ctx, x, z, top, own) {
+        if !at.on_relief() && (self.pieces.band).holds(&at.ctx, x, z, top, own) {
             settled.extra = BAND;
         } else if top < self.pieces.sea.level
             && at.plateau >= 1.0

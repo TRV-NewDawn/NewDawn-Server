@@ -291,6 +291,7 @@ pub(super) fn points(
     let (data, recipe) = (Data::builtin(), g.recipe());
     let [sx, sz] = g.spawn_column();
     let laying = crate::spawner::Laying {
+        starts: &[],
         seed: u64::from(seed),
         spawn: [
             sx as f32 + 0.5,
@@ -1132,6 +1133,7 @@ fn mana_rows(g: &AdventureGround, report: &mut Report) {
     let recipe = g.recipe();
     let [sx, sz] = g.spawn_column();
     let laying = crate::spawner::Laying {
+        starts: &[],
         seed: u64::from(SEED),
         spawn: [
             sx as f32 + 0.5,

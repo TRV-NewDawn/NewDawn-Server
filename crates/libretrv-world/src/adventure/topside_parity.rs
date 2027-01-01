@@ -327,6 +327,7 @@ fn count_points(count: &mut Count, g: &AdventureGround, land: Biome) {
     };
     let search = |_| Some(14.0);
     let laying = crate::spawner::Laying {
+        starts: &[],
         seed: u64::from(g.world().seed),
         spawn: [0.0, 0.0, 0.0],
         level: LEVEL,

@@ -20,17 +20,17 @@ candy01:
     strata_rule_pct:      {official: 99.2, min: 99}                 # the strata's colour by y and the ground (1.2)
     wet_pct:              {official: 0.07, max: 0.5}                # no liquid of its own (1.4)
   full:
-    h_q05_25_50_75_95:    {official: [92, 98, 106, 117, 127], tol: [6, 4, 5, 6, 8]}
-    h_sd:                 {official: 13.1, tol: 3}
+    h_q05_25_50_75_95:    {official: [92, 98, 106, 117, 127], relief: [63, 77, 90, 102, 116], tol: [3, 3, 4, 4, 5]}
+    h_sd:                 {official: 13.1, relief: 16.4, tol: 2}
     flat_pct:             {official: 35.1, tol: 8}
     slope_0_pct:          {official: 64.3, tol: 6}
     cliff_pairs_ge4_pct:  {official: 1.27, tol: 0.5}
-    cave_pct:             {official: 32.9, tol: 6}
-    cave_floor_roof_gap_q50: {official: [79, 95, 13], tol: [3, 4, 3]}
+    cave_pct:             {official: 32.9, relief: 15.8, tol: 2}
+    cave_floor_roof_gap_q50: {official: [79, 95, 13], relief: [64, 80, 15], tol: [3, 3, 2]}
     lake_mask_roofed_pct: {official: [0.1, 0.1], max: 0.1}
     peaks_ge140_per_100k: {official: 2.3, max: 6}
     covered_pct:          {official: 23.9, tol: 6, note: "the cave band"}
-    corr_length:          {official: 34.5, range: [24, 48]}
+    corr_length:          {official: 34.5, range: [24, 48], pending: "nothing to measure on the one relief"}
     slope_mean:           {official: 0.94, tol: 0.25, pending: lots}
     overhang_edge_pct:    {official: 3.19, tol: 1.5, pending: lots}
     mat_surface.2:7:      {official: 89.5, tol: 6, pending: lots}
@@ -44,17 +44,17 @@ candy02:
     strata_rule_pct:      {official: 99.7, min: 99}
     wet_pct:              {official: 0.03, max: 0.5}
   full:
-    h_q05_25_50_75_95:    {official: [84, 93, 94, 99, 111], tol: [5, 2, 2, 4, 5]}
-    h_sd:                 {official: 7.5, tol: 2}
+    h_q05_25_50_75_95:    {official: [84, 93, 94, 99, 111], relief: [71, 74, 81, 93, 113], tol: [3, 3, 3, 4, 5]}
+    h_sd:                 {official: 7.5, relief: 13.4, tol: 2}
     flat_pct:             {official: 54.8, tol: 8}
     slope_0_pct:          {official: 79.2, tol: 6}
-    cliff_pairs_ge4_pct:  {official: 2.41, tol: 0.8}
-    cave_pct:             {official: 27.8, tol: 6}
-    cave_floor_roof_gap_q50: {official: [77, 88, 10], tol: [3, 4, 3]}
+    cliff_pairs_ge4_pct:  {official: 2.41, relief: 1.6, tol: 2}
+    cave_pct:             {official: 27.8, relief: 10.5, tol: 2}
+    cave_floor_roof_gap_q50: {official: [77, 88, 10], relief: [64, 81, 14], tol: [3, 3, 2]}
     lake_mask_roofed_pct: {official: [0.0, 0.0], max: 0.1}
     peaks_ge140_per_100k: {official: 0.0, max: 1}
     covered_pct:          {official: 16.4, tol: 6, note: "the cave band; metrics.py 17.5 with the lots"}
-    corr_length:          {official: 18.6, range: [13, 26]}
+    corr_length:          {official: 18.6, range: [13, 26], pending: "nothing to measure on the one relief"}
     slope_mean:           {official: 0.84, tol: 0.25, pending: lots}
     overhang_edge_pct:    {official: 3.32, tol: 1.5, pending: lots}
     mat_surface.2:7:      {official: 84.2, tol: 6, pending: lots}
@@ -69,7 +69,7 @@ candy03:
     chocolate_at_100_pct: {official: 99.0, min: 99.9, note: "the lakes: chocolate at y 100 (1.4; the rest placed liquids)"}
     frost_under_108_pct:  {official: 0.0, max: 0, note: "frosting on grass of 108 or higher (2.3)"}
   full:
-    h_q05_25_50_75_95:    {official: [99, 103, 105, 112, 118], tol: [3, 2, 2, 4, 4]}
+    h_q05_25_50_75_95:    {official: [99, 103, 105, 112, 118], relief: [84, 101, 104, 109, 117], tol: [3, 4, 4, 4, 5]}
     h_sd:                 {official: 8.4, tol: 2}
     flat_pct:             {official: 54.4, tol: 8}
     slope_0_pct:          {official: 79.3, tol: 6}
@@ -79,12 +79,12 @@ candy03:
     lake_mask_roofed_pct: {official: [15.4, 3.3], tol: [4, 2]}
     lake_roof_q50:        {official: 110, tol: 2}
     lakes_ge30_per_100k:  {official: 16.8, tol: 6}
-    lake_area_q50:        {official: 564, tol: 250}
+    lake_area_q50:        {official: 564, relief: 279, tol: 11}
     peaks_ge140_per_100k: {official: 3.5, range: [1.5, 6]}
     peak_tops:            {official: [150, 160], range: [145, 165]}
     frost_h118_top_pct:   {official: [75.7, 10.7], tol: [10, 4]}
     liquid_kinds.80:      {official: 97.5, min: 90}
-    corr_length:          {official: 40.6, range: [28, 57]}
+    corr_length:          {official: 40.6, relief: 27.5, tol: 2}
     covered_pct:          {official: 5.18, tol: 2, pending: lots, note: "the lakes' roofs leave gaps of 9-16, most under 12: the rest is decorations"}
     slope_mean:           {official: 0.72, tol: 0.25, pending: lots}
     overhang_edge_pct:    {official: 2.57, tol: 1.5, pending: lots}
