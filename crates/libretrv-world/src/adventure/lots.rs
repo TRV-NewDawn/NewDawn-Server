@@ -1,8 +1,9 @@
 //! Cornerstone lots in an adventure world's ground: the map columns
 //! its plots stand on ([`crate::PlotSpec`]), each a pit filled with the cornerstone base.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::cell::Cell as Flag;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use libretrv_content::kiwi::Cell;
 use serde::Deserialize;
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use super::dungeons::CLEAR_MARGIN;
 use super::shapes::GroundCtx;
 use super::underground::unit;
-use super::{AdventureGround, PLATEAU_RADIUS, PLATEAU_RAMP, solid};
+use super::{AdventureGround, PLATEAU_RADIUS, PLATEAU_RAMP, PointMap, solid};
 use crate::columns::{COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::cornerstone::PlotSpec;
 use crate::data::Data;
@@ -150,12 +151,37 @@ pub(super) struct Lot {
     pub(super) facing: u8,
 }
 
-/// The lots of a ground by their columns' origins, and the digest of their version and the shares
-/// drawn with.
+/// Which map columns of a ground may hold a lot: for most of them one draw tells that they do not.
+#[derive(Debug, Default)]
+enum Sites {
+    /// None.
+    #[default]
+    None,
+    /// Those of an air world, all found.
+    Found(PointMap<(i32, i32), Lot>),
+    /// A land world's: per zone the threshold its draws lie under, and the highest of them.
+    Land(Vec<f64>, f64),
+    /// A gem world's: its rules, per zone the thresholds of a dry ring and of a wet one, and the
+    /// highest.
+    Gem(&'static LotRules, Vec<[f64; 2]>, f64),
+    /// An island world's: its rules, and the highest threshold off its lattices.
+    Island(&'static IslandLots, f64),
+}
+
+/// The lots of a ground, and the digest of their version and the shares drawn with. Whether a map
+/// column holds one is found out when it is first asked for, and kept: a world has thousands.
 #[derive(Debug, Default)]
 pub(super) struct Lots {
-    by_origin: BTreeMap<[i32; 2], Lot>,
+    sites: Sites,
+    /// The lots found out on their ground so far; a gem world's, before their neighbours are read.
+    tried: Mutex<PointMap<(i32, i32), Option<Lot>>>,
+    found: Mutex<PointMap<(i32, i32), Option<Lot>>>,
     digest: Option<u64>,
+}
+
+thread_local! {
+    /// Whether the thread finds out a lot: the ground it reads then is one without lots.
+    static FINDING: Flag<bool> = const { Flag::new(false) };
 }
 
 impl Lots {
@@ -198,60 +224,46 @@ impl AdventureGround {
             fnv(&mut digest, &share.to_bits().to_le_bytes());
         }
         let thresholds: Vec<f64> = shares.iter().map(|&share| threshold(share)).collect();
-        let (mut low, mut high) = self.lot_area(|zone| shares[zone] > 0.0);
-        // The Sky Realm's zones run on without end: its lots lie within its reach of the spawn.
-        if self.sky.is_some() {
+        let most = thresholds.iter().fold(0.0, |a: f64, &b| a.max(b));
+        let sky = self.sky.clone();
+        self.lots = Arc::new(Lots {
+            sites: Sites::Land(thresholds, most),
+            digest: Some(digest),
+            ..Lots::default()
+        });
+        // The Sky Realm's ground holds its lots' floors, so that they are all found at once. Its
+        // zones run on without end: its lots lie within its reach of the spawn.
+        if let Some(sky) = sky {
             let reach = self
                 .sky_slabs()
                 .map(|slab| slab.lot_reach)
                 .max()
                 .unwrap_or(0) as f32;
             let spawn = self.spawn.map(|v| v as f32);
-            low = [spawn[0] - reach, spawn[1] - reach];
-            high = [spawn[0] + reach, spawn[1] + reach];
-        }
-        // Within the zones' few rings: the conversions are exact after the floor.
-        let [low, high] = [low, high].map(|at| at.map(|v| column_origin(v.floor() as i32, 0)[0]));
-        let most = thresholds.iter().fold(0.0, |a: f64, &b| a.max(b));
-        let mut drawn = HashMap::new();
-        for x in (low[0]..=high[0]).step_by(COLUMN_EDGE as usize) {
-            for z in (low[1]..=high[1]).step_by(COLUMN_EDGE as usize) {
-                if let Some(draw) = self.lot_draw([x, z], &thresholds, most) {
-                    drawn.insert([x, z], draw);
-                }
-            }
-        }
-        let beside = |[x, z]: [i32; 2]| {
-            let e = COLUMN_EDGE;
-            [[x - e, z], [x + e, z], [x, z - e], [x, z + e]]
-        };
-        let kept: Vec<[i32; 2]> = (drawn.iter())
-            .filter(|&(&origin, draw)| {
-                beside(origin)
-                    .iter()
-                    .all(|n| drawn.get(n).is_none_or(|other| other > draw))
-            })
-            .map(|(&origin, _)| origin)
-            .collect();
-        self.draw_dungeons(kept.len());
-        let lots = share_out(&kept, |&origin| Some((origin, self.lot_at(origin)?)));
-        let by_origin: BTreeMap<[i32; 2], Lot> = lots.into_iter().flatten().collect();
-        if let Some(sky) = &self.sky {
-            let floors = by_origin.iter().map(|(&at, lot)| (at, lot.floor)).collect();
+            let origins = self.lot_sites((spawn.map(|v| v - reach), spawn.map(|v| v + reach)));
+            self.draw_dungeons(origins.len());
+            let lots = share_out(&origins, |&origin| Some((origin, self.lot_at(origin)?)));
+            let lots: Vec<([i32; 2], Lot)> = lots.into_iter().flatten().collect();
+            let floors = lots.iter().map(|&(at, lot)| (at, lot.floor)).collect();
             self.sky = Some(Arc::new(
-                super::sky::SkyGround::clone(sky).with_lots(floors),
+                super::sky::SkyGround::clone(&sky).with_lots(floors),
             ));
+            self.lots = Arc::new(Lots {
+                sites: Sites::Found(
+                    lots.into_iter()
+                        .map(|([x, z], lot)| ((x, z), lot))
+                        .collect(),
+                ),
+                digest: Some(digest),
+                ..Lots::default()
+            });
         }
-        self.lots = Arc::new(Lots {
-            by_origin,
-            digest: Some(digest),
-        });
         self.forget();
         self
     }
 
     /// The ground with a gem world's lots by `rules`.
-    fn with_gem_lots(mut self, rules: &LotRules) -> Self {
+    fn with_gem_lots(mut self, rules: &'static LotRules) -> Self {
         let shares: Vec<[f64; 2]> = (self.recipe.zones.iter())
             .map(|zone| {
                 (zone.layers.iter())
@@ -265,91 +277,21 @@ impl AdventureGround {
         let thresholds: Vec<[f64; 2]> = (shares.iter())
             .map(|pair| pair.map(|share| kept_threshold(share, GEM_NEIGHBOURS)))
             .collect();
-        let (low, high) = self.lot_area(|zone| shares[zone].iter().any(|&share| share > 0.0));
-        let [low, high] = [low, high].map(|at| at.map(|v| column_origin(v.floor() as i32, 0)[0]));
-        let middle = COLUMN_EDGE / 2;
         let most = thresholds.iter().flatten().fold(0.0, |a: f64, &b| a.max(b));
-        let mut candidates = Vec::new();
-        for x in (low[0]..=high[0]).step_by(COLUMN_EDGE as usize) {
-            for z in (low[1]..=high[1]).step_by(COLUMN_EDGE as usize) {
-                let draw = unit(mix(
-                    self.seed ^ mix(0x10_7501 ^ mix((x as u64) ^ mix(z as u64)))
-                ));
-                if draw >= most {
-                    continue;
-                }
-                let Some(zone) = self.zone_at(x + middle, z + middle) else {
-                    continue;
-                };
-                let [dry, wet] = thresholds[zone];
-                if draw < dry.max(wet) {
-                    candidates.push(([x, z], thresholds[zone], draw));
-                }
-            }
-        }
-        self.draw_dungeons(candidates.len());
-        let lots = share_out(&candidates, |&(origin, thresholds, draw)| {
-            let lot = self.gem_lot_at(origin, rules, thresholds, draw)?;
-            Some((origin, (draw, lot)))
-        });
-        let drawn: HashMap<[i32; 2], (f64, Lot)> = lots.into_iter().flatten().collect();
-        let e = COLUMN_EDGE;
-        let around = |[x, z]: [i32; 2]| {
-            [-e, 0, e]
-                .into_iter()
-                .flat_map(move |dx| [-e, 0, e].map(|dz| [x + dx, z + dz]))
-                .filter(move |&at| at != [x, z])
-        };
-        let by_origin = (drawn.iter())
-            .filter(|&(&origin, &(draw, _))| {
-                around(origin).all(|n| drawn.get(&n).is_none_or(|&(other, _)| other > draw))
-            })
-            .map(|(&origin, &(_, lot))| (origin, lot))
-            .collect();
         self.lots = Arc::new(Lots {
-            by_origin,
+            sites: Sites::Gem(rules, thresholds, most),
             digest: Some(digest),
+            ..Lots::default()
         });
         self.forget();
         self
     }
 
     /// The ground with an island world's lots by `rules`.
-    fn with_island_lots(mut self, rules: &IslandLots) -> Self {
-        let Some(sky) = self.sky.clone() else {
-            return self;
-        };
-        let land = sky.land();
+    fn with_island_lots(mut self, rules: &'static IslandLots) -> Self {
         let mut digest = FNV_START;
         fnv(&mut digest, &ISLAND_LOTS_VERSION.to_le_bytes());
         fnv(&mut digest, format!("{rules:?}").as_bytes());
-        let listed = |zone: usize| {
-            let layers = self.recipe.zones[zone].layers.iter();
-            layers
-                .filter(|layer| rules.layers.contains_key(**layer))
-                .count()
-                > 0
-        };
-        let (low, high) = self.lot_area(listed);
-        let [low, high] = [low, high].map(|at| at.map(|v| column_origin(v.floor() as i32, 0)[0]));
-        let (e, middle) = (COLUMN_EDGE, COLUMN_EDGE / 2);
-        // The row of the map column at `[x, z]`: its middle's ground's, in its zone's layer.
-        let row_at = |[x, z]: [i32; 2]| {
-            let ground = land.ground_at(x + middle, z + middle)?;
-            let zone = self.hosts[ground];
-            let biome = land.biome_at(x + middle, z + middle)?;
-            let layers = self.recipe.zones[zone].layers.iter();
-            layers
-                .filter_map(|layer| rules.layers.get(*layer))
-                .find_map(|layer| {
-                    let rows = if ground == zone {
-                        &layer.rows
-                    } else {
-                        &layer.alt
-                    };
-                    rows.get(biome.name())
-                })
-        };
         // The highest draw a map column off the lattices may be a lot under: no other's row is read.
         let rows = rules
             .layers
@@ -358,55 +300,49 @@ impl AdventureGround {
         let most = rows
             .filter(|row| !row.lattice)
             .fold(0.0, |most: f64, row| most.max(threshold(row.share)));
-        let mut drawn: HashMap<[i32; 2], (f64, bool)> = HashMap::new();
-        for x in (low[0]..=high[0]).step_by(COLUMN_EDGE as usize) {
-            for z in (low[1]..=high[1]).step_by(COLUMN_EDGE as usize) {
-                let draw = unit(mix(
-                    self.seed ^ mix(0x10_7502 ^ mix((x as u64) ^ mix(z as u64)))
-                ));
-                let (i, j) = (x.div_euclid(e), z.div_euclid(e));
-                let on = j.rem_euclid(2) == 0 && (i + j.div_euclid(2)).rem_euclid(2) == 0;
-                if draw >= most && !on {
-                    continue;
-                }
-                let Some(row) = row_at([x, z]) else {
-                    continue;
-                };
-                let under = if row.lattice {
-                    on && draw < row.share
-                } else {
-                    draw < threshold(row.share)
-                };
-                if under {
-                    drawn.insert([x, z], (draw, row.lattice));
-                }
-            }
-        }
-        let beside = |[x, z]: [i32; 2]| [[x - e, z], [x + e, z], [x, z - e], [x, z + e]];
-        let kept: Vec<[i32; 2]> = (drawn.iter())
-            .filter(|&(&origin, &(draw, lattice))| {
-                lattice
-                    || beside(origin)
-                        .iter()
-                        .all(|n| drawn.get(n).is_none_or(|o| o.0 > draw))
-            })
-            .map(|(&origin, _)| origin)
-            .collect();
-        self.draw_dungeons(kept.len());
-        let lots = share_out(&kept, |&origin| {
-            Some((origin, self.island_lot_at(&sky, origin, row_at(origin)?)?))
-        });
-        let by_origin: BTreeMap<[i32; 2], Lot> = lots.into_iter().flatten().collect();
-        let floors = by_origin.iter().map(|(&at, lot)| (at, lot.floor)).collect();
-        self.sky = Some(Arc::new(
-            super::sky::SkyGround::clone(&sky).with_lots(floors),
-        ));
         self.lots = Arc::new(Lots {
-            by_origin,
+            sites: Sites::Island(rules, most),
             digest: Some(digest),
+            ..Lots::default()
         });
         self.forget();
         self
+    }
+
+    /// The draw of an island world's map column at `origin` where it lies under its row's share,
+    /// and that row, its middle's ground's in its zone's layer ([`IslandRow`]).
+    fn island_site(&self, [x, z]: [i32; 2]) -> Option<(f64, &'static IslandRow)> {
+        let Sites::Island(rules, most) = self.lots.sites else {
+            return None;
+        };
+        let (e, middle) = (COLUMN_EDGE, COLUMN_EDGE / 2);
+        let draw = unit(mix(
+            self.seed ^ mix(0x10_7502 ^ mix((x as u64) ^ mix(z as u64)))
+        ));
+        let (i, j) = (x.div_euclid(e), z.div_euclid(e));
+        let on = j.rem_euclid(2) == 0 && (i + j.div_euclid(2)).rem_euclid(2) == 0;
+        if draw >= most && !on {
+            return None;
+        }
+        let land = self.sky.as_ref()?.land();
+        let ground = land.ground_at(x + middle, z + middle)?;
+        let zone = self.hosts[ground];
+        let biome = land.biome_at(x + middle, z + middle)?;
+        let layers = self.recipe.zones[zone].layers.iter();
+        let row = (layers.filter_map(|layer| rules.layers.get(*layer))).find_map(|layer| {
+            let rows = if ground == zone {
+                &layer.rows
+            } else {
+                &layer.alt
+            };
+            rows.get(biome.name())
+        })?;
+        let under = if row.lattice {
+            on && draw < row.share
+        } else {
+            draw < threshold(row.share)
+        };
+        under.then_some((draw, row))
     }
 
     /// The lot of the map column at `origin` in an island world by `row`.
@@ -540,28 +476,197 @@ impl AdventureGround {
         (low, high)
     }
 
-    /// The plots of its lots, by their columns' origins.
+    /// The plots of its lots, by their columns' origins: finds out every lot of the world.
     #[must_use]
     pub fn plots(&self) -> Vec<PlotSpec> {
-        self.lots
-            .by_origin
-            .iter()
-            .map(|(&origin, lot)| PlotSpec {
-                origin,
-                floor: lot.floor,
-                facing: lot.facing,
-            })
-            .collect()
+        let mut origins: Vec<[i32; 2]> = match &self.lots.sites {
+            Sites::None => Vec::new(),
+            Sites::Found(lots) => lots.keys().map(|&(x, z)| [x, z]).collect(),
+            Sites::Land(thresholds, _) => {
+                self.lot_sites(self.lot_area(|zone| thresholds[zone] > 0.0))
+            }
+            Sites::Gem(_, thresholds, _) => self
+                .lot_sites(self.lot_area(|zone| thresholds[zone].iter().any(|&share| share > 0.0))),
+            Sites::Island(rules, _) => {
+                let listed = |zone: usize| {
+                    let mut layers = self.recipe.zones[zone].layers.iter();
+                    layers.any(|layer| rules.layers.contains_key(*layer))
+                };
+                self.lot_sites(self.lot_area(listed))
+            }
+        };
+        origins.sort_unstable();
+        let plots = share_out(&origins, |&origin| self.plot_at(origin));
+        plots.into_iter().flatten().collect()
+    }
+
+    /// The map columns from `low` to `high` that may hold a lot, as their draws have it.
+    fn lot_sites(&self, (low, high): ([f32; 2], [f32; 2])) -> Vec<[i32; 2]> {
+        // Within the zones' few rings: the conversions are exact after the floor.
+        let [low, high] = [low, high].map(|at| at.map(|v| column_origin(v.floor() as i32, 0)[0]));
+        let rows: Vec<i32> = (low[0]..=high[0]).step_by(COLUMN_EDGE as usize).collect();
+        let found = share_out(&rows, |&x| {
+            let along = (low[1]..=high[1]).step_by(COLUMN_EDGE as usize);
+            along
+                .map(|z| [x, z])
+                .filter(|&at| self.lot_site(at))
+                .collect::<Vec<_>>()
+        });
+        found.into_iter().flatten().collect()
+    }
+
+    /// Whether the map column at `origin` may hold a lot: its draw lies under its zone's threshold,
+    /// and in a land world under those of the columns beside it.
+    fn lot_site(&self, [x, z]: [i32; 2]) -> bool {
+        match &self.lots.sites {
+            Sites::None => false,
+            Sites::Found(lots) => lots.contains_key(&(x, z)),
+            Sites::Land(thresholds, most) => {
+                let Some(draw) = self.lot_draw([x, z], thresholds, *most) else {
+                    return false;
+                };
+                let e = COLUMN_EDGE;
+                let beside = [[x - e, z], [x + e, z], [x, z - e], [x, z + e]];
+                let over = |at: [i32; 2]| {
+                    self.lot_draw(at, thresholds, *most)
+                        .is_none_or(|other| other > draw)
+                };
+                beside.into_iter().all(over)
+            }
+            Sites::Gem(..) => self.gem_site([x, z]).is_some(),
+            Sites::Island(..) => {
+                let Some((draw, row)) = self.island_site([x, z]) else {
+                    return false;
+                };
+                let e = COLUMN_EDGE;
+                let beside = [[x - e, z], [x + e, z], [x, z - e], [x, z + e]];
+                let over =
+                    |at: [i32; 2]| self.island_site(at).is_none_or(|(other, _)| other > draw);
+                row.lattice || beside.into_iter().all(over)
+            }
+        }
+    }
+
+    /// The draw of a gem world's map column at `origin` where it lies under one of its zone's
+    /// thresholds, with those.
+    fn gem_site(&self, [x, z]: [i32; 2]) -> Option<([f64; 2], f64)> {
+        let Sites::Gem(_, thresholds, most) = &self.lots.sites else {
+            return None;
+        };
+        let draw = unit(mix(
+            self.seed ^ mix(0x10_7501 ^ mix((x as u64) ^ mix(z as u64)))
+        ));
+        if draw >= *most {
+            return None;
+        }
+        let middle = COLUMN_EDGE / 2;
+        let own = thresholds[self.zone_at(x + middle, z + middle)?];
+        (draw < own[0].max(own[1])).then_some((own, draw))
+    }
+
+    /// The plot of the lot of the map column at `origin`, if it holds one.
+    #[must_use]
+    pub fn plot_at(&self, origin: [i32; 2]) -> Option<PlotSpec> {
+        let lot = self.lot_of(origin[0], origin[1])?;
+        Some(PlotSpec {
+            origin,
+            floor: lot.floor,
+            facing: lot.facing,
+        })
     }
 
     /// Whether it has no lot.
-    pub(super) fn plots_empty(&self) -> bool {
-        self.lots.by_origin.is_empty()
+    #[must_use]
+    pub fn plots_empty(&self) -> bool {
+        match &self.lots.sites {
+            Sites::None => true,
+            Sites::Found(lots) => lots.is_empty(),
+            Sites::Land(_, most) | Sites::Gem(_, _, most) => *most <= 0.0,
+            Sites::Island(rules, _) => rules.layers.is_empty(),
+        }
     }
 
     /// The lot whose column holds the block column `(x, z)`.
     pub(super) fn lot_of(&self, x: i32, z: i32) -> Option<Lot> {
-        self.lots.by_origin.get(&column_origin(x, z)).copied()
+        let [x, z] = column_origin(x, z);
+        let draws = match &self.lots.sites {
+            Sites::None => return None,
+            Sites::Found(lots) => return lots.get(&(x, z)).copied(),
+            // Most columns end here.
+            Sites::Land(_, most) => {
+                unit(mix(
+                    self.seed ^ mix(0x10_7500 ^ mix((x as u64) ^ mix(z as u64)))
+                )) < *most
+            }
+            Sites::Gem(_, _, most) => {
+                unit(mix(
+                    self.seed ^ mix(0x10_7501 ^ mix((x as u64) ^ mix(z as u64)))
+                )) < *most
+            }
+            Sites::Island(..) => true,
+        };
+        if !draws || FINDING.get() {
+            return None;
+        }
+        let kept = |lots: &Mutex<PointMap<(i32, i32), Option<Lot>>>| {
+            (lots.lock().unwrap_or_else(PoisonError::into_inner))
+                .get(&(x, z))
+                .copied()
+        };
+        if let Some(found) = kept(&self.lots.found) {
+            return found;
+        }
+        FINDING.set(true);
+        let lot = if let Some((_, draw)) = self.gem_site([x, z]) {
+            self.gem_lot_tried([x, z]).filter(|_| {
+                let e = COLUMN_EDGE;
+                let beside = [-e, 0, e]
+                    .into_iter()
+                    .flat_map(|dx| [-e, 0, e].map(|dz| [x + dx, z + dz]));
+                // Of two beside each other the one of the lower draw stays.
+                beside.filter(|&at| at != [x, z]).all(|at| {
+                    let lower = self.gem_site(at).is_some_and(|(_, other)| other <= draw);
+                    !lower || self.gem_lot_tried(at).is_none()
+                })
+            })
+        } else if self.lot_site([x, z]) {
+            match (self.island_site([x, z]), self.sky.as_ref()) {
+                (Some((_, row)), Some(sky)) => self.island_lot_at(sky, [x, z], row),
+                _ => self.lot_at([x, z]),
+            }
+        } else {
+            None
+        };
+        FINDING.set(false);
+        let mut found = self
+            .lots
+            .found
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        found.insert((x, z), lot);
+        lot
+    }
+
+    /// The lot of a gem world's map column at `origin` where its ground takes one, its neighbours'
+    /// not read.
+    fn gem_lot_tried(&self, [x, z]: [i32; 2]) -> Option<Lot> {
+        let (Some((thresholds, draw)), Sites::Gem(rules, ..)) =
+            (self.gem_site([x, z]), &self.lots.sites)
+        else {
+            return None;
+        };
+        let tried = || {
+            self.lots
+                .tried
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+        };
+        if let Some(&known) = tried().get(&(x, z)) {
+            return known;
+        }
+        let lot = self.gem_lot_at([x, z], rules, thresholds, draw);
+        tried().insert((x, z), lot);
+        lot
     }
 
     /// The cornerstone base, where the block column `(x, z)` holds a lot's at `y`.
@@ -616,8 +721,8 @@ impl AdventureGround {
         if dx * dx + dz * dz <= far * far {
             return false;
         }
-        // Off each dungeon's ramp, where the ground eases back to its floor.
         let last = COLUMN_EDGE - 1;
+        // Off each dungeon's ramp, where the ground eases back to its floor.
         let near = self.dungeons_by_column([x, z]);
         let shrines = self.shrines().iter().map(|shrine| &shrine.dungeon);
         let near_dungeon = near.iter().chain(shrines).any(|dungeon| {

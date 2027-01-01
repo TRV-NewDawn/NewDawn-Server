@@ -6,7 +6,6 @@ use libretrv_content::kiwi::Cell;
 
 use super::{LOT_BASE, LOT_DEPTH, Made, SkyGround, lift};
 use crate::adventure::{AdventureGround, Plant, holds_block};
-use crate::columns::column_origin;
 use crate::dungeons::{PlacedDungeon, Spot};
 
 impl AdventureGround {
@@ -20,8 +19,8 @@ impl AdventureGround {
         x: i32,
         z: i32,
     ) -> Made {
-        if let Some(&floor) = sky.lots.get(&column_origin(x, z)) {
-            carve_lot(&mut cells, &mut plant, &sky.natural(x, z), floor);
+        if let Some(lot) = self.lot_of(x, z) {
+            carve_lot(&mut cells, &mut plant, &sky.natural(x, z), lot.floor);
         }
         let shrines = self.shrine_column(x, z);
         if let Some(floor) = self.shrine_floor(x, z) {

@@ -421,46 +421,50 @@ impl Plots {
         areas: &[Protection],
         ids: &EntityIds,
     ) -> Self {
-        let mut plots = BTreeMap::new();
+        let mut plots = Self::default();
         for &spec in specs {
-            let off_grid = spec.origin.iter().any(|v| v.rem_euclid(LOT_EDGE) != 0);
-            let refusal = match spec.band() {
-                None => Some("out of range"),
-                Some(_) if off_grid => Some("off the grid"),
-                Some(_) if spec.facing > 3 => Some("facing no edge"),
-                Some(_) if !(0..COLUMN_HEIGHT).contains(&spec.floor) => {
-                    Some("its floor off the column")
-                }
-                Some(_) if plots.contains_key(&spec.origin) => Some("in another plot's column"),
-                Some(band) if areas.iter().any(|area| area.bounds.intersects(&band)) => {
-                    Some("touching a protected area")
-                }
-                Some(_) => None,
-            };
-            if let Some(refusal) = refusal {
-                warn!(%world, ?spec, refusal, "a plot is left out");
-                continue;
+            plots.add(world, spec, areas, ids);
+        }
+        plots
+    }
+
+    /// One plot more, as [`Plots::new`] takes them.
+    pub(crate) fn add(
+        &mut self,
+        world: WorldId,
+        spec: PlotSpec,
+        areas: &[Protection],
+        ids: &EntityIds,
+    ) {
+        let off_grid = spec.origin.iter().any(|v| v.rem_euclid(LOT_EDGE) != 0);
+        let refusal = match spec.band() {
+            None => Some("out of range"),
+            Some(_) if off_grid => Some("off the grid"),
+            Some(_) if spec.facing > 3 => Some("facing no edge"),
+            Some(_) if !(0..COLUMN_HEIGHT).contains(&spec.floor) => {
+                Some("its floor off the column")
             }
-            let (id, cornerstone) = (ids.next(), None);
-            plots.insert(
-                spec.origin,
-                Plot {
-                    id,
-                    spec,
-                    cornerstone,
-                    pocket: false,
-                },
-            );
+            Some(_) if self.by_origin.contains_key(&spec.origin) => {
+                Some("in another plot's column")
+            }
+            Some(band) if areas.iter().any(|area| area.bounds.intersects(&band)) => {
+                Some("touching a protected area")
+            }
+            Some(_) => None,
+        };
+        if let Some(refusal) = refusal {
+            warn!(%world, ?spec, refusal, "a plot is left out");
+            return;
         }
-        let by_id = plots
-            .values()
-            .map(|plot| (plot.id, plot.spec.origin))
-            .collect();
-        Self {
-            by_origin: plots,
-            by_id,
-            standing: BTreeMap::new(),
-        }
+        let (id, cornerstone) = (ids.next(), None);
+        self.by_id.insert(id, spec.origin);
+        let plot = Plot {
+            id,
+            spec,
+            cornerstone,
+            pocket: false,
+        };
+        self.by_origin.insert(spec.origin, plot);
     }
 
     /// The plot whose column holds `pos`.

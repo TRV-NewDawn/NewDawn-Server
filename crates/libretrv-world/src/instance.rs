@@ -955,11 +955,18 @@ impl Instance {
         // The config's plots, plus those of an adventure ground or the hub's generated ground on
         // their lots.
         let mut specs = config.plots.clone();
-        specs.extend(ground_of(&*generator).map_or_else(Vec::new, |ground| ground.plots()));
+        // An adventure world streaming its columns opens its lots with them
+        // ([`Instance::open_lots`]).
+        let opens_lots = config.column_views && config.stream.is_some();
+        let ground = ground_of(&*generator);
+        let lots_later = opens_lots && ground.is_some_and(|ground| !ground.plots_empty());
+        if !opens_lots {
+            specs.extend(ground.map_or_else(Vec::new, |ground| ground.plots()));
+        }
         specs.extend(hub_ground_of(&*generator).map_or_else(Vec::new, |hub| hub.plots()));
         // The corner is the pockets' alone (crate::pockets): a plot there is left out, and what was
         // built or placed there before stays in the store.
-        let corner = Corner::of(&config.bounds).filter(|_| !specs.is_empty());
+        let corner = Corner::of(&config.bounds).filter(|_| lots_later || !specs.is_empty());
         let hidden =
             |[x, z]: [i32; 2]| corner.is_some_and(|corner| corner.space_of(x, z) != Space::World);
         specs.retain(|spec| !hidden(spec.origin));
@@ -3204,6 +3211,35 @@ impl Instance {
             .filter_map(|id| self.take_object(id))
             .flat_map(|(_, events)| events)
             .collect()
+    }
+
+    /// The plots of the adventure ground's lots in the columns `origins`, which go to a player now:
+    /// each stands from then on.
+    pub(crate) fn open_lots(&mut self, origins: &[[i32; 2]]) {
+        if !self.keeps_views() || self.config.stream.is_none() {
+            return;
+        }
+        let Some(ground) = self
+            .adventure_ground()
+            .filter(|ground| !ground.plots_empty())
+        else {
+            return;
+        };
+        let new = origins
+            .iter()
+            .filter(|[x, z]| self.plots.at(BlockPos::new(*x, 0, *z)).is_none());
+        let specs: Vec<PlotSpec> = new.filter_map(|&origin| ground.plot_at(origin)).collect();
+        for spec in specs {
+            let [x, z] = spec.origin;
+            if !self
+                .sim
+                .corner
+                .is_some_and(|corner| corner.space_of(x, z) != Space::World)
+            {
+                self.plots
+                    .add(self.world.id, spec, &self.areas, &self.sim.ids);
+            }
+        }
     }
 
     /// [`WorldEvent::PlotShown`] for the player of `session` of each plot whose lot's origin

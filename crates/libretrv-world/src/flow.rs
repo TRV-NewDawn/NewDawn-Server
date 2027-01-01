@@ -813,6 +813,7 @@ impl Instance {
     /// ticks after. Once they ran out, it waits for the next ticks'
     /// ([`Instance::settle_waiting`]).
     pub(crate) fn settle_loaded(&mut self, origins: &[[i32; 2]]) {
+        self.open_lots(origins);
         let Some(ground) = self.adventure_ground() else {
             return;
         };
