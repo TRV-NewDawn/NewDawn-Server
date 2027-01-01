@@ -175,7 +175,7 @@ system service, `deploy/system-service.md` has the commands in order.
      secret_file: /etc/trvd/discord_client_secret
    ```
 
-   The [Discord bot](discord-bot.md) then finds that player by itself in `/player` without a name, when `api.feed.app` is
+   The Discord bot then finds that player by itself in `/player` without a name, when `api.feed.app` is
    its app.
 8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice

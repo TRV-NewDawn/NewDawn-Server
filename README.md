@@ -3,15 +3,16 @@
 # NewDawn-Server
 
 NewDawn-Server is the game server of New Dawn, an unofficial private server for the TRV PC client. It is a fork of
-[LibreTRV](https://github.com/RickSteadX/LibreTRV), to which it adds a website with player
-accounts and sign-ups, a larger admin panel, the files and sign-in for the launcher, and a Discord bot. Players start
-the unmodified client from a launch kit and log in through the game's own login window. It is meant for a few players on one Linux host. It
-ships no game assets: it reads the content it needs from your own game install, read-only.
+[LibreTRV](https://github.com/RickSteadX/LibreTRV), to which it adds a website with player accounts and sign-ups, a
+larger admin panel, and the files and sign-in for the launcher. Players start the unmodified client from a launch kit
+and log in through the game's own login window. It is meant for a few players on one Linux host. It ships no game
+assets: it reads the content it needs from your own game install, read-only.
 
 The other parts of New Dawn:
 
 - [NewDawn-Launcher](https://github.com/AallynReed/NewDawn-Launcher): installs the game, signs players in and starts it
 - [NewDawn-Client](https://github.com/AallynReed/NewDawn-Client): the New Dawn game client
+- [NewDawn-Bot](https://github.com/TRV-NewDawn/NewDawn-Bot): the Discord bot, which reads this server's HTTP API
 
 The programs, crates and settings keep their LibreTRV names, so that changes from LibreTRV can still be merged.
 

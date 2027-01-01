@@ -234,7 +234,7 @@ HTTP Basic. An app without a secret cannot, since anyone could ask in its name.
 ## What happens on the server
 
 `/api/v1/app/events` tells one app what happened: sign-ups, reports, bans, rare drops, the server's own state. It is for
-your own staff, such as [the Discord bot](runbooks/discord-bot.md), and off until `api.feed` in `trvd.yaml` names the app
+your own staff, such as the Discord bot, which has a repository of its own, and off until `api.feed` in `trvd.yaml` names the app
 and the kinds it gets:
 
 ```yaml

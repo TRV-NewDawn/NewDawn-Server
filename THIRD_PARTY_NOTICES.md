@@ -137,11 +137,6 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## Open Sans
-
-`crates/libretrv-discord/assets/OpenSans-Bold.ttf`, version 1.10. Digitized data copyright 2010-2011, Google Corporation.
-Licensed under the Apache License, Version 2.0, http://www.apache.org/licenses/LICENSE-2.0. Not changed.
-
 ## Chakra Petch and Barlow
 
 `crates/libretrv-admin/assets/*.woff2`, the Latin letters of Chakra Petch Bold, Barlow Regular and Barlow SemiBold. Copyright

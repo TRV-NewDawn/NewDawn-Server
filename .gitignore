@@ -8,12 +8,6 @@
 # content. Never commit.
 /server/
 
-# The Discord bot's configuration and secrets
-/deploy/discord-bot/bot.yaml
-/deploy/discord-bot/compose.yaml
-/deploy/discord-bot/discord_token
-/deploy/discord-bot/trove_secret
-
 # Local runtime state
 *.db
 *.db-wal

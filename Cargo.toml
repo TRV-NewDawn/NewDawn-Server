@@ -32,10 +32,8 @@ futures = "0.3"
 aes = "0.9"
 cfb-mode = "0.9"
 cipher = "0.5"
-ab_glyph = "0.2"
 flate2 = "1"
 tar = { version = "0.4", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png"] }
 # Compresses the frames sent: on a frame of a few messages half of the time flate2's default takes
 # at the same level, and fewer bytes. Pure Rust.
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
@@ -76,10 +74,6 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 rustls = { version = "0.23", default-features = false, features = ["prefer-post-quantum", "std", "tls12"] }
 # also trv-cdn's downloads from Glyph, which are plain HTTP
 ureq = { version = "3.6", default-features = false }
-
-# the Discord bot's gateway, over a rustls stream of its own
-tungstenite = "0.30"
-webpki-roots = "1"
 
 # networking and session tokens
 ipnet = { version = "2.12", features = ["serde"] }
