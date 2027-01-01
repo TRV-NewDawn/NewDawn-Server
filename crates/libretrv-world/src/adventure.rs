@@ -120,9 +120,15 @@ const VOLCANO_FOOT: f64 = 72.0;
 const SOIL_ROUND: f64 = 44.0;
 const SOIL_RING: [(f64, f64); 4] = [
     (1.0, 0.0),
-    (0.707_106_8, 0.707_106_8),
+    (
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
     (0.0, 1.0),
-    (-0.707_106_8, 0.707_106_8),
+    (
+        -std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
 ];
 
 /// The ice of frozen water.

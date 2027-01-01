@@ -135,10 +135,7 @@ impl<T> Squares<T> {
                 boxes.iter().map(|b| b[0][axis]).min(),
                 boxes.iter().map(|b| b[1][axis]).max(),
             );
-            (
-                low.unwrap_or(0),
-                high.map_or(-1, |high| high) - low.unwrap_or(0) + 1,
-            )
+            (low.unwrap_or(0), high.unwrap_or(-1) - low.unwrap_or(0) + 1)
         };
         let ((i0, long), (k0, wide)) = (end(0), end(1));
         let squares = |[low, high]: [[i32; 2]; 2]| {
@@ -510,12 +507,7 @@ impl Wear<'_> {
     /// Wears `heights` in `steps` steps, `pinned` cells staying: running water by the land it
     /// drains and the slope, solved from the sea up, then the soil's creep. The water looks for its
     /// way anew every `anew` steps, each as long as `pace` of the first wear's.
-    fn run(
-        &self,
-        heights: &mut Vec<f64>,
-        pinned: &[bool],
-        (steps, anew, pace): (usize, usize, f64),
-    ) {
+    fn run(&self, heights: &mut [f64], pinned: &[bool], (steps, anew, pace): (usize, usize, f64)) {
         let n = self.grid.side;
         // The drained land is told in cells of the map.
         let cells = (self.grid.cell / FOUND_ON).powi(2);
@@ -559,7 +551,7 @@ impl Wear<'_> {
                 heights[cell] =
                     (heights[cell] + pace * self.rise[cell] + worn * heights[to]) / (1.0 + worn);
             }
-            let before = heights.clone();
+            let before = heights.to_vec();
             for cell in 0..self.grid.len() {
                 if pinned[cell] || self.grid.on_edge(cell) {
                     continue;
@@ -956,11 +948,11 @@ impl Volcano {
         let bent = 9.0 * bends.at(self.shape ^ 1, dx, dz);
         (0..4).any(|n| {
             let turned = mix(self.shape ^ (n + 2));
-            if turned % 4 == 0 {
+            if turned.is_multiple_of(4) {
                 return false;
             }
             let (cos, sin) = detmath::turn((turned >> 40) as f64 / (1u64 << 24) as f64);
-            let side = if turned % 2 == 0 { 1.0 } else { -1.0 };
+            let side = if turned.is_multiple_of(2) { 1.0 } else { -1.0 };
             let (along, across) = (side * (dx * cos + dz * sin), dz * cos - dx * sin);
             along > 0.0 && (across + bent * smoothstep(out / 0.4)).abs() < 2.6 - 1.4 * out
         })
