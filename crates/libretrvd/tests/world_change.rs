@@ -1198,11 +1198,12 @@ async fn cooldown_goes_along() {
     })
     .await;
     let seen = std::time::Instant::now();
-    // The time told lies between what was left as the player `left` its world and what is now.
+    // The time told lies between what was left as the player `left` its world and what is now. The
+    // server counts from its tick, which may have begun before the ability did.
     let goes_on = |player: &Session, left: std::time::Instant| {
         let own = player.own_entity_id().unwrap();
         let told = cooldown_told(&tap, own, path);
-        let least = 60.0 - begun.elapsed().as_secs_f64();
+        let least = 60.0 - begun.elapsed().as_secs_f64() - 0.1;
         let most = 60.0 - left.duration_since(seen).as_secs_f64();
         assert!(
             matches!(told[..], [(told, 0)] if (least..=most).contains(&told)),

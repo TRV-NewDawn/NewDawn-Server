@@ -637,7 +637,8 @@ fn nothing_grows_in_the_corner() {
         let level = ZoneLevel::new(8).unwrap();
         worlds.push(TierWorld::adventure2(WorldKey::of(key).unwrap(), level, 14));
     }
-    let bounds = Aabb::from_corners([-8192, 0, -8192], [8191, 255, 8191]);
+    let (low, high) = libretrv_world::provisional::ADVENTURE_BOUNDS;
+    let bounds = Aabb::from_corners(low, high);
     let corner = Corner::of(&bounds).unwrap();
     for world in worlds {
         let ground = AdventureGround::new(world, crate::worlds::template()).unwrap();

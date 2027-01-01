@@ -38,6 +38,9 @@ fn generated() -> Harness {
     Harness::with_factory(Store::open_in_memory().unwrap(), content, factory)
 }
 
+/// Water and the Neon City's plasma, each still and flowing.
+const LIQUIDS: [u16; 4] = [19, 65, 70, 71];
+
 /// How far a player's map columns reach, in blocks.
 const RADIUS: u32 = 96;
 
@@ -125,10 +128,16 @@ fn generated_flows_settle_at_load() {
     } = settled(&mut t);
     assert!(!flowed.is_empty(), "the sea poured into {origin:?}");
     for &(pos, made, shown) in &flowed {
-        assert_eq!(made.kind, 0, "{pos:?} open in the ground");
-        assert!([19, 65].contains(&shown.kind), "{pos:?} water: {shown:?}");
+        // A still cell that pours on is told so in its data.
+        let open = made.kind == 0 || made.kind == shown.kind;
+        assert!(open, "{pos:?} open in the ground: {made:?}");
+        assert!(LIQUIDS.contains(&shown.kind), "{pos:?} a liquid: {shown:?}");
     }
-    assert!(flowed.iter().any(|(_, _, shown)| shown.kind == 65));
+    assert!(
+        flowed
+            .iter()
+            .any(|(_, _, shown)| [65, 71].contains(&shown.kind))
+    );
     let column = t.instance(world).column(origin, false).unwrap().unwrap();
     let column = decoded(&column.column);
     for &(pos, _, shown) in &flowed {

@@ -187,39 +187,49 @@ async fn player_walks_into_next_biome() {
         assert_eq!(unlit(column.clone()), unlit(made), "({x}, {z})");
     }
 
-    // The first border east of the spawn between zones of two biomes, as the client's layout
+    // The nearest border east, west, south or north of the spawn between zones of two biomes, as the client's layout
     // puts it, warped, on land.
     let layout = world.layout().unwrap();
-    let biome_at = |x: i32| {
+    let on = |[dx, dz]: [i32; 2], n: i32| [spawn[0] + dx * n, spawn[1] + dz * n];
+    let biome_at = |[x, z]: [i32; 2]| {
         let zone = layout
-            .warped_zone_at(x as f32 + 0.5, spawn[1] as f32 + 0.5)
+            .warped_zone_at(x as f32 + 0.5, z as f32 + 0.5)
             .unwrap();
         recipe.zones[zone].biome
     };
-    let land = |x: i32| ground.height(x, spawn[1]) > libretrv_world::adventure::SEA_LEVEL + 1;
-    let border = (spawn[0]..spawn[0] + 2_000)
-        .find(|&x| biome_at(x) != biome_at(x - 1) && land(x) && land(x - 1))
+    let land = |[x, z]: [i32; 2]| ground.height(x, z) > libretrv_world::adventure::SEA_LEVEL + 1;
+    let crosses = |way, n| {
+        let (before, after) = (on(way, n - 1), on(way, n));
+        biome_at(before) != biome_at(after) && land(before) && land(after)
+    };
+    let ways = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    let (border, way) = ways
+        .into_iter()
+        .filter_map(|way| Some(((1..3_000).find(|&n| crosses(way, n))?, way)))
+        .min()
         .unwrap();
-    // A walk east past it, at a run's speed; columns come with the movement ticks.
+    // A walk past it, at a run's speed; columns come with the movement ticks.
     let height = ground.height(spawn[0], spawn[1]) as f32 + 1.0;
     let (mut streamed, mut plots) = (Vec::new(), Vec::new());
     let end = border + 48;
-    let mut x = spawn[0];
-    while x <= end {
+    let mut gone = 0;
+    while gone <= end {
+        let [x, z] = on(way, gone);
         let step = Movement {
-            position: Vec3::new(x as f32 + 0.5, height, spawn[1] as f32 + 0.5),
-            velocity: Vec3::new(8.0, 0.0, 0.0),
+            position: Vec3::new(x as f32 + 0.5, height, z as f32 + 0.5),
+            velocity: Vec3::new(8.0 * way[0] as f32, 0.0, 8.0 * way[1] as f32),
         };
         player.send_movement(&step).await.unwrap();
         let deadline = tokio::time::Instant::now() + Duration::from_millis(150);
         let events = drain_until(&mut player, deadline).await;
         streamed.extend(columns(&events));
         plots.extend(plots_in(&events));
-        x += 8;
+        gone += 8;
     }
+    let [x, z] = on(way, end);
     for _ in 0..20 {
         let still = Movement {
-            position: Vec3::new(end as f32 + 0.5, height, spawn[1] as f32 + 0.5),
+            position: Vec3::new(x as f32 + 0.5, height, z as f32 + 0.5),
             velocity: Vec3::new(0.0, 0.0, 0.0),
         };
         player.send_movement(&still).await.unwrap();
@@ -256,14 +266,17 @@ async fn player_walks_into_next_biome() {
     plots.sort_unstable();
     assert!(!stands.is_empty());
     assert_eq!(plots, stands);
-    let end_column = libretrv_world::column_origin(end, spawn[1]);
+    let end_column = libretrv_world::column_origin(x, z);
     assert!(
         origins.contains(&(end_column[0], end_column[1])),
         "the walk's end"
     );
-    // The surface switches at the border, as the zone does.
-    let surface = |x: i32| ground.surface(x, spawn[1]);
-    assert_ne!(surface(border - 1), surface(border));
+    // The surface changes around the border, as the zone does at it.
+    let surface = |n: i32| {
+        let [x, z] = on(way, n);
+        ground.surface(x, z)
+    };
+    assert_ne!(surface(border - 48), surface(border + 48));
     player.close().await;
 }
 

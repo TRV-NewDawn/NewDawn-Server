@@ -636,6 +636,8 @@ fn left_and_come_back() {
     assert!(matches!(listed.phase, Phase::Wave(..)) && listed.active.len() == 5);
     let quests = (shown.iter()).filter(|event| matches!(event, WorldEvent::KillQuestShown(_)));
     assert_eq!(quests.count(), 6);
+    // A creature may have walked off the floor meanwhile.
+    p.reach = 60.0;
     for quest in &rooms[1..] {
         p.does(quest);
     }
@@ -850,7 +852,12 @@ fn lure_lost() {
     assert_eq!((p.standing(Part::Vault), p.standing(Part::Console)), (0, 0));
     assert!(cleared_acts(&mut p).is_empty());
     let instance = p.t.registry.instance(p.world).unwrap();
-    let quests = |tags: &[String]| tags.iter().any(|tag| tag == "killquest");
+    // Not a wild creature with a quest of its own.
+    let quests = |tags: &[String]| {
+        ["killquest", "dungeon"]
+            .iter()
+            .all(|tag| tags.iter().any(|t| t == tag))
+    };
     assert!(!instance.mobs().any(|mob| quests(&mob.tags)));
     p.pass(1);
     assert!(!p.uses(p.console_at()));

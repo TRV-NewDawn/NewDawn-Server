@@ -224,7 +224,7 @@ fn kit_crew_stands_before_arrival() {
                 .clone()
                 .with_placed([(hex, "rainbowtree".to_owned())])
         };
-        let mut hexes = (1..=6).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
+        let mut hexes = (1..=24).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
         let hex = hexes.find(|&hex| !placed(hex).dungeons_of(hex).is_empty());
         (placed(hex.expect("a hex stands it")), hex.unwrap())
     };
@@ -564,9 +564,9 @@ fn drowned_large(
     (t, dungeon)
 }
 
-/// The first hex of `ground`'s rings 1 to 6 that stands a dungeon.
+/// The first hex of `ground`'s rings 1 to 24 that stands a dungeon.
 fn first_large(ground: &AdventureGround) -> Option<libretrv_world::zones::Hex> {
-    let mut hexes = (1..=6).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
+    let mut hexes = (1..=24).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
     hexes.find(|&hex| !ground.dungeons_of(hex).is_empty())
 }
 

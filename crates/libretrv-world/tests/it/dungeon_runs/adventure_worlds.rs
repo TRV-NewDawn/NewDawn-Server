@@ -187,9 +187,10 @@ fn empty_world_stops_and_restores() {
         .unwrap();
     t.registry.tick(start);
     t.registry.leave(&mut t.store, SessionId(1)).unwrap();
-    // Its residents fall asleep (spawner.sleep_after); then nothing moves or waits in it.
+    // Its residents fall asleep (spawner.sleep_after), and a dungeon she woke (dungeons.sleep_after);
+    // then nothing moves or waits in it.
     let mut at = start;
-    while t.registry.rest(at) == Rest::Busy && at < start + Duration::from_secs(60) {
+    while t.registry.rest(at) == Rest::Busy && at < start + Duration::from_secs(90) {
         at += Duration::from_secs(1);
         t.registry.tick(at);
     }

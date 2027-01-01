@@ -166,13 +166,16 @@ fn expired_world_hands_off() {
             .unwrap(),
         old
     );
-    // At it, a newcomer gets a fresh world with the seed it is given and what the admin set.
+    // At it, a newcomer gets a fresh world with the seed chosen from the one it is given and what the admin set.
     let at = made.max(hub_made) + LIFETIME;
     let fresh = t.registry.tier_world(&mut t.store, novice, at, 8).unwrap();
     assert_ne!(fresh, old);
     let row = t.store.worlds().get(fresh).unwrap().unwrap();
     assert_eq!(row.name, "novice-2", "the expired one keeps its name");
-    assert_eq!(TierWorld::of_row(&row).map(|world| world.seed), Some(8));
+    assert_eq!(
+        TierWorld::of_row(&row).map(|world| world.seed),
+        Some(TierWorld::new(novice, 8).natural().seed)
+    );
     assert_eq!((row.pvp, row.protection), (true, false));
     let areas = t.store.worlds().protected_areas(fresh).unwrap();
     assert_eq!(

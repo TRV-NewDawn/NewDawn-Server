@@ -1,6 +1,7 @@
 //! Dungeon chests: their hits, pieces, styles, recipes and drop tables.
 
 use super::*;
+use libretrv_world::kill_quests::Objective;
 
 /// Alice (session 1) in a world of zone level `zone` and `content`, [`content_for_shots`]'s, her
 /// bullets at their shooter's speed, after her blows felled its dungeon's boss. Returns the
@@ -27,16 +28,21 @@ fn chest_world_of(
     seed.base_stats[27] = 1.0;
     let joined = t.registry.join(&mut t.store, world, SessionId(1), seed);
     let shooter = joined_entity(&joined.unwrap(), 1);
-    let (_, dungeon) = ground_of(TierWorld::of_row(&row).unwrap(), kits())
-        .mapped_dungeons()
-        .remove(0);
-    let spots = dungeon.spots();
-    let (_, boss_at) = spots.iter().find(|(s, _)| *s == Spot::Boss).unwrap();
-    let here = stand(*boss_at);
-    step(&mut t, [here[0] + 1.5, here[1], here[2]]);
-    // The dungeon wakes, its boss falls to her blows, and its chest comes.
-    let start = Instant::now();
-    t.registry.tick(start);
+    let mapped = ground_of(TierWorld::of_row(&row).unwrap(), kits()).mapped_dungeons();
+    // The first dungeon that drew a boss wakes, the boss falls to her blows, and its chest comes.
+    let mut start = Instant::now();
+    let bossed = mapped.iter().any(|(_, dungeon)| {
+        let spots = dungeon.spots();
+        let (_, boss_at) = spots.iter().find(|(s, _)| *s == Spot::Boss).unwrap();
+        let here = stand(*boss_at);
+        step(&mut t, [here[0] + 1.5, here[1], here[2]]);
+        start += Duration::from_secs(1);
+        to(&t.registry.tick(start), 1).iter().any(|event| {
+            matches!(event, WorldEvent::KillQuestShown(quest)
+                if quest.at == *boss_at && matches!(quest.objective, Objective::Kill { .. }))
+        })
+    });
+    assert!(bossed, "a dungeon has a boss");
     let (mut now, mut chest) = (start, None);
     while chest.is_none() {
         now += Duration::from_millis(40);

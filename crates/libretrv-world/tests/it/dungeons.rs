@@ -596,7 +596,7 @@ fn archive_lairs_follow_biomes() {
     let tree = Path::new("dungeons/snowfest_tree_candy");
     kit(root.path(), tree, "snowfest_tree_candy", "room");
     std::fs::write(root.path().join(tree).join("room.blueprint"), piece(0x31)).unwrap();
-    // Each biome and kit standing in the map's rings of an Uber 2 world, which holds Candy,
+    // Each biome and kit standing in an Uber 2 world, which holds Candy,
     // Highlands and Frontier, the events `live` on.
     let stands = |live: &[String]| {
         let files = || Arc::new(FilePieces::new(KitLimits::DEFAULT));
@@ -610,8 +610,15 @@ fn archive_lairs_follow_biomes() {
             .unwrap()
             .with_dungeons(kits);
         let biome = |hex| ground.recipe().zones[ground.layout().zone_of(hex).unwrap()].biome;
-        let mapped = ground.mapped_dungeons().into_iter();
-        let stands = mapped.map(|(hex, dungeon)| (biome(hex), dungeon.kit.name.clone()));
+        let hexes = (0..=45).flat_map(|ring| Hex::ORIGIN.ring(ring));
+        let stands = hexes.filter(|&hex| ground.layout().zone_of(hex).is_some());
+        let stands = stands.flat_map(|hex| {
+            let found = ground.dungeons_of(hex);
+            let found = found
+                .iter()
+                .map(|dungeon| (biome(hex), dungeon.kit.name.clone()));
+            found.collect::<Vec<_>>()
+        });
         stands.collect::<BTreeSet<_>>()
     };
     type Stands = BTreeSet<(Biome, String)>;
@@ -620,7 +627,6 @@ fn archive_lairs_follow_biomes() {
     assert!(has(&off, Biome::Candy, "lair/candy/cookie"), "{off:?}");
     assert!(has(&off, Biome::Highlands, "lair/highlands/tomb"));
     let never = [
-        "shrine/unity",
         "lair/test/hideout",
         "lair/undead/crypt",
         "lair/candy/cakecandle",
@@ -628,6 +634,10 @@ fn archive_lairs_follow_biomes() {
         "snowfest_tree_candy",
     ];
     assert!(off.iter().all(|(_, name)| !never.contains(&name.as_str())));
+    // The Peaceful Hills' alone.
+    let unity =
+        |(biome, name): &(Biome, String)| name != "shrine/unity" || *biome == Biome::Peaceful;
+    assert!(off.iter().all(unity));
     let on = stands(&["snowfest".to_owned(), "shadowseve".to_owned()]);
     assert!(has(&on, Biome::Candy, "snowfest_tree_candy"), "{on:?}");
     assert!(has(
