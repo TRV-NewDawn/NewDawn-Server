@@ -553,7 +553,11 @@ mod tests {
     /// The built-in tower data's tower of one made-up room everywhere, a Normal station in it,
     /// its floors free.
     fn station_tower() -> Arc<Tower> {
-        let data = TowerData::builtin().clone();
+        // No arrivals: they name pieces that the made-up room doesn't have.
+        let data = TowerData {
+            arrivals: Vec::new(),
+            ..TowerData::builtin().clone()
+        };
         let kits = crate::world::host::tests::one_room_kits();
         let mut room = Kit::clone(&kits.list()[0]);
         let shape = Arc::make_mut(&mut room.pieces[0].shape);
