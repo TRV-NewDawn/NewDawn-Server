@@ -15,9 +15,39 @@ use crate::worlds::ZoneRecipe;
 
 /// The permission bits of a world's default permission record.
 const DEFAULT_PERMISSIONS: i64 = 0x107;
+/// The bit that the stations ask for.
+pub(crate) const CRAFT: i64 = 0x100;
+/// The one of who isn't of a club, in its world.
+const INTERACT: i64 = 2;
+/// The bit that each of a rank's permissions gives in the club's world, by its number (`FUN_14058f3a0`).
+const OF_RANK: [(u8, i64); 8] = [
+    (0, 1),
+    (1, INTERACT),
+    (4, 4),
+    (5, CRAFT),
+    (10, 0x10),
+    (11, 0x20),
+    (13, 0x40),
+    (14, 0x80),
+];
+
+/// The permission bits of a player in a world: in a club's, those of its standing there, if it has one.
+pub(crate) fn permissions(club: Option<Option<Standing>>) -> i64 {
+    let Some(standing) = club else {
+        return DEFAULT_PERMISSIONS;
+    };
+    let Some(standing) = standing else {
+        return INTERACT;
+    };
+    let held = |id| Permission::from_id(id).is_some_and(|it| standing.has(it));
+    let held = OF_RANK.iter().filter(|(id, _)| held(*id));
+    held.map(|(_, bit)| bit).sum()
+}
 
 /// A player as its requirements are tested.
 pub(crate) struct Subject<'a> {
+    /// What it may do in its world, in bits ([`permissions`]).
+    pub permissions: i64,
     pub(crate) player: &'a Player,
     pub(crate) content: &'a WorldContent,
     pub(crate) class: i64,
@@ -169,7 +199,7 @@ impl Subject<'_> {
                 _ => unknown(node),
             },
             "tags" => tagged(node, self.tagged),
-            "permission" => int(node, 0).is_some_and(|bits| bits & !DEFAULT_PERMISSIONS == 0),
+            "permission" => int(node, 0).is_some_and(|bits| bits & !self.permissions == 0),
             "worldtype" => world_allows(std::slice::from_ref(node), self.world),
             "clubpermission" => int(node, 0)
                 .and_then(|id| Permission::from_id(u8::try_from(id).ok()?))
@@ -296,4 +326,23 @@ fn unknown(node: &Requirement) -> bool {
         debug!(kind = %node.kind, "a requirement trvd does not test; it fails");
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clubs::Permissions;
+
+    #[test]
+    fn a_rank_crafts_by_its_right() {
+        let standing = |crafts| Standing {
+            rank: Rank::MEMBER,
+            permissions: Permissions::NONE.with(Permission::Craft, crafts),
+        };
+        assert_eq!(permissions(Some(Some(standing(true)))) & CRAFT, CRAFT);
+        assert_eq!(permissions(Some(Some(standing(false)))) & CRAFT, 0);
+        // A visitor of a club's world crafts at none of its stations, anybody elsewhere.
+        assert_eq!(permissions(Some(None)) & CRAFT, 0);
+        assert_eq!(permissions(None) & CRAFT, CRAFT);
+    }
 }

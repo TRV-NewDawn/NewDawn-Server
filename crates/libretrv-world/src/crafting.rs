@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use crate::WorldContent;
-use crate::clubs::{Permission, Rank};
 use crate::effects::Via;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::gearcraft::Subject as Crafter;
@@ -21,7 +20,7 @@ use crate::inventory::{ContainerKind, Inventory, InventoryRefusal, InventoryUpda
 use crate::loot::ItemStack;
 use crate::moves::owner_and_others;
 use crate::registry::Registry;
-use crate::requirements::{StationSubject, Subject};
+use crate::requirements::{CRAFT, StationSubject, Subject, permissions};
 use crate::stats::CRAFTING_SPEED;
 
 /// The professions a player has a skill in: the crafting component's field 13, one per
@@ -45,8 +44,8 @@ pub enum CraftRefusal {
     /// A recipe that needs a station, without one that lists it within reach.
     #[error("NotAllowed: no station within reach that lists it")]
     NotAllowed,
-    /// At a station of the player's club, whose rank may not craft there (`Permission::Craft`).
-    #[error("the rank may not craft at the club's stations")]
+    /// In a club's world, at a station that asks for the right to craft there (`Permission::Craft`).
+    #[error("the player may not craft at the club's stations")]
     ClubRank,
     /// A recipe the player does not know, or one whose event the world's schedule does not hold
     /// ([`CraftRequest::scheduled`]).
@@ -601,6 +600,11 @@ impl Registry {
             tagged: &tagged,
             mastery,
             club: instance.club_standing(player.account),
+            permissions: permissions(
+                instance
+                    .club()
+                    .map(|_| instance.club_standing(player.account)),
+            ),
             fixture_active: &fixture_active,
             titles: self.titles_of(player.account),
             host,
@@ -895,10 +899,6 @@ fn check(
     let profession = content.professions.of(&recipe.id);
     if recipe.needs_station || profession.is_some() {
         station_allows(subject, recipe, profession.map(|(of, _)| of), request)?;
-        let member = (subject.club).filter(|standing| standing.rank >= Rank::MEMBER);
-        if member.is_some_and(|standing| !standing.has(Permission::Craft)) {
-            return Err(CraftRefusal::ClubRank);
-        }
     }
     if let Some((of, tier)) = profession
         && i64::from(player.crafting.skill(of)) < tier.skill
@@ -1018,8 +1018,16 @@ fn station_allows(
     if !reaches(player.position, at, content) {
         return Err(CraftRefusal::NotAllowed);
     }
-    if !subject.meets_all(&Requirement::list(&station.requirement)) {
-        return Err(CraftRefusal::NotAllowed);
+    let asked = Requirement::list(&station.requirement);
+    if !subject.meets_all(&asked) {
+        let rank = asked
+            .iter()
+            .any(|node| node.kind.eq_ignore_ascii_case("permission"));
+        let refusal = match subject.permissions & CRAFT == 0 && rank {
+            true => CraftRefusal::ClubRank,
+            false => CraftRefusal::NotAllowed,
+        };
+        return Err(refusal);
     }
     let lists = if station.lists_tiers() {
         profession == Some(station.profession)
