@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use libretrv_content::kiwi::Cell;
-use libretrv_content::tables::{DamageInfo, Modifier, SPROUT_KIND};
+use libretrv_content::tables::{DamageInfo, Modifier, SPROUT_KIND, slot_type};
 use libretrv_store::{
     Aabb, AccountId, Actor, AreaId, AuditRecord, ItemRow, NewObject, NewWorld, ObjectId,
     ProtectedArea, Store, StoreError, World, WorldId, WorldKind,
@@ -38,7 +38,9 @@ use crate::instance::{
     Arrival, EditApplied, Health, InitialArea, Instance, InstanceConfig, InstanceSetup, Player,
     Sim, StampedCell,
 };
-use crate::inventory::{ContainerKind, Inventory, InventoryUpdate, QUICK_SLOTS_KEY, Sweep};
+use crate::inventory::{
+    ContainerKind, Inventory, InventoryUpdate, QUICK_SLOTS_KEY, Sweep, class_slot,
+};
 use crate::loot::{ItemStack, LootDrop};
 use crate::loot_tags::{Drawn, LootTags, RollAt};
 use crate::mobs::{MobSeed, MobView};
@@ -3298,7 +3300,9 @@ impl Registry {
         // In its world an item that comes into a slot fills the hotbar's current mode.
         (inventory.quick_slots_mut()).fill_from(Arc::clone(&self.content.items));
         let now = self.wall_ms(Instant::now());
-        let swept = inventory.decay(&self.content.items, &self.ids, now, Sweep::Join);
+        let eating = class_slot(self.class_block(class), slot_type::EDIBLE);
+        let sweep = (Sweep::Join, eating);
+        let swept = inventory.decay(&self.content.items, &self.ids, now, sweep);
         let quick_slots = (!swept.quick_slots.is_empty()).then(|| inventory.quick_slots_json());
         self.note_inventory(seed.account, &swept, quick_slots);
         // The event items whose event ended (trvd's calendar).
@@ -3580,6 +3584,7 @@ impl Registry {
             ));
             events
         });
+        let eating = self.eating(session);
         let (mut player, mut events) = self
             .instances
             .get_mut(&world)
@@ -3587,9 +3592,10 @@ impl Registry {
             .ok_or(WorldError::UnknownSession(session))?;
         events.splice(0..0, leaving.into_iter().flatten());
         let now = self.wall_ms(Instant::now());
-        let swept = player
-            .inventory
-            .decay(&self.content.items, &self.ids, now, Sweep::Leave);
+        let swept =
+            player
+                .inventory
+                .decay(&self.content.items, &self.ids, now, (Sweep::Leave, eating));
         self.note_inventory(player.account, &swept, None);
         self.sessions.remove(&session);
         self.vacant.remove(&world);
@@ -3849,6 +3855,7 @@ impl Registry {
             }
         }
         self.note_inventory(account, &started, None);
+        self.follow_eating(session, false);
         let instance = self.located_mut(session)?;
         let mut events = instance.set_class(session, class)?;
         // The pools its definitions name go back to 0, stamped by the wall clock, as the switch
@@ -3863,8 +3870,18 @@ impl Registry {
         if let Some(player) = self.player_mut(session) {
             player.unbound = unbound;
         }
+        self.follow_eating(session, true);
         events.extend(self.restat(session, Restat::ALL));
         Ok((events, started))
+    }
+
+    /// The clock of the food `session`'s player eats, before its class is left or once it is
+    /// `entered`.
+    fn follow_eating(&mut self, session: SessionId, entered: bool) {
+        let (eating, wall) = (self.eating(session), self.wall_ms(Instant::now()));
+        if let (Some(at), Some(player)) = (eating, self.player_mut(session)) {
+            (player.inventory).follow_equipped((ContainerKind::Class, at), wall, entered);
+        }
     }
 
     /// Whether `session`'s player plays its class as a trial (`crate::class`); false for a player

@@ -777,12 +777,12 @@ impl Registry {
         let sessions: Vec<SessionId> = self.instances().flat_map(Instance::sessions).collect();
         let mut events = Vec::new();
         for session in sessions {
+            let eating = self.eating(session);
             let Some(player) = self.player_mut(session) else {
                 continue;
             };
-            let update = player
-                .inventory
-                .decay(&content.items, &ids, wall, Sweep::Tick);
+            let sweep = (Sweep::Tick, eating);
+            let update = player.inventory.decay(&content.items, &ids, wall, sweep);
             if update.is_empty() {
                 continue;
             }

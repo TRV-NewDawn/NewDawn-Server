@@ -487,14 +487,12 @@ fn full_leaflet_claim_waits_day() {
     assert_eq!(shown, wanted);
     let inventory = f.host.registry.inventory(SessionId(1)).unwrap();
     assert_eq!(inventory.count_of(&leaflet), 1);
-    assert!(
-        f.host
-            .registry
-            .worn(SessionId(1), slot_type::EDIBLE)
-            .is_none()
-    );
+    let worn = f.host.registry.worn(SessionId(1), slot_type::EDIBLE);
+    assert_eq!(worn.map(|slot| slot.count), Some(1));
 
     let frame = chest(&mut f, &mut reader);
     let last = parse(frame.last().unwrap());
-    assert!(last.component(protocol::TOMES_COMPONENT).is_none());
+    // The stack's second leaflet fills on.
+    let bars = last.component(protocol::TOMES_COMPONENT).unwrap();
+    assert!(matches!(bars.get(0, 4), Some(Val::Int(filled)) if filled > 1_547));
 }

@@ -52,8 +52,8 @@ pub(super) fn fresh(def: &ItemDef, now: i64) -> Vec<DecayStatus> {
     def.decay.iter().map(begun).collect()
 }
 
-/// How far `status` of `rule` ran by `now`, in the rule's unit, its stack `worn` or not (in the
-/// class inventory); `None` for a kind that never fires, or an Equipped one not worn.
+/// How far `status` of `rule` ran by `now`, in the rule's unit, its stack `worn` or not (the one
+/// being eaten); `None` for a kind that never fires, or an Equipped one not worn.
 fn run(rule: &DecayRule, status: &DecayStatus, now: i64, worn: bool) -> Option<f64> {
     let stamp = if status.stamp > 0 { status.stamp } else { now };
     let (elapsed, seconds) = (f64::from(status.elapsed), (now - stamp) as f64 / 1000.0);
@@ -119,13 +119,14 @@ impl Inventory {
     /// Brings its decaying stacks up to `now`, Unix milliseconds, as the sweep `sweep` does. At the
     /// join a stack without its prefab's statuses (`items`) gets them. The Online stamps move to
     /// now and the LastLogin rules fire. At the leave the Online clocks bank. A stack's first due
-    /// rule takes its quantity, the rest under a new id from `ids`.
+    /// rule takes its quantity, the rest under a new id from `ids`. Of the class inventory only the
+    /// stack in the slot `eating` is worn: another class's food waits.
     pub fn decay(
         &mut self,
         items: &ItemCatalog,
         ids: &EntityIds,
         now: i64,
-        sweep: Sweep,
+        (sweep, eating): (Sweep, Option<usize>),
     ) -> InventoryUpdate {
         let still = |(kind, _, slot): (ContainerKind, usize, &Slot)| {
             kind == ContainerKind::Deleted || slot.item.decay.is_empty()
@@ -153,7 +154,7 @@ impl Inventory {
                     statuses = fresh(def, now);
                 }
                 let mut fired = None;
-                let worn = kind == ContainerKind::Class;
+                let worn = kind == ContainerKind::Class && eating == Some(at);
                 for (rule, status) in def.decay.iter().zip(&mut statuses) {
                     if sweep == Sweep::Join && [ONLINE, EQUIPPED].contains(&rule.kind) {
                         status.stamp = now;
@@ -299,14 +300,14 @@ mod tests {
         };
         swap(&mut inventory, bag, worn, t0);
         let s = 1_000;
-        inventory.decay(&items, &ids, t0 + 30 * s, Sweep::Tick);
+        inventory.decay(&items, &ids, t0 + 30 * s, (Sweep::Tick, Some(0)));
         swap(
             &mut inventory,
             worn,
             (ContainerKind::Adventure, 1),
             t0 + 30 * s,
         );
-        inventory.decay(&items, &ids, t0 + 3_630 * s, Sweep::Tick);
+        inventory.decay(&items, &ids, t0 + 3_630 * s, (Sweep::Tick, Some(0)));
         assert_eq!(count(&inventory, (ContainerKind::Adventure, 1)), Some(1));
         swap(
             &mut inventory,
@@ -314,10 +315,26 @@ mod tests {
             worn,
             t0 + 3_630 * s,
         );
-        inventory.decay(&items, &ids, t0 + 3_659 * s, Sweep::Tick);
+        inventory.decay(&items, &ids, t0 + 3_659 * s, (Sweep::Tick, Some(0)));
         assert_eq!(count(&inventory, worn), Some(1));
-        inventory.decay(&items, &ids, t0 + 3_661 * s, Sweep::Tick);
+        inventory.decay(&items, &ids, t0 + 3_661 * s, (Sweep::Tick, Some(0)));
         assert_eq!(count(&inventory, worn), None);
         assert_eq!(count(&inventory, bag), Some(2));
+        // A stack goes one by one, and not at all where another class wears it.
+        inventory.follow_equipped(bag, t0 + 3_661 * s, true);
+        inventory.move_across(bag, worn, 2, &ids).unwrap();
+        let later = t0 + 3_722 * s;
+        inventory.decay(&items, &ids, later, (Sweep::Tick, Some(6)));
+        assert_eq!(count(&inventory, worn), Some(2));
+        inventory.decay(&items, &ids, later, (Sweep::Tick, Some(0)));
+        assert_eq!(count(&inventory, worn), Some(1));
+        // An hour away counts for nothing.
+        inventory.decay(&items, &ids, later + 30 * s, (Sweep::Leave, Some(0)));
+        let back = later + 3_600 * s;
+        inventory.decay(&items, &ids, back, (Sweep::Join, Some(0)));
+        inventory.decay(&items, &ids, back + 29 * s, (Sweep::Tick, Some(0)));
+        assert_eq!(count(&inventory, worn), Some(1));
+        inventory.decay(&items, &ids, back + 30 * s, (Sweep::Tick, Some(0)));
+        assert_eq!(count(&inventory, worn), None);
     }
 }

@@ -277,7 +277,9 @@ impl Registry {
         )?;
         let block = usize::try_from(wearer.class).map_err(|_| EquipRefusal::NoPlace)?;
         let target = class_slot(block, slot_type).ok_or(EquipRefusal::NoPlace)?;
-        let count = if def.stackable { 1 } else { held.count };
+        // The auto-use slot takes the stack, which is used up one by one.
+        let one = def.stackable && slot_type != slot_type::EDIBLE;
+        let count = if one { 1 } else { held.count };
         let ids = self.entity_ids().clone();
         let account = self
             .player(session)
@@ -285,15 +287,21 @@ impl Registry {
             .account;
         let wall = self.wall_ms(std::time::Instant::now());
         let update = if (kind, at) == (ContainerKind::Class, target) {
+            if let Some(player) = self.player_mut(session)
+                && player.unbound.contains(&slot_type)
+            {
+                player.inventory.follow_equipped((kind, at), wall, true);
+            }
             InventoryUpdate::default()
         } else {
+            let eaten = self.eating(session) == Some(target);
             let player = self.player_mut(session).ok_or(EquipRefusal::NotInWorld)?;
             // An equipped food's clock follows it in and the swapped piece's out (`decay`).
             let inventory = &mut player.inventory;
-            if kind != ContainerKind::Class {
+            if eaten {
                 inventory.follow_equipped((ContainerKind::Class, target), wall, false);
-                inventory.follow_equipped((kind, at), wall, true);
             }
+            inventory.follow_equipped((kind, at), wall, true);
             inventory.move_across((kind, at), (ContainerKind::Class, target), count, &ids)?
         };
         if let Some(player) = self.player_mut(session) {
@@ -312,7 +320,11 @@ impl Registry {
         global: i64,
     ) -> Result<Vec<Outgoing>, EquipRefusal> {
         let slot_type = self.bound_at(session, global)?;
+        let wall = self.wall_ms(std::time::Instant::now());
         if let Some(player) = self.player_mut(session) {
+            if let Some(at) = resolve_global(global) {
+                player.inventory.follow_equipped(at, wall, false);
+            }
             player.unbound.insert(slot_type);
         }
         Ok(self.gear_outcome(session, InventoryUpdate::default(), &[slot_type]))
@@ -349,8 +361,11 @@ impl Registry {
             .ok_or(EquipRefusal::NotInWorld)?
             .account;
         let wall = self.wall_ms(std::time::Instant::now());
+        let eaten = self.eating(session) == Some(at);
         let player = self.player_mut(session).ok_or(EquipRefusal::NotInWorld)?;
-        player.inventory.follow_equipped((kind, at), wall, false);
+        if eaten {
+            player.inventory.follow_equipped((kind, at), wall, false);
+        }
         let update = player.inventory.return_to_bag(kind, at, &items, &ids)?;
         player.unbound.remove(&slot_type);
         let quick = self.quick_slots_of(session, &update);
@@ -392,6 +407,14 @@ impl Registry {
         let at = class_slot(self.class_block(player.class), slot_type)?;
         let held = player.inventory.container(ContainerKind::Class)?.get(at)?;
         (!player.unbound.contains(&slot_type)).then_some(held)
+    }
+
+    /// The class inventory slot `session`'s player eats from: its active class's auto-use slot,
+    /// bound.
+    pub(crate) fn eating(&self, session: SessionId) -> Option<usize> {
+        let player = self.player(session)?;
+        let bound = !player.unbound.contains(&slot_type::EDIBLE);
+        bound.then(|| class_slot(self.class_block(player.class), slot_type::EDIBLE))?
     }
 
     /// The slot types of `class`'s gear in `inventory` whose piece the class may not wear at
