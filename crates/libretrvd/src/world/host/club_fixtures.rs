@@ -193,9 +193,40 @@ impl WorldHost {
             frame.push(protocol::clubs::fixture_answer(actor, name, &params));
         }
         if let (Err(refusal), true) = (done, notice) {
-            frame.push(protocol::clubs::club_notice(refusal.key(), &[]));
+            let with = self.placement_about(session, event, refusal);
+            frame.push(protocol::clubs::club_notice(refusal.key(), &with));
         }
         self.deliver_frame(session, frame, Delivery::Reliable);
+    }
+
+    /// What the words of `refusal` of the placement `event` name: the type whose places are all taken,
+    /// or the fixture that somebody else has placed.
+    fn placement_about(
+        &self,
+        session: SessionId,
+        event: FixtureEvent,
+        refusal: FixtureRefusal,
+    ) -> Vec<String> {
+        let FixtureEvent::Place { kind, slot, .. } = event else {
+            return Vec::new();
+        };
+        let about = match refusal {
+            FixtureRefusal::NoOpenSlot => {
+                (fixtures::kind::TITLES.get(usize::from(kind))).map(|title| (*title).to_owned())
+            }
+            FixtureRefusal::AlreadyPlaced => {
+                let club = self.club_world_of(session).map(|(_, _, club)| club);
+                club.ok()
+                    .zip(self.club_book().ok())
+                    .and_then(|(club, book)| {
+                        let book = book.read().unwrap_or_else(PoisonError::into_inner);
+                        let owned = book.club(club)?.fixtures.owned.get(&slot)?;
+                        Some(fixtures::data().get(&owned.prefab)?.name_key())
+                    })
+            }
+            _ => None,
+        };
+        about.into_iter().collect()
     }
 
     /// Whether `session`'s player may make `request` as things are, the site aside.

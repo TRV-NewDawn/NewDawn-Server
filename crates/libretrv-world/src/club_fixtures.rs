@@ -31,6 +31,14 @@ pub mod kind {
     pub const EVENT: u8 = 4;
     /// How many there are.
     pub const COUNT: usize = 5;
+    /// The keys of what the client's window calls each.
+    pub const TITLES: [&str; COUNT] = [
+        "$ClubUI_Fixture_Subheading_Basic",
+        "$ClubUI_Fixture_Subheading_Combat",
+        "$ClubUI_Fixture_Subheading_Utility",
+        "$ClubUI_Fixture_Subheading_Special",
+        "$ClubUI_Fixture_Subheading_Event",
+    ];
 }
 
 /// The currency of every fixture price, and what a donation gives (every 0x332 tier's f1;
@@ -570,7 +578,7 @@ pub enum FixtureRefusal {
     SlotLocked = 11,
     /// A request trvd cannot read or serve here (outside the club's world).
     InternalError = 12,
-    /// The place holds another fixture.
+    /// Every open place of its type holds another fixture.
     NoOpenSlot = 13,
     /// It can't stand there: something is in the way, or the player may not build there. The client
     /// has no number for this and those below.
@@ -789,15 +797,19 @@ pub fn plan(
             if def.level > level {
                 return Err(FixtureRefusal::InsufficientClubLevel);
             }
-            if fixtures.at_place(*kind, *index).is_some() {
-                return Err(FixtureRefusal::NoOpenSlot);
-            }
             if owned.place.is_some() {
                 return Err(FixtureRefusal::AlreadyPlaced);
             }
+            // Somebody else may have taken the place while this player chose where it goes.
+            let free = |index: &u8| {
+                table.open(*kind, *index, level) && fixtures.at_place(*kind, *index).is_none()
+            };
+            let index = (std::iter::once(*index).chain(0..=u8::MAX))
+                .find(free)
+                .ok_or(FixtureRefusal::NoOpenSlot)?;
             let place = FixturePlace {
                 kind: *kind,
-                index: *index,
+                index,
                 at: *at,
                 turns: *turns,
                 by: actor,

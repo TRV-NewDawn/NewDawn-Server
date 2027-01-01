@@ -1581,7 +1581,7 @@ fn fixture_goes_where_chosen_and_stays_whole() {
     let mut asked = |f: &mut Fixture, slot: u32, site: FixtureSite| {
         let place = FixtureEvent::Place {
             kind: kind::BASE,
-            index: u8::try_from(slot).unwrap(),
+            index: 0,
             slot,
             site,
         };
@@ -1616,6 +1616,9 @@ fn fixture_goes_where_chosen_and_stays_whole() {
     let word = 0x09_0909 | 1 << 27 | marks;
     assert_eq!(cell.data, word, "its own colour and turn");
     assert!(!asked(&mut f, 1, site) && placed(1).is_none());
+    // The place it asks for was still free when its player began to choose.
+    assert!(asked(&mut f, 1, FixtureSite::At([x - 3, y, z], 1)));
+    assert_eq!(placed(1).map(|place| place.index), Some(1));
 
     // What was dug out of it before that was barred is back when its world is loaded.
     let gone = [libretrv_world::BlockChange {
