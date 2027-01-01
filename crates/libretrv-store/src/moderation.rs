@@ -15,6 +15,7 @@ use crate::audit::{self, Actor};
 use crate::error::{Result, StoreError};
 use crate::events::{self, EventKind};
 use crate::ids::AccountId;
+use crate::links::WHO;
 use crate::profile::map_account_fk;
 use crate::ts::{self, Ts};
 
@@ -211,14 +212,16 @@ pub struct NoteRow {
     pub created_at: OffsetDateTime,
 }
 
-/// Another account that logged in from an address an account did ([`Moderation::alts`]).
+/// Another player who logged in from an address or on a PC that a player did ([`Moderation::alts`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AltRow {
-    /// The other account.
+    /// The other account; the first one of a player of the Network.
     pub account: AccountId,
     /// How many addresses the two share.
     pub shared: u32,
-    /// The other account's last login from one of them.
+    /// How many PCs they share.
+    pub pcs: u32,
+    /// The other one's last login from one of them.
     pub last_seen: OffsetDateTime,
 }
 
@@ -975,12 +978,33 @@ impl Moderation<'_> {
         Ok(())
     }
 
-    /// Deletes the addresses last logged in from before `before`; returns how many. Not audited.
+    /// Keeps that `account` logged in at `now` on the PC with the mark `pc`. Not audited.
+    pub fn logged_in_on(
+        &mut self,
+        account: AccountId,
+        pc: &str,
+        now: OffsetDateTime,
+    ) -> Result<()> {
+        self.store
+            .conn
+            .prepare_cached(
+                "INSERT INTO login_pcs (account_id, pc, last_seen) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (account_id, pc) DO UPDATE SET last_seen = ?3",
+            )?
+            .execute(params![account, pc, Ts(now)])
+            .map_err(|err| map_account_fk(err, account))?;
+        Ok(())
+    }
+
+    /// Deletes the addresses and the PCs last logged in from before `before`; returns how many. Not
+    /// audited.
     pub fn forget_addresses(&mut self, before: OffsetDateTime) -> Result<usize> {
-        Ok(self.store.conn.execute(
-            "DELETE FROM login_addresses WHERE last_seen < ?1",
-            [Ts(before)],
-        )?)
+        let mut gone = 0;
+        for table in ["login_addresses", "login_pcs"] {
+            let sql = format!("DELETE FROM {table} WHERE last_seen < ?1");
+            gone += self.store.conn.execute(&sql, [Ts(before)])?;
+        }
+        Ok(gone)
     }
 
     /// The addresses `account` logged in from, as kept, the latest first.
@@ -992,22 +1016,33 @@ impl Moderation<'_> {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The other accounts that logged in from an address `account` did, the latest seen first.
+    /// The other players who logged in from an address or on a PC that the player of `account` did:
+    /// those of a shared PC first, then the latest seen.
     pub fn alts(&mut self, account: AccountId) -> Result<Vec<AltRow>> {
-        let mut statement = self.store.conn.prepare_cached(
-            "SELECT other.account_id, count(*), max(other.last_seen)
-             FROM login_addresses own
-             JOIN login_addresses other
-               ON other.address = own.address AND other.account_id != own.account_id
-             WHERE own.account_id = ?1
-             GROUP BY other.account_id
-             ORDER BY 3 DESC, 1",
-        )?;
+        let sql = format!(
+            "WITH {WHO},
+             mine AS (SELECT account FROM who
+                 WHERE player = (SELECT player FROM who WHERE account = ?1)),
+             found AS (
+                 SELECT other.account_id, other.address AS at, 0 AS pc, other.last_seen
+                 FROM login_addresses own JOIN login_addresses other ON other.address = own.address
+                 WHERE own.account_id IN mine AND other.account_id NOT IN mine
+                 UNION ALL
+                 SELECT other.account_id, other.pc, 1, other.last_seen
+                 FROM login_pcs own JOIN login_pcs other ON other.pc = own.pc
+                 WHERE own.account_id IN mine AND other.account_id NOT IN mine)
+             SELECT who.player, count(DISTINCT iif(pc, NULL, at)),
+                 count(DISTINCT iif(pc, at, NULL)), max(last_seen)
+             FROM found JOIN who ON who.account = found.account_id
+             GROUP BY 1 ORDER BY max(pc) DESC, 4 DESC, 1"
+        );
+        let mut statement = self.store.conn.prepare_cached(&sql)?;
         let rows = statement.query_map([account], |row| {
             Ok(AltRow {
                 account: AccountId(row.get(0)?),
                 shared: row.get(1)?,
-                last_seen: row.get::<_, Ts>(2)?.0,
+                pcs: row.get(2)?,
+                last_seen: row.get::<_, Ts>(3)?.0,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

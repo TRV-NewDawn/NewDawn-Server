@@ -4,7 +4,7 @@ import {
   META, action, actions, activity, can, duration, el, empty, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when, words,
 } from './ui.js';
 import { launcherColours } from './network.js';
-import { bannedMods, discordApp, linksInChat, news, nextBuild, pagePlaces, sitePages } from './pages.js';
+import { bannedMods, discordApp, linksInChat, news, nextBuild, pagePlaces, sitePages, updates } from './pages.js';
 import { openSetup, ready } from './setup.js';
 import { mailPart } from './mail.js';
 
@@ -224,6 +224,7 @@ function settings() {
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
     can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
     news(),
+    updates(),
     bannedMods(),
     launcherColours(),
     discordApp(),

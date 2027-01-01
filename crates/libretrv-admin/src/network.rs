@@ -13,6 +13,10 @@ pub const TAG_MAX: usize = 20;
 pub const DESCRIPTION_MAX: usize = 300;
 /// The most players that a server can say it has room for.
 pub const ROOM_MAX: u32 = 5000;
+/// The most characters that a server can let one Network account have.
+pub const CHARACTERS_MAX: u32 = 50;
+/// How many it lets one have until an admin says otherwise.
+pub const CHARACTERS_USUAL: u32 = 6;
 
 /// Where in the world servers are, as the Network has it.
 pub const REGIONS: [&str; 7] = [
@@ -55,6 +59,20 @@ pub struct NetworkCard {
     pub room: u32,
     /// Where players get the game's files from.
     pub files: GameFiles,
+    /// How many characters, each an account here, one Network account may have.
+    #[serde(default = "characters_usual")]
+    pub characters: u32,
+    /// Whether characters of one Network account may be in the game at the same time.
+    #[serde(default = "together_usual")]
+    pub together: bool,
+}
+
+fn characters_usual() -> u32 {
+    CHARACTERS_USUAL
+}
+
+fn together_usual() -> bool {
+    true
 }
 
 impl NetworkCard {
@@ -83,6 +101,11 @@ impl NetworkCard {
         if self.room > ROOM_MAX {
             return Err(InvalidValue::new(
                 "there is room for 1 to 5000 players, or 0 for no limit",
+            ));
+        }
+        if !(1..=CHARACTERS_MAX).contains(&self.characters) {
+            return Err(InvalidValue::new(
+                "a Network account may have 1 to 50 characters",
             ));
         }
         Ok(())

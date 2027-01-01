@@ -50,7 +50,7 @@ pub(super) struct Answer {
 
 impl Kind {
     /// Why `name` can be nobody's.
-    fn refuses(self, name: &str) -> Option<String> {
+    pub(super) fn refuses(self, name: &str) -> Option<String> {
         match self {
             Self::Player => NameRefusal::of_form(name)
                 .or_else(|| inappropriate(name))

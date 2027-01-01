@@ -158,6 +158,7 @@ pub mod trades;
 pub mod trusts;
 mod ts;
 pub mod two_factor;
+pub mod updates;
 pub mod visibility;
 pub mod webhooks;
 pub mod worlds;
@@ -233,6 +234,7 @@ pub use trades::{
     ChestStorage, Held, HeldChest, HeldGround, HeldRows, MovedStack, TRADE_ACTION, TradeEntry,
     Trades,
 };
+pub use updates::{UPDATES_MAX, Update, UpdatePart, Updates};
 pub use visibility::{Podium, Seen, Shows, Visibility};
 pub use worlds::{
     Aabb, GardenRow, InvalidAabb, MAX_TIER, NewWorld, PlacedDungeonRow, ProtectedArea,
@@ -529,6 +531,11 @@ impl Store {
     /// The news on the website ([`news`]).
     pub fn news(&mut self) -> News<'_> {
         News { store: self }
+    }
+
+    /// The update log that launchers show ([`updates`]).
+    pub fn updates(&mut self) -> Updates<'_> {
+        Updates { store: self }
     }
 
     /// Whether the server's parts work ([`status`]).

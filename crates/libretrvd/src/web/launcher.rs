@@ -112,8 +112,8 @@ pub(crate) fn colours(shared: &Shared) -> Option<serde_json::Value> {
 /// How many posts of the site's news the launcher is told of.
 const NEWS: usize = 5;
 
-/// `GET /launcher.json`.
-pub(super) fn details(shared: &Shared) -> Response {
+/// `GET /launcher.json`, for one of `open` launchers.
+pub(super) fn details(shared: &Shared, open: Option<usize>) -> Response {
     let Some(details) = &shared.launcher else {
         return Response::text(404, "this server has no launcher");
     };
@@ -122,6 +122,9 @@ pub(super) fn details(shared: &Shared) -> Response {
     };
     answer["account"] = shared.feature_on(Feature::LauncherAccount).into();
     answer["bug_reports"] = shared.feature_on(Feature::BugReports).into();
+    if let Some(open) = open {
+        answer["launchers"] = open.into();
+    }
     let site = shared.moderation.site();
     if shared.feature_on(Feature::ModBans)
         && !site.banned_mods.is_empty()
@@ -139,6 +142,12 @@ pub(super) fn details(shared: &Shared) -> Response {
         .into();
     }
     let network = shared.network.kept().filter(|_| super::network::on(shared));
+    if let Some(kept) = &network {
+        answer["characters"] = kept.characters().into();
+        if shared.feature_on(Feature::OnePlayerPerPc) {
+            answer["one_player_per_pc"] = true.into();
+        }
+    }
     let network = network.map(|kept| kept.address().to_owned());
     let api = shared.api_on().then(|| details.login.clone());
     let version = shared.feature_on(Feature::ServerVersion);
@@ -329,11 +338,24 @@ pub(super) async fn answer(
     login: &Login,
     token: Option<Zeroizing<String>>,
 ) -> Response {
+    match entered(shared, client, login, token).await {
+        Ok(answer) => Response::json(200, &answer),
+        Err(refused) => refused,
+    }
+}
+
+/// What the launcher starts the game of `login` with.
+pub(super) async fn entered(
+    shared: &Arc<Shared>,
+    client: IpAddr,
+    login: &Login,
+    token: Option<Zeroizing<String>>,
+) -> Result<serde_json::Value, Response> {
     let Some(key) = shared.auth.ticket_key.clone() else {
-        return Response::text(503, "auth.mode is glyph");
+        return Err(Response::text(503, "auth.mode is glyph"));
     };
     let Some(ticket) = make_ticket(shared, &key, client, login, None, true).await else {
-        return failed();
+        return Err(failed());
     };
     let account = login.account;
     let Ok(Ok(player)) = shared
@@ -341,7 +363,7 @@ pub(super) async fn answer(
         .call(move |store| store.accounts().get(account))
         .await
     else {
-        return failed();
+        return Err(failed());
     };
     let ticket = ticket.text();
     let mut answer = json!({ "name": login.login_name, "ticket": ticket.expose().as_str() });
@@ -351,7 +373,7 @@ pub(super) async fn answer(
     if let Some(token) = token {
         answer["token"] = token.as_str().into();
     }
-    Response::json(200, &answer)
+    Ok(answer)
 }
 
 #[cfg(test)]

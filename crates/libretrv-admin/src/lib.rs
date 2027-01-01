@@ -27,6 +27,7 @@ pub mod server;
 pub mod showcase;
 pub mod timeline;
 pub mod types;
+pub mod updates;
 pub mod webhooks;
 pub mod wire;
 pub mod world_map;
@@ -133,4 +134,5 @@ pub use types::{
     SECRET_MAX, Secret, SitePage, StyleName, THEMES, ThemeName, Timestamp, TowerDifficulty,
     WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
 };
+pub use updates::{Update, UpdateLog, UpdatePart, UpdatesDeleteParams, UpdatesSaveParams};
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

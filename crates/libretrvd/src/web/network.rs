@@ -7,20 +7,24 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, Login, SignUp, SignedUp, digest};
+use libretrv_store::network_players::{Character, Connected};
 use libretrv_store::{AccountId, Actor, StoreError};
 use serde_json::json;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
 use tracing::info;
 
 use super::account::{self, turned_off};
 use super::form::Form;
+use super::free::{self, Kind};
 use super::launcher::{self, CODE, second_step};
 use super::page;
 use super::session::new_token;
-use super::{Web, devices, failed, refused_for};
+use super::{Web, devices, failed, launcher_account, name_refused, refused_for};
 use crate::identity::{self, SignUpError, Verdict, codes};
 use crate::net::{PerAddress, lock};
 use crate::network::Trouble;
@@ -96,10 +100,53 @@ pub(super) fn on(shared: &Shared) -> bool {
 
 type Refused = (u16, &'static str);
 
-pub(super) enum Known {
-    Player(Box<Login>),
-    /// The Network's player has no account here.
-    New(String),
+/// The header of a refusal that says that the player is banned here.
+const BANNED: &str = "X-LibreTRV-Banned";
+
+/// The header of a refusal that names the field at fault.
+const FIELD: &str = "X-LibreTRV-Field";
+
+/// A player of the Network, and what they have here.
+pub(super) struct Player {
+    id: String,
+    /// Their accounts, the first one at the front.
+    characters: Vec<Character>,
+    banned: bool,
+}
+
+impl Player {
+    /// The character with the login name `name`; the first one without a name.
+    fn character(&self, name: &str) -> Option<&Character> {
+        match name {
+            "" => self.characters.first(),
+            name => self.characters.iter().find(|one| one.login_name == name),
+        }
+    }
+
+    pub(super) fn has(&self, account: AccountId) -> bool {
+        self.characters.iter().any(|one| one.account == account)
+    }
+
+    /// Their accounts and the login names of these.
+    pub(super) fn accounts(&self) -> Vec<(AccountId, String)> {
+        let all = self.characters.iter();
+        all.map(|one| (one.account, one.login_name.clone()))
+            .collect()
+    }
+
+    /// The sign-in of the character that `form` names; `None` when there is none.
+    pub(super) async fn login(
+        &self,
+        shared: &Shared,
+        form: &Form,
+    ) -> Option<Result<Login, Refused>> {
+        let account = self.character(form.text("character").trim())?.account;
+        Some(login_of(shared, account).await)
+    }
+}
+
+fn banned() -> Response {
+    Response::text(403, t!("network.banned")).with_header(BANNED, "1")
 }
 
 /// Whose `pass` it is.
@@ -108,7 +155,7 @@ pub(super) async fn known(
     web: &Web,
     client: IpAddr,
     pass: &str,
-) -> Result<Known, Refused> {
+) -> Result<Player, Refused> {
     let now = Instant::now();
     if web.network.asked.full(client, now) {
         return Err((429, t!("wrong.too_many_requests")));
@@ -119,16 +166,73 @@ pub(super) async fn known(
         Trouble::Refused(..) => (401, t!("network.not_you")),
         Trouble::Silent => (503, t!("network.silent")),
     })?;
-    let of = player.clone();
+    read(shared, player)
+        .await
+        .ok_or((503, t!("why.server_failed")))
+}
+
+/// What the Network's player `id` has here; `None` when the store failed.
+async fn read(shared: &Shared, id: String) -> Option<Player> {
+    let read = shared.store.call(move |store| {
+        let auth = store.auth();
+        Ok::<_, StoreError>(Player {
+            characters: auth.characters(&id)?,
+            banned: auth.is_player_banned(&id, OffsetDateTime::now_utc())?,
+            id,
+        })
+    });
+    read.await.ok()?.ok()
+}
+
+/// How many characters a player of the Network may have here.
+fn most(shared: &Shared) -> u32 {
+    let kept = shared.network.kept();
+    kept.map_or(1, |kept| kept.characters())
+}
+
+/// The mark of the launcher's PC in `form`, where the owner wants it: a hash that the launcher made
+/// for this server alone.
+fn pc(shared: &Shared, form: &Form) -> Option<String> {
+    let pc = form.text("pc");
+    let fits = pc.len() == 64
+        && pc
+            .bytes()
+            .all(|one| matches!(one, b'0'..=b'9' | b'a'..=b'f'));
+    (fits && shared.feature_on(Feature::OnePlayerPerPc)).then(|| pc.to_owned())
+}
+
+/// Whether an account that is none of `own` is in the game on `pc`.
+fn another_plays(shared: &Shared, pc: &str, own: &[AccountId]) -> bool {
+    let there = shared.network.on_pc(pc).into_iter();
+    there
+        .filter(|account| !own.contains(account))
+        .any(|account| shared.registry.of_account(account).is_some())
+}
+
+/// Whether `account` is kept out of the game, as its player has as many other characters in it as
+/// may play at once, or another player is in it on the same PC.
+pub(crate) async fn kept_out(shared: &Shared, account: AccountId) -> bool {
+    let Some(kept) = shared.network.kept().filter(|_| on(shared)) else {
+        return false;
+    };
+    let pc = shared.network.pc_of(account);
+    let pc = pc.filter(|_| shared.feature_on(Feature::OnePlayerPerPc));
     let read = shared
         .store
-        .call(move |store| store.auth().by_network(&of))
+        .call(move |store| store.auth().other_characters(account))
         .await;
-    match read {
-        Ok(Ok(Some(account))) => Ok(Known::Player(Box::new(login_of(shared, account).await?))),
-        Ok(Ok(None)) => Ok(Known::New(player)),
-        _ => Err((503, t!("why.server_failed"))),
+    let Ok(Ok(mut own)) = read else { return false };
+    let most = if kept.together() {
+        kept.characters() as usize
+    } else {
+        1
+    };
+    let plays = |other: &&AccountId| shared.registry.of_account(**other).is_some();
+    if own.iter().filter(plays).count() >= most {
+        return true;
     }
+    own.push(account);
+    pc.is_some_and(|pc| another_plays(shared, &pc, &own))
 }
 
 /// The login of `account`, which its player proved.
@@ -148,14 +252,41 @@ async fn login_of(shared: &Shared, account: AccountId) -> Result<Login, Refused>
     }
 }
 
-async fn enter(shared: &Arc<Shared>, client: IpAddr, login: &Login) -> Response {
+/// Starts the game of `login`. The answer lists all `characters` of the player too.
+async fn enter(
+    shared: &Arc<Shared>,
+    client: IpAddr,
+    login: &Login,
+    id: String,
+    pc: Option<String>,
+) -> Response {
+    if let Some(pc) = pc {
+        shared.network.came_from(login.account, &pc);
+        crate::moderation::logged_in_on(shared, login.account, pc).await;
+    }
+    if kept_out(shared, login.account).await {
+        return Response::text(409, t!("network.one_at_a_time"));
+    }
     devices::signed_in(shared, login, client, None, devices::LAUNCHER).await;
     info!(account = %login.account, "launcher: signed in with a Network account");
-    launcher::answer(shared, client, login, None).await
+    let mut answer = match launcher::entered(shared, client, login, None).await {
+        Ok(answer) => answer,
+        Err(refused) => return refused,
+    };
+    let Some(player) = read(shared, id).await else {
+        return failed();
+    };
+    let characters = player.characters.iter();
+    let characters = characters.map(|one| json!({ "name": one.login_name, "shown": one.shown }));
+    answer["characters"] = characters.collect();
+    Response::json(200, &answer)
 }
 
-/// `POST /launcher/network`: `pass`. A player who is new here is answered with a `claim`, and with
-/// `new` when they may have a new account: `open`, or `invite` when it takes a code.
+/// `POST /launcher/network`: `pass`, and the login name of a `character` or the first one plays.
+/// A player who is new here, or who asks for another character with `new=1`, is answered with a
+/// `claim`, and with `new` when they may have a new account: `open`, or `invite` when it takes a
+/// code. `names` says that the launcher may send the In-Game Name of the new account. `pc` is the
+/// mark of the PC, on which the characters of one player alone may be in the game.
 pub(super) async fn sign_in(
     shared: &Arc<Shared>,
     web: &Web,
@@ -163,11 +294,26 @@ pub(super) async fn sign_in(
     form: &Form,
 ) -> Response {
     let player = match known(shared, web, client, form.text("pass")).await {
-        Ok(Known::Player(login)) => return enter(shared, client, &login).await,
-        Ok(Known::New(player)) => player,
+        Ok(player) if player.banned => return banned(),
+        Ok(player) => player,
         Err((status, why)) => return Response::text(status, why),
     };
-    let Some(claim) = web.network.start(player, Instant::now()) else {
+    let pc = pc(shared, form);
+    let own: Vec<_> = player.characters.iter().map(|one| one.account).collect();
+    if (pc.as_deref()).is_some_and(|pc| another_plays(shared, pc, &own)) {
+        return Response::text(409, t!("network.other_account"));
+    }
+    if !player.characters.is_empty() && form.text("new") != "1" {
+        return match player.login(shared, form).await {
+            Some(Ok(login)) => enter(shared, client, &login, player.id, pc).await,
+            Some(Err((status, why))) => Response::text(status, why),
+            None => Response::text(404, t!("network.not_yours")),
+        };
+    }
+    if player.characters.len() >= most(shared) as usize {
+        return Response::text(409, t!("network.full"));
+    }
+    let Some(claim) = web.network.start(player.id, Instant::now()) else {
         return Response::text(503, t!("why.server_failed"));
     };
     let rules = shared.sign_up_rules();
@@ -176,15 +322,73 @@ pub(super) async fn sign_in(
         true => Some("invite"),
         false => None,
     };
-    Response::json(202, &json!({ "claim": claim, "new": new }))
+    Response::json(202, &json!({ "claim": claim, "new": new, "names": true }))
+}
+
+/// `POST /launcher/network/ban`: whether the player of the `pass` is banned here, with what an
+/// admin wrote for them and when it `ends`; without that it is for good.
+pub(super) async fn ban(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
+    let player = match known(shared, web, client, form.text("pass")).await {
+        Ok(player) => player,
+        Err((status, why)) => return Response::text(status, why),
+    };
+    let now = OffsetDateTime::now_utc();
+    let read = shared
+        .store
+        .call(move |store| store.auth().player_ban(&player.id, now));
+    let Ok(Ok(ban)) = read.await else {
+        return failed();
+    };
+    let ends = ban.as_ref().and_then(|ban| ban.ends_at);
+    let ends = ends.and_then(|ends| ends.format(&Rfc3339).ok());
+    let told = ban.as_ref().and_then(|ban| ban.told.as_deref());
+    Response::json(
+        200,
+        &json!({ "banned": ban.is_some(), "told": told, "ends": ends }),
+    )
+}
+
+/// `POST /launcher/network/characters`: what each character of the player of the `pass` has
+/// reached here.
+pub(super) async fn characters(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Response {
+    match known(shared, web, client, form.text("pass")).await {
+        Ok(player) => {
+            let all = launcher_account::figures(shared, &player.accounts()).await;
+            Response::json(200, &json!({ "characters": all }))
+        }
+        Err((status, why)) => Response::text(status, why),
+    }
 }
 
 fn start_again() -> Response {
     Response::text(410, t!("network.start_again"))
 }
 
-/// `POST /launcher/network/new`: `claim`, and `code` with an invite. The account has a login name
-/// and a password that nobody knows; the game asks for the In-Game Name.
+fn wrong_name(why: impl Into<String>) -> Response {
+    Response::text(400, why.into()).with_header(FIELD, "name")
+}
+
+/// `POST /launcher/network/free`: whether the player of the `claim` can have the In-Game Name
+/// `name`, with `why` not and `others` that are free.
+pub(super) async fn free(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
+    let claim = form.text("claim");
+    if web.network.player(claim, Instant::now()).is_none() {
+        return start_again();
+    }
+    match free::about(shared, web, client, Kind::Player, form.text("name")).await {
+        Ok(about) => Response::json(200, &json!(about)),
+        Err((status, why)) => Response::text(status, why),
+    }
+}
+
+/// `POST /launcher/network/new`: `claim`, `code` with an invite, and the In-Game Name `name`, which
+/// the game asks for when it is missing. The account has a login name and a password that nobody
+/// knows.
 pub(super) async fn make(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
     let (claim, now) = (form.text("claim"), Instant::now());
     let Some(player) = web.network.player(claim, now) else {
@@ -206,6 +410,11 @@ pub(super) async fn make(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: 
             None => return Response::text(400, t!("why.code_form")),
         },
     };
+    let shown = form.text("name").trim().to_owned();
+    let shown = (!shown.is_empty()).then_some(shown);
+    if let Some(why) = shown.as_deref().and_then(|name| Kind::Player.refuses(name)) {
+        return wrong_name(why);
+    }
     web.sign_ups.note(client, now);
     let (Ok(name), Ok(password)) = (new_token(), new_token()) else {
         return failed();
@@ -214,12 +423,17 @@ pub(super) async fn make(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: 
         return failed();
     };
     let name = format!("nw_{}", &name[..16]);
+    let most = most(shared);
+    let id = player.clone();
     let made = shared
         .store
         .call(move |store| {
             let at = OffsetDateTime::now_utc();
-            if store.auth().by_network(&player)?.is_some() {
-                return Err(StoreError::Auth(AuthRefusal::Lapsed));
+            if store.auth().is_player_banned(&player, at)? {
+                return Ok(Err(Connected::Banned));
+            }
+            if store.auth().characters(&player)?.len() >= most as usize {
+                return Ok(Err(Connected::Full));
             }
             if let Some(code) = &code
                 && !store.auth().is_live_invite(code, at)?
@@ -228,19 +442,23 @@ pub(super) async fn make(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: 
             }
             let sign_up = SignUp {
                 login_name: &name,
-                player_name: None,
+                player_name: shown.as_deref(),
                 password_hash: &hash,
                 code,
                 email: None,
                 admission,
             };
             let made = store.auth().sign_up(Actor::server(), &sign_up)?;
-            store.auth().connect_network(made.account(), &player, at)?;
-            Ok(made)
+            (store.auth()).connect_network(made.account(), &player, most, at)?;
+            Ok(Ok(made))
         })
         .await;
     let made: SignedUp = match made {
-        Ok(Ok(made)) => made,
+        Ok(Ok(Ok(made))) => made,
+        Ok(Ok(Err(why))) => return not_connected(why),
+        Ok(Err(StoreError::Auth(AuthRefusal::PlayerName(why)))) => {
+            return wrong_name(name_refused(why));
+        }
         Ok(Err(StoreError::Auth(why))) => {
             return Response::text(400, refused_for(&SignUpError::Refused(why)));
         }
@@ -251,8 +469,17 @@ pub(super) async fn make(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: 
     info!(%account, "an account was made for a player of the Network");
     super::language::keep(shared, account).await;
     match login_of(shared, account).await {
-        Ok(login) => enter(shared, client, &login).await,
+        Ok(login) => enter(shared, client, &login, id, pc(shared, form)).await,
         Err((status, why)) => Response::text(status, why),
+    }
+}
+
+fn not_connected(why: Connected) -> Response {
+    match why {
+        Connected::Banned => banned(),
+        Connected::Full => Response::text(409, t!("network.full")),
+        Connected::Taken => Response::text(409, t!("network.taken")),
+        Connected::Done => failed(),
     }
 }
 
@@ -269,9 +496,7 @@ pub(super) async fn connect(
         return start_again();
     };
     let token = form.text("token");
-    // Who knows the password may give the account to another Network account than it has.
-    let moves = token.is_empty();
-    let login = if moves {
+    let login = if token.is_empty() {
         let (name, typed) = (form.text("username").trim(), form.text("password"));
         let login = match account::proven(shared, web, client, "network", name, typed).await {
             Ok(login) if login.is_provisional() => {
@@ -303,24 +528,22 @@ pub(super) async fn connect(
         }
     };
     let account = login.account;
+    let (most, id) = (most(shared), player.clone());
     let done = shared
         .store
         .call(move |store| {
             let now = OffsetDateTime::now_utc();
-            if moves {
-                store.auth().disconnect_network(Actor::server(), account)?;
-            }
-            store.auth().connect_network(account, &player, now)
+            (store.auth()).connect_network(account, &player, most, now)
         })
         .await;
     match done {
-        Ok(Ok(true)) => {}
-        Ok(Ok(false)) => return Response::text(409, t!("network.taken")),
+        Ok(Ok(Connected::Done)) => {}
+        Ok(Ok(why)) => return not_connected(why),
         _ => return failed(),
     }
     web.network.end(claim);
     info!(%account, "an account was connected to a player of the Network");
-    enter(shared, client, &login).await
+    enter(shared, client, &login, id, pc(shared, form)).await
 }
 
 /// `POST /launcher/account/web`: where the launcher's player opens the website signed in, for the

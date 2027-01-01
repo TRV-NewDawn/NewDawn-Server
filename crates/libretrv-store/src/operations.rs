@@ -103,7 +103,7 @@ const SECRET_TABLES: [&str; 9] = [
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 48] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 49] = [
     ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
@@ -130,6 +130,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 48] = [
     ("item_ledger", "account_id", None),
     ("items", "account_id", None),
     ("login_addresses", "account_id", None),
+    ("login_pcs", "account_id", None),
     ("mailing_receivers", "account_id", None),
     ("mails", "account_id", None),
     ("market_listings", "account_id", Some("buyer")),
@@ -874,7 +875,7 @@ mod tests {
 
     /// What a reset of everyone leaves: who may log in and what was said and done about them, the
     /// ledgers, the settings, and the worlds that are no club's.
-    const STAYS: [&str; 77] = [
+    const STAYS: [&str; 79] = [
         "account_deletions",
         "account_emails",
         "account_languages",
@@ -907,6 +908,7 @@ mod tests {
         "lb_state",
         "load_samples",
         "login_addresses",
+        "login_pcs",
         "mailing_receivers",
         "mailings",
         "mails",
@@ -949,6 +951,7 @@ mod tests {
         "tower_arrivals",
         "trade_log",
         "two_factor",
+        "updates",
         "wallet_ledger",
         "webhooks",
         "worlds",

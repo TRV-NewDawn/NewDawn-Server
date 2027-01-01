@@ -52,6 +52,50 @@ export function news() {
   return can('news.list') && can('news.save') ? section({ title: 'News and patch notes', text: 'Players read them at /news on the website, in a feed reader and in the launcher.' }, load(() => read('news.list'), posts)) : null;
 }
 
+const PARTS = [['game', 'The game'], ['launcher', 'The launcher'], ['server', 'This server']];
+const CHANGES_MAX = 20000;
+
+// "# Added" starts a kind of change, and each line under it is one change.
+function changesFrom(text) {
+  const changes = {};
+  let kind = null;
+  for (const line of text.split('\n').map((one) => one.trim()).filter(Boolean)) {
+    if (line.startsWith('# ')) kind = line.slice(2).trim();
+    else if (kind) (changes[kind] ||= []).push(line.replace(/^- /, ''));
+    else throw new Error('Start with a line such as "# Added".');
+  }
+  return changes;
+}
+
+const changesText = (changes) => Object.entries(changes).map(([kind, lines]) => [`# ${kind}`, ...lines].join('\n')).join('\n\n');
+
+function update(one) {
+  const fixed = one ? { of: one.of, version: one.version } : {};
+  return form({
+    title: one ? 'Save the update' : 'Add', method: 'updates.save', submit: one ? 'Save' : 'Add', fixed: {},
+    fields: [
+      one ? null : { name: 'of', type: 'select', label: 'What was updated', options: PARTS },
+      one ? null : { name: 'version', label: 'Version', max: 40 },
+      { name: 'title', label: 'Title', max: TITLE_MAX, optional: true, value: one?.title },
+      { name: 'changes', type: 'long', label: 'Changes', max: CHANGES_MAX, value: one ? changesText(one.changes) : undefined, placeholder: '# Added\nA new dungeon\n\n# Fixed\nA door that stuck', help: 'A line such as "# Added" starts a kind of change, in your own words. Each line under it is one change.' },
+    ],
+    build: ({ title, changes, ...rest }) => ({ updates: [{ ...fixed, ...rest, title: title || '', changes: changesFrom(changes) }] }),
+    done: () => 'Launchers show it within a minute.', then: refresh,
+    extra: one && can('updates.delete') ? quick({ title: 'Delete it', method: 'updates.delete', fixed, confirm: { title: 'Delete this update?', text: `${one.version} goes from the update log in the launcher.`, button: 'Delete it' }, done: () => 'The update is deleted.', then: refresh }) : null,
+  });
+}
+
+function updateLog({ updates: all }) {
+  const name = (of) => PARTS.find(([part]) => part === of)[1];
+  return el('div', { class: 'described' },
+    el('details', { class: 'more' }, el('summary', {}, 'Add an update'), update(null)),
+    all.length ? all.map((one) => el('details', { class: 'more' }, el('summary', {}, `${name(one.of)} ${one.version}, `, when(one.at)), update(one))) : el('p', { class: 'hint' }, 'The log is empty.'));
+}
+
+export function updates() {
+  return can('updates.list') && can('updates.save') ? section({ title: 'Update log', text: 'The launcher shows it in a tab of its own. Updates of the launcher show from verified servers alone.' }, load(() => read('updates.list'), updateLog)) : null;
+}
+
 function banned({ mods }) {
   return el('div', { class: 'described' },
     table({
@@ -131,5 +175,6 @@ export const pagePlaces = [
   { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
   { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },
   { title: 'News and patch notes', words: 'post announcement blog rss feed website launcher', href: '#/access', method: 'news.save' },
+  { title: 'Update log', words: 'changelog changes version added fixed launcher', href: '#/access', method: 'updates.save' },
   { title: 'Rules, privacy and terms', words: 'legal policy conduct gdpr text page website footer', href: '#/access', method: 'site.page_set' },
 ];

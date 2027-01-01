@@ -16,6 +16,7 @@ mod join;
 mod language;
 pub(crate) mod launcher;
 mod launcher_account;
+mod launchers;
 mod looks;
 pub(crate) mod map;
 mod news_mail;
@@ -61,6 +62,7 @@ use form::Form;
 pub(crate) use form::percent_encoded;
 pub(crate) use join::place_of;
 pub(crate) use language::Speaks;
+pub(crate) use network::kept_out;
 use page::{FormName, Refusal, SignUps};
 
 /// Failed password checks an address may make in a minute.
@@ -106,6 +108,7 @@ struct Web {
     passkeys: passkeys::Passkeys,
     discord: discord::Connecting,
     network: network::Claims,
+    launchers: launchers::Launchers,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -130,6 +133,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         passkeys: passkeys::Passkeys::new(),
         discord: discord::Connecting::new(),
         network: network::Claims::new(),
+        launchers: launchers::Launchers::default(),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -294,7 +298,11 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, language::PATH) if shared.feature_on(Feature::Languages) => {
             language::pick(shared, request).await
         }
-        (Method::Get, "/launcher.json") => launcher::details(shared),
+        (Method::Get, "/launcher.json") => {
+            let on = shared.feature_on(Feature::LauncherCount);
+            let open = on.then(|| web.launchers.note(client, request, Instant::now()));
+            launcher::details(shared, open.flatten())
+        }
         (Method::Get, "/network/proof") if shared.feature_on(Feature::NetworkList) => {
             crate::network::proof(shared, request.query.as_deref())
         }
@@ -309,6 +317,15 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         }
         (Method::Post, "/launcher/network") if network::on(shared) => {
             network::sign_in(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/network/ban") if network::on(shared) => {
+            network::ban(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/network/characters") if network::on(shared) => {
+            network::characters(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/network/free") if network::on(shared) => {
+            network::free(shared, web, client, &Form::parse(&request.body)).await
         }
         (Method::Post, "/launcher/network/new") if network::on(shared) => {
             network::make(shared, web, client, &Form::parse(&request.body)).await

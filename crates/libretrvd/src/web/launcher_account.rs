@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{ApiScope, Feature};
+use libretrv_content::tables::player_metric;
 use libretrv_store::AccountId;
 use libretrv_store::auth::{Login, digest};
 use serde_json::{Value, json};
@@ -26,6 +27,7 @@ use super::page::{self, Notice, Overview, app_address, app_key, rank_name, sanct
 use super::pages::{path_of, title_of};
 use super::session::SignedIn;
 use super::{Web, sentence};
+use crate::admin::Backend;
 use crate::server::Shared;
 use crate::two_factor::{SettingUp, too_many};
 
@@ -61,7 +63,8 @@ pub(super) async fn answer(
     match path {
         "" => match account::view(shared, &visitor).await {
             Some(view) => {
-                Response::json(200, &json!({ "outcome": "done", "account": told(&view) }))
+                let account = whole(shared, &view).await;
+                Response::json(200, &json!({ "outcome": "done", "account": account }))
             }
             None => failed(),
         },
@@ -72,15 +75,16 @@ pub(super) async fn answer(
 }
 
 /// Signs in with `username`, `password` and, once an answer asked for it, `code`; or with the
-/// Network's `pass`.
+/// Network's `pass`, to the `character` with that login name or the first one.
 async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
     let pass = form.text("pass");
     if !pass.is_empty() && network::on(shared) {
         return match network::known(shared, web, client, pass).await {
-            Ok(network::Known::Player(login)) => opened(shared, client, *login).await,
-            Ok(network::Known::New(_)) => {
-                refuse(404, None, "Play here once; then your account is here.")
-            }
+            Ok(player) => match player.login(shared, form).await {
+                Some(Ok(login)) => opened(shared, client, login, player.accounts()).await,
+                Some(Err((status, why))) => refuse(status, None, why),
+                None => refuse(404, None, "Play here once; then your account is here."),
+            },
             Err((status, why)) => refuse(status, None, why),
         };
     }
@@ -108,10 +112,16 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
         }
         Some(Err(_)) => return failed(),
     }
-    opened(shared, client, login).await
+    opened(shared, client, login, Vec::new()).await
 }
 
-async fn opened(shared: &Arc<Shared>, client: IpAddr, login: Login) -> Response {
+/// Opens the page of `login`, and tells what each of the player's `characters` has reached.
+async fn opened(
+    shared: &Arc<Shared>,
+    client: IpAddr,
+    login: Login,
+    characters: Vec<(AccountId, String)>,
+) -> Response {
     let device_since = devices::signed_in(shared, &login, client, None, devices::LAUNCHER).await;
     let from = SignedIn {
         launcher: true,
@@ -128,8 +138,11 @@ async fn opened(shared: &Arc<Shared>, client: IpAddr, login: Login) -> Response 
     info!(account = %login.account, "account page: signed in from the launcher");
     match account::view(shared, &Visitor { session, login }).await {
         Some(view) => {
-            let opened =
-                json!({ "outcome": "done", "session": token.as_str(), "account": told(&view) });
+            let account = whole(shared, &view).await;
+            let opened = json!({
+                "outcome": "done", "session": token.as_str(), "account": account,
+                "characters": figures(shared, &characters).await,
+            });
             Response::json(200, &opened)
         }
         None => failed(),
@@ -199,7 +212,7 @@ async fn act(
                 None => Value::Null,
             };
         }
-        answer["account"] = told(&view);
+        answer["account"] = whole(shared, &view).await;
     }
     Response::json(200, &answer)
 }
@@ -296,6 +309,68 @@ fn signed_out() -> Response {
 
 fn failed() -> Response {
     refuse(503, None, "The server failed; try again later.")
+}
+
+/// What each of `characters`, an account and its login name, has reached; empty when that cannot
+/// be read now.
+pub(super) async fn figures(
+    shared: &Arc<Shared>,
+    characters: &[(AccountId, String)],
+) -> Vec<Value> {
+    let accounts = characters.iter().map(|(account, _)| *account).collect();
+    let all = reached(shared, accounts).await.into_iter().zip(characters);
+    all.map(|(reached, (_, name))| json!({ "name": name, "reached": reached }))
+        .collect()
+}
+
+/// What each of `accounts` has reached in the game; empty when that cannot be read now.
+async fn reached(shared: &Arc<Shared>, accounts: Vec<AccountId>) -> Vec<Value> {
+    if accounts.is_empty() {
+        return Vec::new();
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(move |store, host| {
+        let seconds = player_metric("SecondsLoggedIn");
+        let mut all = Vec::new();
+        for account in accounts {
+            let player = host.api_player(store, account, None)?;
+            let counters = store.metrics().load(account)?;
+            let wallet = store.wallets().get(account)?;
+            let played = counters.iter().find(|(metric, _)| Some(*metric) == seconds);
+            let classes = player["classes"].as_array().map_or(&[][..], Vec::as_slice);
+            let best = classes
+                .iter()
+                .max_by_key(|class| (class["power_rank"].as_i64(), class["level"].as_i64()));
+            let best = best.map(|class| {
+                let name = class["name"].as_str().or_else(|| class["class"].as_str());
+                json!({ "name": name, "level": class["level"] })
+            });
+            all.push(json!({
+                "mastery": player["mastery"]["trv"],
+                "geode_mastery": player["mastery"]["geode"],
+                "battle_mastery": player["mastery"]["battle"],
+                "power_rank": player["power_rank"],
+                "classes": classes.len(),
+                "best_class": best,
+                "seconds": played.map_or(0, |(_, seconds)| *seconds),
+                "credits": wallet.credits,
+                "cubits": wallet.cubits,
+            }));
+        }
+        Ok(all)
+    });
+    read.await.unwrap_or_default()
+}
+
+/// [`told`], with what the account has reached in the game.
+async fn whole(shared: &Arc<Shared>, view: &Overview) -> Value {
+    let mut account = told(view);
+    account["reached"] = reached(shared, vec![view.account])
+        .await
+        .into_iter()
+        .next()
+        .into();
+    account
 }
 
 /// What the page shows, its times in Unix seconds.

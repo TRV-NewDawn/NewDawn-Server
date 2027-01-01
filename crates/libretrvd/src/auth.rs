@@ -58,7 +58,7 @@ use crate::signup::{Held, NameBox};
 use crate::telemetry::{CallKey, Outcome, Role};
 use crate::token::Token;
 use crate::world::log_end;
-use crate::{printable, protocol, sleep_until_opt, travel, type_name};
+use crate::{moderation, printable, protocol, sleep_until_opt, travel, type_name};
 
 pub(crate) async fn serve(
     shared: Arc<Shared>,
@@ -107,7 +107,7 @@ async fn run(shared: &Arc<Shared>, stream: TcpStream, peer: IpAddr, conn_id: u64
             refusal.log();
             refusal.count(shared, &mut conn);
             let told = match refusal {
-                Refusal::Banned(_) => Some(Told::Banned),
+                Refusal::Banned(id) => Some(Told::Banned(moderation::ban_text(shared, id).await)),
                 Refusal::Locked(_) => Some(Told::Locked),
                 _ if shared.auth.libre_key().is_some() && refusal.names_the_account() => {
                     Some(Told::Refused)
@@ -417,6 +417,9 @@ enum Refusal {
     /// The servers are locked to staff (`server.lock`, a countdown's last minute): told
     /// `$ServersLocked` in either auth mode.
     Locked(AccountId),
+    /// Another character of the same player of the Network plays, and they play one at a time, or
+    /// another player does on the same PC.
+    OneAtATime(AccountId),
     ImportNeeded(AccountId, ImportState),
     NoHub,
     Store(String),
@@ -498,6 +501,11 @@ impl Refusal {
             Self::Locked(account) => info!(
                 account = %account,
                 "login refused: the servers are locked to staff (trvctl server unlock)"
+            ),
+            Self::OneAtATime(account) => info!(
+                account = %account,
+                "login refused: another character of the player, or another Network account on \
+                 the same PC, is in the game"
             ),
             Self::ImportNeeded(account, ImportState::Armed) => warn!(
                 account = %account,
@@ -711,6 +719,9 @@ async fn place(
     glyph: u64,
     naming: Option<Naming>,
 ) -> Result<Accepted, Refusal> {
+    if crate::web::kept_out(shared, account.id).await {
+        return Err(Refusal::OneAtATime(account.id));
+    }
     let changing = shared.worlds.idle_lock().read().await;
     let placed = shared.assigned(account.id).await.ok_or(Refusal::NoHub)?;
     let hub = placed.instance;
@@ -745,6 +756,11 @@ async fn place(
             CompleteError::Random(_) => Refusal::Random,
         })?;
     drop(changing);
+    // Another of the player's characters may have come in meanwhile.
+    if crate::web::kept_out(shared, account_id).await {
+        (shared.registry).end(&session, "another character of the player is in the game");
+        return Err(Refusal::OneAtATime(account_id));
+    }
     // Back in the world it left, where it left it.
     session.set_arrival(placed.arrival);
     let world = protocol::WorldInfo {
@@ -994,12 +1010,12 @@ fn check_login(
 }
 
 /// How a refused login is told ([`tell_refused`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Told {
     /// `NM_REQUEST_NAME {0: 2}`, `$LoginGenericError`, after the follow-up (libre mode).
     Refused,
-    /// `AUTH_RESP2` with the result 14, `$LoginBanned`; the client sends no follow-up.
-    Banned,
+    /// `AUTH_RESP2` with the result 14, `$LoginBanned`, and why; the client sends no follow-up.
+    Banned(String),
     /// `NM_WORLD_INFO {0: 3}`, `$ServersLocked`, after the follow-up.
     Locked,
 }
@@ -1017,22 +1033,22 @@ async fn tell_refused(shared: &Shared, conn: &mut Conn, conn_id: u64, told: Told
     let (followup, constant) = (followup.as_u64(), shared.resp2_constant.as_u64());
     let answer = [
         protocol::auth_resp1(resp1.as_i64()),
-        match told {
-            Told::Banned => protocol::auth_resp2_banned(followup, constant),
+        match &told {
+            Told::Banned(why) => protocol::auth_resp2_banned(followup, constant, why),
             Told::Refused | Told::Locked => protocol::auth_resp2(followup, constant),
         },
     ];
     if conn.send_all(&answer).await.is_err() {
         return;
     }
-    if told != Told::Banned {
+    if !matches!(told, Told::Banned(_)) {
         let followed = tokio::time::timeout(REFUSAL_FOLLOWUP, await_followup(conn)).await;
         if !matches!(followed, Ok(Ok(()))) {
             return;
         }
         let refused = match told {
             Told::Locked => protocol::login_locked(conn_id),
-            Told::Refused | Told::Banned => protocol::login_refused(conn_id),
+            Told::Refused | Told::Banned(_) => protocol::login_refused(conn_id),
         };
         if conn.send(&refused).await.is_err() {
             return;

@@ -1030,6 +1030,8 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
             tags,
             room: Some(room),
             official,
+            characters,
+            one_at_a_time,
         } => Request::NetworkSet(libretrv_admin::network::NetworkCard {
             network,
             description,
@@ -1041,6 +1043,8 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
                 true => libretrv_admin::network::GameFiles::Official,
                 false => libretrv_admin::network::GameFiles::Own,
             },
+            characters,
+            together: !one_at_a_time,
         }),
         ServerCommand::Network { .. } => Request::NetworkShow,
         ServerCommand::BannedMods => Request::ModsBanned,
@@ -1077,6 +1081,23 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         }),
         ServerCommand::DeleteNews { number } => {
             Request::NewsDelete(libretrv_admin::NewsDeleteParams { number })
+        }
+        ServerCommand::Updates => Request::UpdatesList,
+        ServerCommand::PostUpdates { file } => {
+            let (mut text, limit) = (String::new(), MAX_LINE_BYTES as u64 + 1);
+            let read = match file.as_os_str() == "-" {
+                true => io::stdin().take(limit).read_to_string(&mut text),
+                false => std::fs::File::open(&file)
+                    .and_then(|opened| opened.take(limit).read_to_string(&mut text)),
+            };
+            let wrong = |why: String| Failure::Usage(format!("{}: {why}", file.display()));
+            read.map_err(|error| wrong(error.to_string()))?;
+            let updates = libretrv_admin::UpdatesSaveParams::read(&text);
+            Request::UpdatesSave(updates.map_err(|error| wrong(error.to_string()))?)
+        }
+        ServerCommand::DeleteUpdate { of, version } => {
+            let of = of.into();
+            Request::UpdatesDelete(libretrv_admin::UpdatesDeleteParams { of, version })
         }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
@@ -2799,6 +2820,9 @@ fn print_result(
         Request::NewsList | Request::NewsSave(_) | Request::NewsDelete(_) => {
             show(out, err, value, render::news)
         }
+        Request::UpdatesList | Request::UpdatesSave(_) | Request::UpdatesDelete(_) => {
+            show(out, err, value, render::updates)
+        }
         Request::ServerBackup => show(out, err, value, render::backup),
         Request::AccountTimeline(_) | Request::AccountSignIns(_) => {
             show(out, err, value, render::timeline)
@@ -3363,13 +3387,21 @@ mod tests {
             "server network https://network.example.org --region europe --language en --room 50 --tag PvE --official" =>
                 {"method": "network.set", "params": {
                     "network": "https://network.example.org", "description": "", "region": "europe",
-                    "language": "en", "tags": ["PvE"], "room": 50, "files": "official"}},
+                    "language": "en", "tags": ["PvE"], "room": 50, "files": "official",
+                    "characters": 6, "together": true}},
+            "server network https://network.example.org --region asia --language ja --room 0 --characters 2 --one-at-a-time" =>
+                {"method": "network.set", "params": {
+                    "network": "https://network.example.org", "description": "", "region": "asia",
+                    "language": "ja", "tags": [], "room": 0, "files": "own",
+                    "characters": 2, "together": false}},
             "server banned-mods" => {"method": "mods.banned"},
             "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
             "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},
             "server news" => {"method": "news.list"},
             "server post-news 'Zq 1' 'Hello' --patch --number 2" => {"method": "news.save", "params": {"number": 2, "kind": "patch_notes", "title": "Zq 1", "text": "Hello"}},
             "server delete-news 2" => {"method": "news.delete", "params": {"number": 2}},
+            "server updates" => {"method": "updates.list"},
+            "server delete-update game 1.2" => {"method": "updates.delete", "params": {"of": "game", "version": "1.2"}},
             "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",

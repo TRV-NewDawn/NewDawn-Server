@@ -1,4 +1,5 @@
-//! The map of links between accounts: `watch.links`.
+//! The map of links between accounts: `watch.links`. The characters of a player of the Network count as one, by the
+//! first of them.
 
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +28,8 @@ pub enum LinkKind {
     Invite,
     /// `from` gave `to` something for nothing in a trade; `count` says how often.
     Gifts,
+    /// They played on the same PC; `count` says on how many.
+    Pc,
 }
 
 /// A link of two accounts.
@@ -60,9 +63,9 @@ pub struct LinkMap {
     pub links: Vec<AccountLink>,
     /// How many linked accounts found no room.
     pub left_out: u32,
-    /// How many addresses were passed over, because more than `address_accounts_max` accounts used them.
+    /// How many addresses were passed over, because more than `address_accounts_max` players used them.
     pub crowded: u32,
-    /// Most accounts that may share an address for it to count.
+    /// Most players who may share an address for it to count.
     pub address_accounts_max: u32,
     /// How many trades one way make a link.
     pub gifts_min: u32,

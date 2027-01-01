@@ -296,6 +296,55 @@ async fn moderation_reaches_players() {
     assert_eq!((history.reports_open, history.reports_all), (0, 1));
 }
 
+/// A ban ends the game with why and until when, and so does each login after it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_banned_player_reads_why() {
+    let harness = Harness::start().await;
+    let alpha = harness.allow_and_skip(ALPHA, "Alpha").await;
+    let mut admin = harness.admin().await;
+    let mut a = enter(&harness, ALPHA, "m@example.invalid", 7).await;
+    let ban = |minutes, told: Option<&str>| {
+        Request::AccountBan(BanParams {
+            account: account(alpha),
+            reason: "zq".to_owned(),
+            minutes,
+            told: told.map(str::to_owned),
+        })
+    };
+    let words = |resp2: wire::AuthResp2| {
+        let result = resp2.unknown_0.expect("a result");
+        assert_eq!(result.code, libretrvd::protocol::LOGIN_BANNED);
+        String::from_utf8(result.text.to_vec()).unwrap()
+    };
+    let banned: Sanctioned = admin
+        .call_as(&ban(Some(60), Some("Sold gems for money.")))
+        .await
+        .unwrap();
+    assert!(banned.online);
+    let said = a.as_conn.expect(wire::AuthResp2::TYPE_ID).await;
+    let said = words(wire::AuthResp2::from_raw(&said).unwrap());
+    let lines: Vec<_> = said.lines().collect();
+    assert_eq!(lines[0], "You are banned on this server.");
+    assert_eq!(lines[1], "Reason: Sold gems for money.");
+    assert!(lines[2].starts_with("Until: ") && lines[2].ends_with("UTC"));
+    assert_eq!(
+        lines[3],
+        "If you feel this is wrong, let us know in our Discord."
+    );
+    assert_eq!(lines.len(), 4, "the admins' own words stay: {said}");
+    drop(a);
+
+    let (conn, resp2) = up_to_resp2(&harness, ALPHA).await;
+    assert_eq!(words(resp2), said);
+    drop(conn);
+    // The one that holds longest counts.
+    let _: Sanctioned = admin.call_as(&ban(None, None)).await.unwrap();
+    let (_conn, resp2) = up_to_resp2(&harness, ALPHA).await;
+    let for_good = "You are banned on this server.\nUntil: No end set\n\
+        If you feel this is wrong, let us know in our Discord.";
+    assert_eq!(words(resp2), for_good);
+}
+
 /// `sanctions.list` has what is in force with who made it, `sanctions.lift` ends one alone, and
 /// `account.list` tells who is banned.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

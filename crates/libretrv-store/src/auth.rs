@@ -516,12 +516,16 @@ fn code_by_id(conn: &Connection, id: i64) -> Result<Option<CodeRow>> {
         .optional()?)
 }
 
-fn spend(conn: &Connection, code: &CodeRow) -> Result<()> {
+/// Takes a use of `code`. A setup code also frees its account from the Network's player.
+fn spend(conn: &Connection, code: &CodeRow, now: OffsetDateTime) -> Result<()> {
     conn.execute(
         "UPDATE auth_codes SET uses_left = uses_left - 1, uses = uses + 1 WHERE id = ?1",
         [code.id],
     )?;
-    Ok(())
+    match code.account {
+        Some(account) => crate::network_players::release(conn, account, now),
+        None => Ok(()),
+    }
 }
 
 /// A new account for a sign-up: allowed, its first import skipped (nothing to import), with the
@@ -838,7 +842,7 @@ impl Auth<'_> {
             }
         };
         if let Some(code) = &code {
-            spend(&tx, code)?;
+            spend(&tx, code, now)?;
         }
         tx.commit()?;
         info!(account = %done.account(), %actor, outcome = ?done, "signed up");
@@ -977,7 +981,7 @@ impl Auth<'_> {
             }
         };
         if let Some(code) = &code {
-            spend(&tx, code)?;
+            spend(&tx, code, now)?;
         }
         tx.commit()?;
         info!(account = %done.account(), %actor, outcome = ?done, "a sign-up by first login completed");
@@ -1063,7 +1067,7 @@ impl Auth<'_> {
             "UPDATE auth_tickets SET pending_password = NULL WHERE token_hash = ?1",
             [&token_hash[..]],
         )?;
-        spend(&tx, &code)?;
+        spend(&tx, &code, now)?;
         end_links(&tx, account)?;
         crate::trusts::end_trusts(&tx, account)?;
         let note = format!("password reset by a setup code in game; {revoked} ticket(s) revoked");
@@ -1622,7 +1626,7 @@ impl Auth<'_> {
     ) -> Result<i64> {
         let tx = self.store.conn.transaction()?;
         let row = redeemable(&tx, account, code, now)?;
-        spend(&tx, &row)?;
+        spend(&tx, &row, now)?;
         tx.execute(
             "INSERT INTO code_redemptions (code_id, account_id, redeemed_at) VALUES (?1, ?2, ?3)",
             params![row.id, account, Ts(now)],

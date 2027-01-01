@@ -28,6 +28,7 @@ impl Backend {
         .await?;
         self.shared.network.keep(kept);
         crate::network::tell(&self.shared).await;
+        self.shared.network.something_changed();
         to_result(&self.shared.network.state())
     }
 }

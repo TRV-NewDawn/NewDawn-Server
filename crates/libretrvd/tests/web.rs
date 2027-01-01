@@ -4098,8 +4098,30 @@ async fn a_player_connects_one_discord_account() {
     assert_eq!(other.submit("/discord/disconnect", "").await.status, 303);
 }
 
+/// The bans and update logs that a stand-in for the Network was sent, the latest last.
+#[derive(Clone, Default)]
+struct Told(std::sync::Arc<std::sync::Mutex<Vec<(&'static str, String)>>>);
+
+impl Told {
+    /// Waits until the latest of `what` is as `right` wants it.
+    async fn until(&self, what: &str, right: impl Fn(&str) -> bool) {
+        let last = || {
+            let told = self.0.lock().unwrap();
+            let last = told.iter().rfind(|(of, _)| *of == what);
+            last.map(|(_, body)| body.clone())
+        };
+        for _ in 0..100 {
+            if last().is_some_and(|last| right(&last)) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        panic!("the Network was told these {what} last: {:?}", last());
+    }
+}
+
 /// A stand-in for the Network, for which each pass is of the player that it names.
-async fn network() -> String {
+async fn network(told: Told) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -4120,10 +4142,17 @@ async fn network() -> String {
                 "x-network-time: ",
                 "x-network-signature: ",
             ];
-            let right = asked.starts_with("POST /v1/passes/check ")
-                && signed.iter().all(|header| small.contains(header));
+            let signed = signed.iter().all(|header| small.contains(header));
+            let right = signed && asked.starts_with("POST /v1/passes/check ");
             let pass = asked.rsplit('"').nth(1).unwrap_or_default().to_owned();
+            for what in ["bans", "updates"] {
+                if signed && asked.starts_with(&format!("POST /v1/{what} ")) {
+                    let body = asked.rsplit("\r\n").next().unwrap_or_default();
+                    told.0.lock().unwrap().push((what, body.to_owned()));
+                }
+            }
             let (status, body) = match right && pass != "wrong" {
+                _ if !asked.contains("/v1/passes") => (200, "{\"state\":\"listed\"}".to_owned()),
                 true => (200, format!("{{\"player\":\"{pass}{}\"}}", "0".repeat(20))),
                 false => (404, "{\"error\":\"no\"}".to_owned()),
             };
@@ -4139,10 +4168,14 @@ async fn network() -> String {
 
 /// A server on the Network, with account 1, "Newbie" of [`whole_account`].
 async fn on_network() -> Harness {
+    on_network_with(6, true, Told::default()).await
+}
+
+async fn on_network_with(characters: u32, together: bool, told: Told) -> Harness {
     let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
         .with_api("https://trv.example.org")
         .with_web_signup()
-        .with_network_at(&network().await);
+        .with_network_at(&network(told).await);
     let mail = MailSink::start().await;
     let harness = Harness::start_with(Options {
         auth: Some(auth),
@@ -4153,6 +4186,12 @@ async fn on_network() -> Harness {
         ..Options::default()
     })
     .await;
+    allow_characters(&harness, characters, together).await;
+    harness
+}
+
+/// Lets a Network account have `characters`, and be in the game with them `together` or not.
+async fn allow_characters(harness: &Harness, characters: u32, together: bool) {
     let card = libretrv_admin::network::NetworkCard {
         network: "https://network.example.org".into(),
         description: String::new(),
@@ -4161,11 +4200,12 @@ async fn on_network() -> Harness {
         tags: vec!["PvE".into()],
         room: 50,
         files: libretrv_admin::network::GameFiles::Own,
+        characters,
+        together,
     };
     let request = libretrv_admin::Request::NetworkSet(card);
     let _: libretrv_admin::network::NetworkState =
         harness.admin().await.call_as(&request).await.unwrap();
-    harness
 }
 
 /// What the launcher is answered when it posts `form` to `path`.
@@ -4232,7 +4272,7 @@ async fn a_network_player_gets_one_new_account() {
     );
 
     let player = format!("anna{}", "0".repeat(20));
-    let account = store.auth().by_network(&player).unwrap().unwrap();
+    let account = store.auth().characters(&player).unwrap()[0].account;
     assert_eq!(account, AccountId(2));
     let (status, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
     assert_eq!((status, &again["name"]), (200, &made["name"]));
@@ -4273,6 +4313,22 @@ async fn a_network_player_takes_the_account_they_have() {
     );
     let (_, opened) = launcher(&harness, "/launcher/account/open", "pass=anna").await;
     assert_eq!(opened["account"]["on_network"], true, "{opened}");
+    assert_eq!(opened["characters"][0]["name"], again["name"], "{opened}");
+    let reached = &opened["account"]["reached"];
+    assert_eq!(
+        (&reached["mastery"], &reached["seconds"]),
+        (&1.into(), &0.into())
+    );
+    assert_eq!(&opened["characters"][0]["reached"], reached);
+    assert_eq!(
+        (&reached["credits"], &reached["cubits"]),
+        (&0.into(), &0.into())
+    );
+    let characters = "/launcher/network/characters";
+    let (status, told) = launcher(&harness, characters, "pass=anna").await;
+    assert_eq!((status, &told["characters"]), (200, &opened["characters"]));
+    let (_, nobody) = launcher(&harness, characters, "pass=bert").await;
+    assert_eq!(nobody["characters"], serde_json::json!([]));
     let session = opened["session"].as_str().unwrap();
     for (pass, right) in [("bert", 401), ("anna", 200)] {
         let form = format!(
@@ -4307,17 +4363,394 @@ async fn a_network_player_takes_the_account_they_have() {
         "it works once"
     );
 
-    let moved = format!(
-        "claim={}&username=newbie&password=new+horse+22",
-        claim(&harness, "bert").await
+    let moved = async |password: &str| {
+        let claim = claim(&harness, "bert").await;
+        let form = format!("claim={claim}&username=newbie&password={password}");
+        launcher(&harness, connect, &form).await.0
+    };
+    assert_eq!(moved("new+horse+22").await, 409, "no password moves it");
+    let (_, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!(again["name"], "Newbie");
+
+    let request = libretrv_admin::Request::AccountSetupCode(libretrv_admin::SetupCodeParams {
+        account: libretrv_admin::AccountRef::Id(libretrv_admin::AccountId(1)),
+        days: Some(1),
+    });
+    let made: libretrv_admin::results::CodeIssued =
+        harness.admin().await.call_as(&request).await.unwrap();
+    assert_eq!(
+        moved("new+horse+22").await,
+        409,
+        "the code is not typed yet"
     );
-    assert_eq!(launcher(&harness, connect, &moved).await.0, 200);
+    let form = "username=newbie&password=third+horse+3&channel=131";
+    let asked = post(harness.auth_addr(), "/auth/v1_2", form).await;
+    assert_eq!(asked.status, 200);
+    let mut config = config_for(TestIdentity::issued(&asked.body).unwrap());
+    config.names = vec![made.code.replace('-', ""), "spare".to_owned()];
+    login_with(harness.as_addr(), config).await.close().await;
+    assert_eq!(moved("third+horse+3").await, 200);
     let (_, again) = launcher(&harness, "/launcher/network", "pass=bert").await;
-    assert_eq!(again["name"], "Newbie", "the password moves it");
+    assert_eq!(again["name"], "Newbie", "an admin's code frees it");
     assert_eq!(
         launcher(&harness, "/launcher/network", "pass=anna").await.0,
         202
     );
+}
+
+/// Makes another character of the Network's player whose pass `pass` is; what starts its game.
+async fn another(harness: &Harness, pass: &str) -> serde_json::Value {
+    let form = format!("pass={pass}&new=1");
+    let (status, asked) = launcher(harness, "/launcher/network", &form).await;
+    assert_eq!((status, &asked["new"]), (202, &"open".into()), "{asked}");
+    let form = format!("claim={}", asked["claim"].as_str().unwrap());
+    let (status, made) = launcher(harness, "/launcher/network/new", &form).await;
+    assert_eq!(status, 200, "{made}");
+    made
+}
+
+fn game_of(entered: &serde_json::Value, name: &str) -> libretrv_client::ClientConfig {
+    let ticket = entered["ticket"].as_str().unwrap();
+    let mut config = config_for(TestIdentity::issued(ticket).unwrap());
+    config.names = vec![name.to_owned()];
+    config
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_player_has_several_characters() {
+    let harness = on_network_with(2, true, Told::default()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let first = another(&harness, "anna").await;
+    let second = another(&harness, "anna").await;
+    assert_ne!(first["name"], second["name"]);
+    let listed: Vec<_> = (second["characters"].as_array().unwrap().iter())
+        .map(|one| &one["name"])
+        .collect();
+    assert_eq!(listed, [&first["name"], &second["name"]]);
+    let ask = async |form: &str| launcher(&harness, "/launcher/network", form).await;
+    assert_eq!(ask("pass=anna&new=1").await.0, 409, "two is the most");
+    assert_eq!(ask("pass=anna").await.1["name"], first["name"]);
+    let name = second["name"].as_str().unwrap();
+    let chosen = format!("character={name}");
+    let (_, entered) = ask(&format!("pass=anna&{chosen}")).await;
+    assert_eq!(entered["name"], second["name"]);
+
+    let _one = login_with(harness.as_addr(), game_of(&first, "Anna")).await;
+    let _two = login_with(harness.as_addr(), game_of(&entered, "Annabel")).await;
+    assert_eq!(
+        ask("pass=anna").await.1["characters"][1]["shown"],
+        "Annabel"
+    );
+
+    another(&harness, "bert").await;
+    assert_eq!(
+        ask(&format!("pass=bert&{chosen}")).await.0,
+        404,
+        "it is anna's"
+    );
+    let form = format!("pass=anna&{chosen}");
+    let (_, opened) = launcher(&harness, "/launcher/account/open", &form).await;
+    assert_eq!(opened["account"]["name"], "Annabel", "{opened}");
+    let session = opened["session"].as_str().unwrap();
+    for (pass, right) in [("bert", 401), ("anna", 200)] {
+        let form = format!(
+            "session={session}&password=network-pass%3A{pass}&new_password=new+horse+22&\
+             new_password2=new+horse+22"
+        );
+        let (status, said) = launcher(&harness, "/launcher/account/password", &form).await;
+        assert_eq!(status, right, "{said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_player_names_a_new_character_in_the_launcher() {
+    let harness = on_network_with(3, true, Told::default()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let (_, asked) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!(asked["names"], true, "{asked}");
+    let claim = asked["claim"].as_str().unwrap();
+    let free = "/launcher/network/free";
+    let told = async |claim: &str, name: &str| {
+        launcher(&harness, free, &format!("claim={claim}&name={name}")).await
+    };
+    assert_eq!(told("nobody", "Anna").await.0, 410);
+    let (status, answer) = told(claim, "Anna").await;
+    assert_eq!((status, answer["why"].is_null()), (200, true), "{answer}");
+    let (_, answer) = told(claim, "NEWBIE").await;
+    assert!(answer["why"].is_string(), "{answer}");
+    assert_eq!(answer["others"].as_array().unwrap().len(), 3, "{answer}");
+    let (_, answer) = told(claim, "A+B").await;
+    assert!(answer["why"].is_string(), "{answer}");
+
+    let new = "/launcher/network/new";
+    for name in ["newbie", "x"] {
+        let form = format!("claim={claim}&name={name}");
+        let refused = post(harness.auth_addr(), new, &form).await;
+        assert_eq!(refused.status, 400, "{}", refused.body);
+        assert_eq!(refused.header("x-libretrv-field"), Some("name"));
+    }
+    let form = format!("claim={claim}&name=+Anna+");
+    let (status, made) = launcher(&harness, new, &form).await;
+    assert_eq!(status, 200, "{made}");
+    assert_eq!(made["shown"], "Anna");
+    assert_eq!(made["characters"][0]["shown"], "Anna");
+    // The game has nothing left to ask.
+    let mut config = game_of(&made, "");
+    config.names = Vec::new();
+    login_with(harness.as_addr(), config).await.close().await;
+
+    let second = another(&harness, "anna").await;
+    assert!(second["shown"].is_null(), "an older launcher names nobody");
+    let all: Vec<libretrv_admin::results::AccountSummary> = (harness.admin().await)
+        .call_as(&libretrv_admin::Request::AccountList)
+        .await
+        .unwrap();
+    let firsts: Vec<_> = all.iter().map(|one| one.first_character).collect();
+    let first = Some(libretrv_admin::AccountId(2));
+    assert_eq!(firsts, [None, first, first]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_network_has_the_update_log() {
+    use libretrv_admin::{Feature, FeatureSetParams, Request, UpdateLog, UpdatesSaveParams};
+    use serde_json::{Value, json};
+    let told = Told::default();
+    let harness = on_network_with(6, true, told.clone()).await;
+    let mut admin = harness.admin().await;
+    let switch = async |on, features: Vec<Feature>| {
+        let set = Request::FeatureSet(FeatureSetParams { on, features });
+        let _: libretrv_admin::FeatureList = harness.admin().await.call_as(&set).await.unwrap();
+    };
+    switch(true, vec![Feature::NetworkList, Feature::UpdateLog]).await;
+    let empty = "{\"updates\":[]}";
+    told.until("updates", |last| last == empty).await;
+
+    let file = json!({"of": "game", "version": "1.2", "at": "2026-12-31T18:00:00Z",
+        "changes": {"Fixed": ["Zq"], "My own": ["a", "b"]}});
+    let save = Request::UpdatesSave(UpdatesSaveParams::read(&file.to_string()).unwrap());
+    for _ in 0..2 {
+        let log: UpdateLog = admin.call_as(&save).await.unwrap();
+        assert_eq!(log.updates.len(), 1, "sent twice, it is there once");
+    }
+    let has = |last: &str| {
+        let sent: Value = serde_json::from_str(last).unwrap();
+        let one = &sent["updates"][0];
+        one["at"] == 1_798_740_000_000_i64 && one["changes"] == file["changes"]
+    };
+    told.until("updates", has).await;
+
+    let delete = json!({"of": "game", "version": "1.2"});
+    let delete = Request::from_method_params("updates.delete", Some(delete)).unwrap();
+    let log: UpdateLog = admin.call_as(&delete).await.unwrap();
+    assert!(log.updates.is_empty());
+    told.until("updates", |last| last == empty).await;
+    assert!(admin.call_as::<UpdateLog>(&delete).await.is_err());
+    let tail = json!({"n": 9, "action_prefix": "updates."});
+    let tail = Request::from_method_params("audit.tail", Some(tail)).unwrap();
+    let rows: Vec<libretrv_admin::results::AuditEntry> = admin.call_as(&tail).await.unwrap();
+    let mut actions: Vec<_> = rows.iter().map(|row| row.action.as_str()).collect();
+    actions.sort_unstable();
+    assert_eq!(actions, ["updates.delete", "updates.save", "updates.save"]);
+    assert!(
+        rows.iter()
+            .all(|row| row.note.as_deref() == Some("game 1.2"))
+    );
+
+    let _: UpdateLog = admin.call_as(&save).await.unwrap();
+    told.until("updates", has).await;
+    switch(false, vec![Feature::UpdateLog]).await;
+    told.until("updates", |last| last == empty).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ban_holds_for_all_characters_of_a_network_player() {
+    use libretrv_admin::{AccountParams, AccountRef, BanParams, Request};
+    let bans = Told::default();
+    let harness = on_network_with(6, true, bans.clone()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let mut admin = harness.admin().await;
+    let list = Request::FeatureSet(libretrv_admin::FeatureSetParams {
+        on: true,
+        features: vec![libretrv_admin::Feature::NetworkList],
+    });
+    let _: libretrv_admin::FeatureList = admin.call_as(&list).await.unwrap();
+    let told = async |list: &str| bans.until("bans", |last| last == list).await;
+    told("{\"players\":[]}").await;
+
+    let made = another(&harness, "anna").await;
+    let second = another(&harness, "anna").await;
+    let one = login_with(harness.as_addr(), game_of(&made, "Anna")).await;
+    let account = AccountRef::Id(libretrv_admin::AccountId(3));
+    let ban = Request::AccountBan(BanParams {
+        account: account.clone(),
+        reason: "zq".to_owned(),
+        minutes: Some(60),
+        told: Some("Sold gems for money.".to_owned()),
+    });
+    let banned: libretrv_admin::results::Sanctioned = admin.call_as(&ban).await.unwrap();
+    assert!(banned.online, "the other character was in the game");
+    drop(one);
+    let id = format!("anna{}", "0".repeat(20));
+    told(&format!("{{\"players\":[\"{id}\"]}}")).await;
+    let all: Vec<libretrv_admin::results::AccountSummary> =
+        admin.call_as(&Request::AccountList).await.unwrap();
+    assert_eq!(all.iter().filter(|one| one.banned).count(), 2);
+
+    let ask = async |form: &str| post(harness.auth_addr(), "/launcher/network", form).await;
+    for form in ["pass=anna", "pass=anna&new=1"] {
+        let refused = ask(form).await;
+        assert_eq!(refused.status, 403, "{form}");
+        assert_eq!(refused.header("x-libretrv-banned"), Some("1"), "{form}");
+    }
+    for entered in [&made, &second] {
+        let config = game_of(entered, "Anna");
+        support::e2e::login_error_with(harness.as_addr(), config).await;
+    }
+    let about = async |player: &str| {
+        let form = format!("pass={player}");
+        launcher(&harness, "/launcher/network/ban", &form).await.1
+    };
+    let ban = about("anna").await;
+    assert_eq!(
+        (&ban["banned"], &ban["told"]),
+        (&true.into(), &"Sold gems for money.".into())
+    );
+    assert!(ban["ends"].as_str().unwrap().ends_with('Z'), "{ban}");
+    assert!(
+        !ban.to_string().contains("zq"),
+        "the admins' own words stay"
+    );
+    let none = serde_json::json!({ "banned": false, "told": null, "ends": null });
+    assert_eq!(about("bert").await, none);
+    let form = "pass=anna";
+    let (status, opened) = launcher(&harness, "/launcher/account/open", form).await;
+    assert_eq!(status, 200, "the account page, for an appeal: {opened}");
+    assert_eq!(ask("pass=bert").await.status, 202);
+
+    // The one that has no ban of its own lifts it for both.
+    let unban = Request::AccountUnban(AccountParams {
+        account: AccountRef::Id(libretrv_admin::AccountId(2)),
+    });
+    let lifted: libretrv_admin::results::Lifted = admin.call_as(&unban).await.unwrap();
+    assert_eq!(lifted.lifted, 1);
+    told("{\"players\":[]}").await;
+    assert_eq!(ask("pass=anna").await.status, 200);
+    assert_eq!(about("anna").await, none);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn characters_play_one_at_a_time_where_the_owner_wants_it() {
+    let harness = on_network_with(6, false, Told::default()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let first = another(&harness, "anna").await;
+    let second = another(&harness, "anna").await;
+    let one = login_with(harness.as_addr(), game_of(&first, "Anna")).await;
+    let form = format!("pass=anna&character={}", second["name"].as_str().unwrap());
+    let refused = post(harness.auth_addr(), "/launcher/network", &form).await;
+    assert_eq!(refused.status, 409, "{}", refused.body);
+    let config = game_of(&second, "Annabel");
+    support::e2e::login_error_with(harness.as_addr(), config).await;
+    let (status, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!(status, 200, "the same one may come back: {again}");
+    let bert = another(&harness, "bert").await;
+    let _bert = login_with(harness.as_addr(), game_of(&bert, "Bert")).await;
+
+    one.logout(libretrv_client::Logout::Exit).await;
+    for _ in 0..50 {
+        let (status, _) = launcher(&harness, "/launcher/network", &form).await;
+        if status == 200 {
+            return;
+        }
+        assert_eq!(status, 409);
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    panic!("the first one left, and the second one is still kept out");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_more_characters_play_at_once_than_an_account_may_have() {
+    let harness = on_network_with(3, true, Told::default()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let mut made = Vec::new();
+    for _ in 0..3 {
+        made.push(another(&harness, "anna").await);
+    }
+    // The owner allows fewer now, and those there are stay.
+    allow_characters(&harness, 2, true).await;
+    let _one = login_with(harness.as_addr(), game_of(&made[0], "Anna")).await;
+    let _two = login_with(harness.as_addr(), game_of(&made[1], "Annabel")).await;
+    let form = format!("pass=anna&character={}", made[2]["name"].as_str().unwrap());
+    let refused = post(harness.auth_addr(), "/launcher/network", &form).await;
+    assert_eq!(refused.status, 409, "{}", refused.body);
+    let config = game_of(&made[2], "Annette");
+    support::e2e::login_error_with(harness.as_addr(), config).await;
+    let (status, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!(
+        status, 200,
+        "one of those in the game may come back: {again}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_network_account_plays_on_a_pc() {
+    use libretrv_admin::{Feature, FeatureSetParams, Request, results};
+    let harness = on_network_with(6, true, Told::default()).await;
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let (pc, other) = ("a1".repeat(32), "b2".repeat(32));
+    let ask = async |form: &str| launcher(&harness, "/launcher/network", form).await;
+    let make = async |pass: &str, pc: &str| {
+        let (status, asked) = ask(&format!("pass={pass}&new=1&pc={pc}")).await;
+        assert_eq!(status, 202, "{asked}");
+        let claim = asked["claim"].as_str().unwrap();
+        let form = format!("claim={claim}&pc={pc}");
+        let (status, made) = launcher(&harness, "/launcher/network/new", &form).await;
+        assert_eq!(status, 200, "{made}");
+        made
+    };
+    let first = make("anna", &pc).await;
+    let second = make("anna", &pc).await;
+    let bert = make("bert", &pc).await;
+    let one = login_with(harness.as_addr(), game_of(&first, "Anna")).await;
+    let _two = login_with(harness.as_addr(), game_of(&second, "Annabel")).await;
+
+    let form = format!("pass=bert&pc={pc}");
+    let refused = post(harness.auth_addr(), "/launcher/network", &form).await;
+    assert_eq!(refused.status, 409, "{}", refused.body);
+    assert!(refused.body.contains("other Network account"));
+    assert_eq!(ask(&format!("pass=carl&pc={pc}")).await.0, 409, "a new one");
+    let config = game_of(&bert, "Bert");
+    support::e2e::login_error_with(harness.as_addr(), config).await;
+    assert_eq!(ask(&format!("pass=anna&pc={pc}")).await.0, 200);
+
+    // On a PC of their own they play.
+    let (status, elsewhere) = ask(&format!("pass=bert&pc={other}")).await;
+    assert_eq!(status, 200, "{elsewhere}");
+    let there = login_with(harness.as_addr(), game_of(&elsewhere, "Bert")).await;
+    drop((one, there));
+
+    let all: Vec<results::AccountSummary> = (harness.admin().await)
+        .call_as(&Request::AccountList)
+        .await
+        .unwrap();
+    let share: Vec<_> = all.iter().map(|account| account.shares_pc).collect();
+    assert_eq!(share, [false, true, true, true]);
+    let record = Request::AccountRecord(libretrv_admin::AccountParams {
+        account: libretrv_admin::AccountRef::Id(libretrv_admin::AccountId(3)),
+    });
+    let record: results::AccountRecord = harness.admin().await.call_as(&record).await.unwrap();
+    let alts: Vec<_> = record
+        .alts
+        .iter()
+        .map(|alt| (alt.account.id.0, alt.pcs))
+        .collect();
+    assert_eq!(alts, [(4, 1)], "her own characters are none");
+
+    let set = Request::FeatureSet(FeatureSetParams {
+        on: false,
+        features: vec![Feature::OnePlayerPerPc],
+    });
+    let _: libretrv_admin::FeatureList = harness.admin().await.call_as(&set).await.unwrap();
+    assert_eq!(ask(&format!("pass=carl&pc={pc}")).await.0, 202);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
