@@ -42,6 +42,8 @@ pub use decorations::{Decoration, Decorations, Growth, GrowthLevel, PLANT_BODY, 
 pub use lots::{LOT_BASE, LOT_DEPTH};
 pub(crate) use seats::{Top, chosen};
 pub(crate) use shapes::LiquidKind;
+#[cfg(test)]
+pub(crate) use shapes::has_land;
 pub use underground::ORE_KIND;
 pub(crate) use underground::{CAVE_AIR, ore_cell, ore_name};
 

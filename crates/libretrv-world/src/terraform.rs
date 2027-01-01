@@ -23,6 +23,10 @@ use crate::zones::{Hex, Placement, ZoneLayout, ZoneRule};
 /// key of data/terraforming.yaml.
 pub const OBJECTIVE_PREFIX: &str = "scenario/objective/home/";
 
+/// What a terraform is stored with behind its objective since data/terraforming.yaml's rows have a
+/// `now`. A zone stored without it keeps the ground that it was built on.
+const NOW: &str = "#2";
+
 /// The text a fixture in the zone refuses a terraform with, "A placed fixture is
 /// blocking this terraform...". The server is assumed to send it.
 pub const BLOCKED_BY_FIXTURE: &str = "$TerraformBlockedByFixture";
@@ -108,7 +112,7 @@ pub struct TerraformSite {
     pub site: ZoneSite,
     /// The terraformer's container and slot.
     pub item: (ContainerKind, usize),
-    /// The objective, a terraformer's path.
+    /// The objective as it is stored: a terraformer's path and `NOW`.
     pub objective: String,
     /// The zone it makes, fixed on the hex picked.
     pub zone: ClubZone,
@@ -217,12 +221,16 @@ fn holds_block(zones: &ZoneLayout, hex: Hex, x: i32, z: i32) -> bool {
 }
 
 /// The zone of the objective `path` (a terraformer's, [`OBJECTIVE_PREFIX`] and a key of
-/// data/terraforming.yaml, ASCII case ignored) fixed on `hex`; `None` for an objective the data
-/// lacks.
+/// data/terraforming.yaml, ASCII case ignored) fixed on `hex`, with its ground of today behind
+/// `NOW`; `None` for an objective the data lacks.
 #[must_use]
 pub fn zone(path: &str, hex: Hex) -> Option<ClubZone> {
+    let (path, is_now) = match path.strip_suffix(NOW) {
+        Some(path) => (path, true),
+        None => (path, false),
+    };
     let key = path.strip_prefix(OBJECTIVE_PREFIX)?.to_ascii_lowercase();
-    let zone = table().objectives.get(&key)?;
+    let zone = &table().objectives.get(&key)?[usize::from(is_now)];
     Some(ClubZone {
         rule: ZoneRule::new(Placement::Fixed, hex.q, hex.r),
         ..*zone
@@ -258,8 +266,9 @@ pub fn is_fixture(path: &str) -> bool {
 
 /// data/terraforming.yaml, read.
 struct Table {
-    /// Each objective's zone on the origin hex, by its key, lower case.
-    objectives: BTreeMap<String, ClubZone>,
+    /// Each objective's zone on the origin hex, by its key, lower case: as it was first, and as it
+    /// is now.
+    objectives: BTreeMap<String, [ClubZone; 2]>,
     fixture_prefix: String,
     area_margin: i32,
 }
@@ -280,7 +289,7 @@ fn table() -> &'static Table {
         let file: File = serde_norway::from_str(TERRAFORMING_YAML)
             .unwrap_or_else(|error| panic!("terraforming.yaml: {error}"));
         let objectives = (file.objectives.into_iter())
-            .map(|(key, row)| (key.to_ascii_lowercase(), row.zone()))
+            .map(|(key, row)| (key.to_ascii_lowercase(), row.zones()))
             .collect();
         Table {
             objectives,
@@ -291,11 +300,22 @@ fn table() -> &'static Table {
     &TABLE
 }
 
+/// The ground an objective has now, in place of the one its row had first.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Now {
+    /// Its biome, if that changed.
+    ground: Option<Biome>,
+    /// The biome path it is of, if that isn't its biome's own ([`ClubZone::land`]).
+    land: Option<String>,
+}
+
 /// An objective's row of data/terraforming.yaml.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Row {
     ground: Biome,
+    now: Option<Now>,
     name: Option<String>,
     path: Option<String>,
     music: Option<String>,
@@ -315,6 +335,19 @@ struct Row {
 const F22: i32 = 2;
 
 impl Row {
+    /// Its zones on the origin hex: as it was first, and as it is now.
+    fn zones(self) -> [ClubZone; 2] {
+        let mut now = self.clone();
+        let Now { ground, land } = now.now.take().unwrap_or(Now {
+            ground: None,
+            land: None,
+        });
+        now.ground = ground.unwrap_or(now.ground);
+        let land = land.map(|land| -> &'static str { Box::leak(land.into_boxed_str()) });
+        let now = ClubZone { land, ..now.zone() };
+        [self.zone(), now]
+    }
+
     /// Its zone on the origin hex: an observed template's fields, or its ground's look (the file's
     /// header). Its strings live as long as the table.
     fn zone(self) -> ClubZone {
@@ -359,6 +392,7 @@ impl Row {
             f22: F22,
             key: "",
             ground: Some(self.ground),
+            land: None,
         }
     }
 }
@@ -422,8 +456,9 @@ impl crate::Registry {
             .and_then(|item| inventory.usable(item))
             .ok_or(TerraformRefusal::NoTerraformer)?;
         let def = self.content().items.get(&slot.item.prefab);
-        let objective =
-            (def.and_then(|def| def.terraform.clone())).ok_or(TerraformRefusal::NoTerraformer)?;
+        let objective = (def.and_then(|def| def.terraform.as_ref()))
+            .map(|objective| format!("{objective}{NOW}"))
+            .ok_or(TerraformRefusal::NoTerraformer)?;
         let zone = zone(&objective, site.area.hex).ok_or(TerraformRefusal::UnknownObjective)?;
         Ok(TerraformSite {
             site,
@@ -533,6 +568,33 @@ impl crate::Registry {
                 origins.clear();
                 Vec::new()
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a club built on a zone stands on the ground it was built on: a stored zone has the
+    /// ground its objective had then.
+    #[test]
+    fn a_stored_zone_keeps_its_ground() {
+        let stored = |objective: &str| {
+            let objective = format!("{OBJECTIVE_PREFIX}{objective}");
+            let zone = zone(&objective, Hex::ORIGIN).unwrap();
+            (zone.ground.unwrap(), zone.land, zone.name)
+        };
+        let lot = "$Objective_TabulaRasa";
+        assert_eq!(stored("parkinglot"), (Biome::Peaceful, None, lot));
+        let now = stored("ParkingLot#2");
+        assert_eq!(now, (Biome::Peaceful, Some("parkinglot"), lot));
+        // Every `land` is a row of the ground's files, or the zone would have its biome's own.
+        for zone in table().objectives.values().map(|[_, now]| now) {
+            let Some(land) = zone.land else { continue };
+            assert_eq!(Biome::of_official_path(land), zone.ground, "{land}");
+            let has = crate::adventure::has_land(zone.ground.unwrap(), land);
+            assert!(has, "{land}");
         }
     }
 }

@@ -197,6 +197,9 @@ pub const BIOME_WORDS: &[(&str, &str)] = &[
     ("highlands", "highlands"),
     ("highlands_undead", "undead"),
     ("peacefulhills", "peaceful"),
+    // Tabula Rasa and the Treasure Isles, a club's.
+    ("parkinglot", "peaceful"),
+    ("isletreasure", "pirate"),
     ("faewilds", "fae"),
     ("frontier", "frontier"),
     ("tundra", "tundra"),
@@ -871,6 +874,10 @@ pub struct ZoneRecipe {
     /// of trvd's own recipes, which leaves the fields it holds beyond the rest at the client's
     /// defaults.
     pub official: Option<&'static OfficialZone>,
+    /// The biome path whose ground it has, by its last part, in a zone that copies no official one:
+    /// a club's terraformed zone's ([`crate::club_world::ClubZone::land`]); none for its biome's
+    /// own.
+    pub land: Option<&'static str>,
     /// Its generation layers (f9): the official zone's, with the live events' swaps
     /// ([`Recipe::with_events`]).
     pub layers: Vec<&'static str>,
@@ -902,6 +909,7 @@ impl ZoneRecipe {
             tags: tags.to_vec(),
             level,
             official,
+            land: None,
             layers: (official.into_iter())
                 .flat_map(|official| official.layers.iter().map(String::as_str))
                 .collect(),
@@ -930,10 +938,19 @@ impl ZoneRecipe {
         }
     }
 
-    /// Its official path's row and its key, if it has one.
+    /// The last part of the biome path its ground is of: its official zone's, else
+    /// [`ZoneRecipe::land`].
+    #[must_use]
+    pub fn ground_path(&self) -> Option<&'static str> {
+        match self.official {
+            Some(official) => official.path.rsplit('/').next(),
+            None => self.land,
+        }
+    }
+
+    /// Its path's row and its key, if it has one.
     fn path_row(&self) -> Option<(&'static str, &'static BiomeGen)> {
-        let official = self.official?;
-        let last = official.path.rsplit('/').next()?;
+        let last = self.ground_path()?;
         let (key, (biome, row)) = rows().paths.get_key_value(last)?;
         (*biome == self.biome).then_some((key.as_str(), row))
     }

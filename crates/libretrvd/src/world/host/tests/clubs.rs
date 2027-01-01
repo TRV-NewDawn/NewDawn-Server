@@ -2163,7 +2163,7 @@ fn terraformer_changes_zone() {
     let row = TerraformRow {
         q: -1,
         r: 0,
-        objective: OBJECTIVE.to_owned(),
+        objective: format!("{OBJECTIVE}#2"),
     };
     assert_eq!(f.store.worlds().terraforms(world).unwrap(), [row]);
 

@@ -297,12 +297,14 @@ const SEEDS: [u32; 6] = [0, 1, 77, 0x8000_0000, 0xdead_beef, u32::MAX];
 
 #[test]
 fn zone_takes_path_row() {
-    // Every path row names a path of the official zones, with its family's biome.
+    // Every path row names a path of the official zones, or a land that a club's terraformer makes, with
+    // its family's biome.
+    let clubs = ["parkinglot", "isletreasure"];
     let paths: BTreeSet<String> = (ZoneLevel::all().flat_map(|level| Recipe::newest(level).zones))
         .filter_map(|zone| Some(zone.official?.path.rsplit('/').next()?.to_owned()))
         .collect();
     for (key, biome, _) in BiomeGen::paths() {
-        assert!(paths.contains(key), "{key}");
+        assert!(paths.contains(key) || clubs.contains(&key), "{key}");
         assert_eq!(Biome::of_official_path(key), Some(biome), "{key}");
     }
     // Uber 4's swamp keeps the dinosaurs' row, its Primal Preserve takes its own, dirt for its

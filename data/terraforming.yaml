@@ -1,7 +1,10 @@
 # Terraforming a club's world (libretrv_world::terraform "Terraforming").
+# `now` is the ground that an objective makes since 1 January 2027: another biome, or the `land` of a biome path that has
+# a row of its own in data/biomes.yaml or data/shapes/. A zone that was terraformed before keeps the row's own `ground`,
+# so that nothing built there ends up in the air or under it. A later change of a ground needs the same care.
 objectives:
   # The nine observed templates.
-  faewilds: {ground: fae, name: $Objective_UncannyValley, path: biome/homeworld/faewilds03, music: Set_State_mus_biome_04,
+  faewilds: {ground: fae, now: {land: faewilds03}, name: $Objective_UncannyValley, path: biome/homeworld/faewilds03, music: Set_State_mus_biome_04,
     lighting: prefabs/zonelighting/fae, layers: [biome/gen/fae_default], colour: 0x4a785700}
   peaceful_plains: {ground: peaceful, name: $Objective_PeacefulFields, path: biome/homeworld/peacefulfield,
     music: Set_State_mus_biome_01, lighting: prefabs/zonelighting/peaceful, layers: [biome/homeworld/gen/peacefulfield],
@@ -9,11 +12,11 @@ objectives:
   seaofdeeptranquility: {ground: sea, name: $Objective_SeaofTranquility, path: biome/homeworld/seaofdeeptranquility,
     music: Set_State_mus_biome_00, lighting: prefabs/zonelighting/isletreasure, loot: [LootTable_Biome_Highlands],
     colour: 0x45b7bf00, sprite: 4, on_map: false}
-  tundra01: {ground: tundra, name: $Objective_CyberianTundra, path: biome/homeworld/tundra03, music: Set_State_mus_biome_03,
+  tundra01: {ground: tundra, now: {land: tundra03}, name: $Objective_CyberianTundra, path: biome/homeworld/tundra03, music: Set_State_mus_biome_03,
     lighting: prefabs/zonelighting/frost, layers: [biome/homeworld/gen/tundra01], colour: 0xb8cdc800,
     effects: prefabs/zonefx/snow}
-  # The ground is trvd's own: Tabula Rasa's is a blank lot, which trvd's world-gen has no biome of.
-  parkinglot: {ground: peaceful, name: $Objective_TabulaRasa, path: biome/homeworld/parkinglot, music: Set_State_mus_biome_01,
+  # A blank lot: its ground (`parkinglot` in data/shapes/peaceful.yaml) goes by its name and its item's text alone.
+  parkinglot: {ground: peaceful, now: {land: parkinglot}, name: $Objective_TabulaRasa, path: biome/homeworld/parkinglot, music: Set_State_mus_biome_01,
     lighting: prefabs/zonelighting/peaceful, layers: [biome/homeworld/gen/parkinglot]}
   spires: {ground: spires, name: $Objective_ForbiddenSpires, path: biome/homeworld/spires, music: Set_State_mus_biome_11,
     lighting: prefabs/zonelighting/spires, layers: [biome/gen/spires_homeworld, biome/gen/spires01_props],
@@ -23,22 +26,22 @@ objectives:
     colour: 0x303337ff, clouds: prefabs/zoneclouds/neon_subbiome}
   highlands: {ground: highlands, name: $Objective_MedievalHighlands, path: biome/homeworld/highlands02,
     music: Set_State_mus_biome_01, lighting: prefabs/zonelighting/forest, layers: [biome/gen/highlands01], colour: 0xa9ae1c00}
-  highlands_fjord: {ground: highlands, name: $Objective_FriggasFjord, path: biome/homeworld/highlands_oxbow,
+  highlands_fjord: {ground: highlands, now: {land: highlands_oxbow}, name: $Objective_FriggasFjord, path: biome/homeworld/highlands_oxbow,
     music: Set_State_mus_biome_01, lighting: prefabs/zonelighting/forest, layers: [biome/gen/highlands01], colour: 0xa9ae1c00,
     effects: prefabs/zonefx/rain}
 
   # The other 24. A `name` is the install's `$Objective_*` key whose text the item's name holds (inst).
   candy: {ground: candy}
-  dragon_volcanicfields: {ground: dragon, name: $Objective_VolcanicFields}
+  dragon_volcanicfields: {ground: dragon, now: {land: dragon03}, name: $Objective_VolcanicFields}
   frontier: {ground: frontier}
-  geode_cerise_sandsea: {ground: frontier, name: $Objective_CeriseSandsea}
-  geode_hollow_dunes: {ground: frontier, name: $Objective_HollowDunes}
+  geode_cerise_sandsea: {ground: frontier, now: {ground: geode_vug_cerise_sandsea}, name: $Objective_CeriseSandsea}
+  geode_hollow_dunes: {ground: frontier, now: {ground: geode_vug_hollow_dunes}, name: $Objective_HollowDunes}
   geode_skyway: {ground: peaceful, name: $Objective_Skyway}
-  geode_weathered_wastelands: {ground: dragon, name: $Objective_WeatheredWastelands}
+  geode_weathered_wastelands: {ground: dragon, now: {ground: geode_vug_weathered_wastelands}, name: $Objective_WeatheredWastelands}
   giantlands: {ground: giantlands}
   highlands_tombs: {ground: highlands}           # the item has no name text (inst)
-  isletreasure: {ground: pirate, name: $Objective_TreasureIsles}
-  dino_forest: {ground: dino, name: $Objective_PrimalPreserve}
+  isletreasure: {ground: pirate, now: {land: isletreasure}, name: $Objective_TreasureIsles}
+  dino_forest: {ground: dino, now: {land: dinosaur_forest_01}, name: $Objective_PrimalPreserve}
   dino_swamp: {ground: dino}
   neoncity: {ground: neoncity}
   newzone: {ground: highlands}                   # "World Expansion Terraformer": new land of the club world's own

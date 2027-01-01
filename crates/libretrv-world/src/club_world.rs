@@ -88,6 +88,8 @@ pub struct ClubZone {
     pub key: &'static str,
     /// trvd's world-gen biome of its ground; `None` for a vault's zone.
     pub ground: Option<Biome>,
+    /// The biome path whose ground it is, by its last part, where that isn't its biome's own.
+    pub land: Option<&'static str>,
 }
 
 impl ClubZone {
@@ -118,6 +120,7 @@ pub const CLUB_ZONES: [ClubZone; 2] = [
         f22: 2,
         key: "",
         ground: Some(Biome::Highlands),
+        land: None,
     },
     ClubZone {
         rule: ZoneRule::new(Placement::Ring, 1, 1),
@@ -136,6 +139,7 @@ pub const CLUB_ZONES: [ClubZone; 2] = [
         f22: 2,
         key: "",
         ground: Some(Biome::Sea),
+        land: None,
     },
 ];
 
@@ -159,6 +163,7 @@ pub const VAULT_ZONES: [ClubZone; 2] = [
         f22: 2,
         key: "storageclub/emptysky",
         ground: None,
+        land: None,
     },
     ClubZone {
         rule: ZoneRule::new(Placement::Fixed, 0, 0),
@@ -177,6 +182,7 @@ pub const VAULT_ZONES: [ClubZone; 2] = [
         f22: 1,
         key: "storageclub/storageisland",
         ground: None,
+        land: None,
     },
 ];
 
@@ -466,6 +472,7 @@ impl ClubTemplate {
                     tags: Vec::new(),
                     level: ZoneLevel::NOVICE,
                     official: None,
+                    land: zone.land,
                     layers: Vec::new(),
                     key_suffix: "",
                     dungeon_list: "",

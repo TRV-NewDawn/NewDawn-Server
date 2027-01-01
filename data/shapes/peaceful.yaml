@@ -76,3 +76,10 @@ rows:
       # hills take a world's own offset, so the plateau is the observed height, not the surface's
       # middle (82).
       plateau: 87
+  # Tabula Rasa (biome/homeworld/parkinglot), which a club's terraformer makes: as flat as a lot, at the hills' mean height.
+  # Ours: no recording has one; its name and "a blank slate" say as much.
+  parkinglot:
+    shape: simplex
+    blend: 12
+    params:
+      surface: {scale: 100, low: 82.5, high: 82.5}

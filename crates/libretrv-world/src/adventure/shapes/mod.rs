@@ -1302,6 +1302,12 @@ impl ZoneShape {
     }
 }
 
+/// Whether the shapes of `biome`'s family have a row of the biome path `land` ends.
+#[cfg(test)]
+pub(crate) fn has_land(biome: Biome, land: &str) -> bool {
+    Family::of(biome).is_some_and(|family| data::file(family).rows.contains_key(land))
+}
+
 /// The shape of a zone: its path's row of its family's file, else its family's row, else the
 /// legacy shape of `row`, its data/biomes.yaml row. `seeds` is its world's and its row's, the
 /// shape row's key's and its family's added. `floor_capped` is its world's floor cap.
@@ -1316,10 +1322,8 @@ pub(crate) fn shape_of(
         return legacy();
     };
     let file = data::file(family);
-    let path = zone
-        .official
-        .and_then(|official| official.path.rsplit('/').next());
-    let found = path
+    let found = zone
+        .ground_path()
         .and_then(|key| file.rows.get_key_value(key))
         .or_else(|| file.rows.get_key_value(zone.biome.name()));
     let Some((key, shape_row)) = found else {

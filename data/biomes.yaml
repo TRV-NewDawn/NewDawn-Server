@@ -697,6 +697,16 @@ worldgen:
     ground: {base: 82, relief: 10, hills: {height: 45, level: 0.2, ridges: 30}}
     growth: {density: 10.5, kinds: *dragon_growth}   # Seen 7.0 objects a 10,000 block columns; tuned
     caves: 0.25                    # Seen covered air 22.2 % of the ground with its caverns (resources research, aw); the radius tuned to it, at most 0.25 (wider tunnels join into halls)
+  isletreasure:
+    # The Treasure Isles a club's terraformer makes: small islands, so that few palms would stand on them as on the Lost
+    # Isles'. Ours.
+    growth: {density: 40}
+  parkinglot:
+    # Tabula Rasa, a club's blank lot to build on ("a blank slate"): nothing grows on it, nothing lies under it. Ours, no
+    # recording has one.
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
   highlands_oxbow:
     # Frigga's Fjord (four worlds): higher than the highlands, a median of 110 to 116.
     ground: {base: 112, relief: 6}
