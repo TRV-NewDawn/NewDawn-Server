@@ -1,17 +1,29 @@
-//! Community chests: a placed object's own storage, which every player of its world may use.
+//! Community chests: a placed object's own storage, which every player of its world may use. The
+//! server's own one in a hub is different: every hub's shows the same things, the commons
+//! ([`libretrv_store::Commons`]), as a hub ends after hours.
 
+use std::cell::RefCell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_store::{AccountId, ChestRow, ObjectId, Store};
+use libretrv_store::{
+    AccountId, ChestRow, CommonsSlot, CommonsTake, ObjectId, Store, StoreError, WorldKind,
+};
 use tracing::warn;
 
 use crate::clubs::{ClubId, Permission};
+use crate::content::WorldContent;
 use crate::error::WorldError;
-use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
-use crate::inventory::{Container, ContainerKind, InventoryRefusal, Slot, row_data, row_item};
+use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
+use crate::grants::{GrantError, Saved};
+use crate::instance::Instance;
+use crate::inventory::{
+    Container, ContainerKind, Inventory, InventoryChange, InventoryRefusal, InventoryUpdate, Slot,
+    row_data, row_item,
+};
+use crate::objects::ObjectView;
 use crate::registry::Registry;
 
 /// Why a chest move was not made ([`Registry::chest_move`]); nothing changed.
@@ -27,9 +39,18 @@ pub enum ChestError {
     /// permission (ClubChest, OfficerChest).
     #[error("the player's club rank does not open this chest")]
     Rank,
+    /// The commons changed under the move: what the player was shown is no longer there.
+    #[error("the Community Chest changed meanwhile")]
+    Changed,
+    /// The player took as much from the commons today as one may.
+    #[error("the player has taken its {0} of today from the Community Chest")]
+    Share(u32),
     /// The chest could not be read from the store.
     #[error(transparent)]
-    Store(#[from] libretrv_store::StoreError),
+    Store(#[from] StoreError),
+    /// The player's own side of the move failed.
+    #[error(transparent)]
+    World(#[from] WorldError),
 }
 
 /// The community chests' prefab (the install: the one community chest object).
@@ -166,6 +187,8 @@ pub(crate) struct Chests {
     movers: BTreeMap<Storage, BTreeSet<AccountId>>,
     /// How many slots a community chest holds.
     slots: usize,
+    /// How often a day one player may take something from the commons.
+    takes: u32,
 }
 
 impl Chests {
@@ -203,28 +226,7 @@ impl Chests {
                 store.club_chest_items().load(club, officer)?,
             ),
         };
-        let mut chest = Container::new(kind, slots);
-        for row in rows {
-            let Ok(at) = usize::try_from(row.slot) else {
-                continue;
-            };
-            let item = chest
-                .valid(at)
-                .then(|| row_item(&row.prefab, row.data.as_ref(), ids));
-            match item.flatten() {
-                Some((item, _)) => chest.put(
-                    at,
-                    Some(Slot {
-                        item,
-                        count: row.count,
-                    }),
-                ),
-                None => {
-                    warn!(chest = ?key, slot = row.slot, "a chest's stored slot does not read; left in the store")
-                }
-            }
-        }
-        chest.settle(tiers);
+        let chest = read(Container::new(kind, slots), &rows, ids, tiers);
         Ok(vacant.insert(chest))
     }
 
@@ -255,13 +257,8 @@ impl Chests {
             let Ok(slot) = u32::try_from(at) else {
                 continue;
             };
-            match chest.get(at) {
-                Some(held) => filled.push(ChestRow {
-                    slot,
-                    prefab: held.item.prefab.clone(),
-                    count: held.count,
-                    data: row_data(&held.item, None).flatten(),
-                }),
+            match row_of(chest, at) {
+                Some(row) => filled.push(row),
                 None => emptied.push(slot),
             }
         }
@@ -344,12 +341,106 @@ impl Chests {
     }
 }
 
-/// A chest a move or a look names: its object, where it stands, and whose storage it shows.
+/// `chest` with the stored `rows` in it.
+fn read(
+    mut chest: Container,
+    rows: &[ChestRow],
+    ids: &EntityIds,
+    tiers: &libretrv_content::tables::GemTiers,
+) -> Container {
+    for row in rows {
+        let Ok(at) = usize::try_from(row.slot) else {
+            continue;
+        };
+        let item = chest
+            .valid(at)
+            .then(|| row_item(&row.prefab, row.data.as_ref(), ids));
+        match item.flatten() {
+            Some((item, _)) => chest.put(
+                at,
+                Some(Slot {
+                    item,
+                    count: row.count,
+                }),
+            ),
+            None => {
+                warn!(chest = ?chest.kind(), slot = row.slot, "a chest's stored slot does not read; left in the store")
+            }
+        }
+    }
+    chest.settle(tiers);
+    chest
+}
+
+/// What the store keeps of `chest`'s slot `at`.
+fn row_of(chest: &Container, at: usize) -> Option<ChestRow> {
+    let held = chest.get(at)?;
+    Some(ChestRow {
+        slot: u32::try_from(at).ok()?,
+        prefab: held.item.prefab.clone(),
+        count: held.count,
+        data: row_data(&held.item, None).flatten(),
+    })
+}
+
+/// A chest a move or a look names: its object, where it stands, and whose storage it shows,
+/// `None` for the commons, which nothing holds here ([`Registry::commons_move`]).
 struct Named {
     cell: crate::geom::BlockPos,
     kind: ChestKind,
-    key: Storage,
+    key: Option<Storage>,
     slots: usize,
+}
+
+/// Whether the chest `object` of `instance` shows the commons: the server's own in a hub.
+fn is_commons(instance: &Instance, object: &ObjectView) -> bool {
+    instance.kind() == WorldKind::Hub && object.owner.is_none() && is_community_chest(&object.path)
+}
+
+/// Makes the move `request` at `wall_ms` between a player and a chest's `container`; returns what
+/// changes on each side. What may not be traded may not go in, only out.
+fn moved(
+    inventory: &mut Inventory,
+    container: &mut Container,
+    request: ChestMove,
+    content: &WorldContent,
+    ids: &EntityIds,
+    wall_ms: i64,
+) -> Result<(InventoryUpdate, InventoryChange), InventoryRefusal> {
+    match request {
+        ChestMove::Deposit {
+            from,
+            at,
+            count,
+            target,
+        } => {
+            let held = inventory.container(from).and_then(|bag| bag.get(at));
+            let shut = held.is_some_and(|held| {
+                (content.items.get(&held.item.prefab)).is_some_and(|def| {
+                    let stack = crate::trade::stack_of(held, count);
+                    !crate::trade::tradable(def, &stack, wall_ms)
+                })
+            });
+            if shut {
+                return Err(InventoryRefusal::CannotHold);
+            }
+            inventory.give_to_container(from, at, count, container, target, &content.items, ids)
+        }
+        ChestMove::Withdraw {
+            at,
+            count,
+            to,
+            target,
+        } => {
+            let by_category = || {
+                let held = container.get(at)?;
+                let def = content.items.get(&held.item.prefab)?;
+                Some(ContainerKind::for_category(&def.category))
+            };
+            let to = to.or_else(by_category).ok_or(InventoryRefusal::NoItem)?;
+            inventory.take_from_container(container, at, count, to, target, &content.items, ids)
+        }
+    }
 }
 
 impl Registry {
@@ -359,12 +450,16 @@ impl Registry {
         let world = self.world_of(session).ok_or(ChestError::NotInWorld)?;
         let instance = self.instance(world).ok_or(ChestError::NotInWorld)?;
         let content = instance.content();
-        let (object, cell, kind) = (instance.objects())
+        let (object, kind) = (instance.objects())
             .find(|view| view.entity == Some(chest))
-            .and_then(|view| Some((view.id, view.cell, content.chest_kind(&view.path)?)))
+            .and_then(|view| Some((view, content.chest_kind(&view.path)?)))
             .ok_or(InventoryRefusal::NoAccess)?;
+        let cell = object.cell;
         let Some(permission) = kind.permission() else {
-            let (key, slots) = (Storage::Placed(object), self.chests.slots);
+            let (key, slots) = match is_commons(instance, object) {
+                true => (None, content.data.tuning().commons.slots),
+                false => (Some(Storage::Placed(object.id)), self.chests.slots),
+            };
             return Ok(Named {
                 cell,
                 kind,
@@ -386,7 +481,7 @@ impl Registry {
         Ok(Named {
             cell,
             kind,
-            key: Storage::Club { club, officer },
+            key: Some(Storage::Club { club, officer }),
             slots: content.data.clubs().chest_size(club_kind),
         })
     }
@@ -419,6 +514,9 @@ impl Registry {
         {
             return Err(InventoryRefusal::NoAccess.into());
         }
+        let Some(key) = named.key else {
+            return self.commons_move(store, session, named.slots, request, now);
+        };
         let club = named.kind.permission().is_some();
         let sessions: Vec<SessionId> = instance
             .sessions()
@@ -426,70 +524,24 @@ impl Registry {
             .collect();
         let wall = self.wall_ms(now);
         let mut chests = std::mem::take(&mut self.chests);
-        let moved = (|| -> Result<_, ChestError> {
-            let container = chests.load(store, named.key, named.slots, &ids, &content.gem_tiers)?;
+        let done = (|| -> Result<_, ChestError> {
+            let container = chests.load(store, key, named.slots, &ids, &content.gem_tiers)?;
             let player = self.player_mut(session).ok_or(ChestError::NotInWorld)?;
             let account = player.account;
-            let (update, change) = match request {
-                ChestMove::Deposit {
-                    from,
-                    at,
-                    count,
-                    target,
-                } => {
-                    let held = player.inventory.container(from).and_then(|bag| bag.get(at));
-                    let shut = held.is_some_and(|held| {
-                        (content.items.get(&held.item.prefab)).is_some_and(|def| {
-                            let stack = crate::trade::stack_of(held, count);
-                            !crate::trade::tradable(def, &stack, wall)
-                        })
-                    });
-                    if shut {
-                        return Err(InventoryRefusal::CannotHold.into());
-                    }
-                    player.inventory.give_to_container(
-                        from,
-                        at,
-                        count,
-                        container,
-                        target,
-                        &content.items,
-                        &ids,
-                    )?
-                }
-                ChestMove::Withdraw {
-                    at,
-                    count,
-                    to,
-                    target,
-                } => {
-                    let by_category = || {
-                        let held = container.get(at)?;
-                        let def = content.items.get(&held.item.prefab)?;
-                        Some(ContainerKind::for_category(&def.category))
-                    };
-                    let to = to.or_else(by_category).ok_or(InventoryRefusal::NoItem)?;
-                    player.inventory.take_from_container(
-                        container,
-                        at,
-                        count,
-                        to,
-                        target,
-                        &content.items,
-                        &ids,
-                    )?
-                }
-            };
-            chests
-                .unsaved
-                .entry(named.key)
-                .or_default()
-                .extend(change.slots.iter().map(|(at, _)| *at));
-            chests.movers.entry(named.key).or_default().insert(account);
+            let (update, change) = moved(
+                &mut player.inventory,
+                container,
+                request,
+                &content,
+                &ids,
+                wall,
+            )?;
+            (chests.unsaved.entry(key).or_default()).extend(change.slots.iter().map(|(at, _)| *at));
+            chests.movers.entry(key).or_default().insert(account);
             Ok((account, update, change))
         })();
         self.chests = chests;
-        let (account, update, change) = moved?;
+        let (account, update, change) = done?;
         self.note_inventory(account, &update, None);
         let mut events = self.gear_outcome(session, update, &[]);
         let event = if club {
@@ -506,6 +558,84 @@ impl Registry {
                 .map(|to| Outgoing::new(to, event.clone())),
         );
         Ok(events)
+    }
+
+    /// The commons as the store has it now, of `slots` slots.
+    fn commons(&self, rows: &[ChestRow], slots: usize) -> Container {
+        let chest = Container::new(ContainerKind::Service, slots);
+        read(chest, rows, self.entity_ids(), &self.content().gem_tiers)
+    }
+
+    /// [`Registry::chest_move`] of the commons. Other hubs' threads move things there, too, so it is
+    /// read for the move and written with the player's side of it at once.
+    fn commons_move(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        slots: usize,
+        request: ChestMove,
+        now: Instant,
+    ) -> Result<Vec<Outgoing>, ChestError> {
+        let account = self.located(session)?.1.player(session);
+        let account = account.ok_or(ChestError::NotInWorld)?.account;
+        let rows = store.commons().load()?;
+        let (content, ids) = (Arc::clone(self.content()), self.entity_ids().clone());
+        let wall = self.wall_ms(now);
+        let most = self.chests.takes;
+        let take = matches!(request, ChestMove::Withdraw { .. }).then(|| CommonsTake {
+            day: crate::crafting::game_day(wall),
+            most,
+        });
+        let chest = RefCell::new((self.commons(&rows, slots), Vec::new()));
+        let change = |inventory: &mut Inventory| {
+            let (chest, touched) = &mut *chest.borrow_mut();
+            let (update, change) = moved(inventory, chest, request, &content, &ids, wall)?;
+            touched.extend(change.slots.iter().map(|(at, _)| *at));
+            Ok(update)
+        };
+        let commit = |store: &mut Store, filled: &[_], emptied: &[_]| {
+            let (chest, touched) = &*chest.borrow();
+            let slots: Vec<CommonsSlot> = (touched.iter())
+                .filter_map(|&at| {
+                    let slot = u32::try_from(at).ok()?;
+                    Some(CommonsSlot {
+                        slot,
+                        before: rows.iter().find(|row| row.slot == slot).cloned(),
+                        after: row_of(chest, at),
+                    })
+                })
+                .collect();
+            let written = (store.commons()).commit(account, (filled, emptied), &slots, take);
+            written.map_err(|error| GrantError::World(error.into()))
+        };
+        let done = self.change_items(store, account, &[], change, Saved::AtCommit, commit);
+        let (change, ()) = done.map_err(|error| match error {
+            GrantError::Refused(why) => why.into(),
+            GrantError::World(WorldError::Store(StoreError::CommonsChanged)) => ChestError::Changed,
+            GrantError::World(WorldError::Store(StoreError::CommonsTaken)) => {
+                ChestError::Share(most)
+            }
+            GrantError::World(error) => error.into(),
+        })?;
+        Ok(change.events)
+    }
+
+    /// How often a day one player may take something from the commons.
+    pub fn set_commons_takes(&mut self, takes: u32) {
+        self.chests.takes = takes;
+    }
+
+    /// Whether the chest shown as `chest` in `session`'s player's world shows the commons.
+    #[must_use]
+    pub fn shows_commons(&self, session: SessionId, chest: EntityId) -> bool {
+        self.named_chest(session, chest)
+            .is_ok_and(|named| named.key.is_none())
+    }
+
+    /// Whether `object` of `world` is a chest that shows the commons.
+    #[must_use]
+    pub fn is_commons(&self, world: libretrv_store::WorldId, object: &ObjectView) -> bool {
+        (self.instance(world)).is_some_and(|instance| is_commons(instance, object))
     }
 
     /// Reads every chest this registry loaded from the store again, its unsaved slots written
@@ -543,8 +673,12 @@ impl Registry {
         };
         let instance = self.located_mut(session)?;
         let (ids, content) = (instance.ids().clone(), Arc::clone(instance.content()));
+        let Some(key) = named.key else {
+            let rows = store.commons().load().map_err(WorldError::from)?;
+            return Ok(Some((named.kind, self.commons(&rows, named.slots))));
+        };
         let held = (self.chests)
-            .load(store, named.key, named.slots, &ids, &content.gem_tiers)
+            .load(store, key, named.slots, &ids, &content.gem_tiers)
             .map_err(WorldError::from)?;
         Ok(Some((named.kind, held.clone())))
     }

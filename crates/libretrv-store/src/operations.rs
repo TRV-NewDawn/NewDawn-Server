@@ -55,7 +55,7 @@ const SECRET_COLUMNS: [&str; 5] = [
 ];
 /// What [`Store::reset_everyone`] empties beside the profiles: what players built, and what they
 /// are to one another.
-const SHARED: [&str; 25] = [
+const SHARED: [&str; 27] = [
     "club_accounts",
     "club_blocks",
     "club_chest_items",
@@ -70,6 +70,8 @@ const SHARED: [&str; 25] = [
     "club_zones",
     "clubs",
     "code_redemptions",
+    "commons_items",
+    "commons_takes",
     "contest_podiums",
     "contest_standings",
     "cornerstone_slots",
@@ -103,7 +105,7 @@ const SECRET_TABLES: [&str; 9] = [
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 49] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 50] = [
     ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
@@ -118,6 +120,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 49] = [
     ("club_members", "account_id", None),
     ("code_redemptions", "account_id", None),
     ("collections", "account_id", None),
+    ("commons_takes", "account_id", None),
     ("contest_podiums", "account_id", None),
     ("contest_standings", "account_id", None),
     ("cornerstone_slots", "account_id", None),

@@ -51,7 +51,7 @@ pub struct Room<'a> {
 
 /// When a change of an account's items reaches the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Saved {
+pub(crate) enum Saved {
     /// In its commit, which writes the rows it is given: the account's whole unsaved slots with
     /// the change's over them.
     AtCommit,
@@ -684,7 +684,7 @@ impl Registry {
 
     /// Applies `change` to `account`'s items, live or stored, once `commit` took
     /// it, the change `saved` as it says; nothing changes when either refuses.
-    fn change_items<T>(
+    pub(crate) fn change_items<T>(
         &mut self,
         store: &mut Store,
         account: AccountId,

@@ -85,6 +85,14 @@ pub enum StoreError {
     #[error("placed object {0} not found")]
     ObjectNotFound(ObjectId),
 
+    /// A slot of the hubs' Community Chest holds something else than the move was made on.
+    #[error("the Community Chest changed meanwhile")]
+    CommonsChanged,
+
+    /// The account took as much from the hubs' Community Chest today as it may.
+    #[error("the account has taken its share of the Community Chest for today")]
+    CommonsTaken,
+
     /// No spam report has this id.
     #[error("spam report {0} not found")]
     ReportNotFound(i64),
@@ -268,6 +276,8 @@ impl StoreError {
             | Self::AppealAnswered(_)
             | Self::AppRequestAnswered(_)
             | Self::AdminRefused(_)
+            | Self::CommonsChanged
+            | Self::CommonsTaken
             | Self::Auth(_)
             | Self::Market(MarketError::Taken | MarketError::WrongState) => ErrorClass::Refused,
             Self::AdminRequired { .. } => ErrorClass::AdminOnly,

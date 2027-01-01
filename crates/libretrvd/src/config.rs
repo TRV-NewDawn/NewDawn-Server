@@ -517,6 +517,10 @@ pub struct WorldConfig {
     /// told to the chat admins. On by default (the checks only log; they never kick).
     #[serde(default = "default_snap_back")]
     pub snap_back: bool,
+    /// How often a day a player may take something from the Community Chest in the hubs; 10 by
+    /// default. 0 stands no such chest.
+    #[serde(default = "default_commons_takes")]
+    pub commons_takes: u32,
     /// Whether every player counts as opted in to the e-mails, which an `emailoptinstatus`
     /// objective asks for (trvd holds no e-mail address; no install objective uses the type).
     /// Off by default.
@@ -1209,6 +1213,10 @@ fn default_new_account_start() -> bool {
 }
 
 fn default_world_idle_stop() -> u64 {
+    10
+}
+
+fn default_commons_takes() -> u32 {
     10
 }
 

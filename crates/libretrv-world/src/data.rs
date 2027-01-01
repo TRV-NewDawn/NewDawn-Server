@@ -1635,6 +1635,7 @@ pub struct Tuning {
     pub combat: Combat,
     pub player: Player,
     pub allies: Allies,
+    pub commons: CommonsTuning,
     pub loot: Loot,
     pub xp: Xp,
     pub mastery: MasteryPace,
@@ -1654,6 +1655,17 @@ pub struct Tuning {
     pub caches: Caches,
     pub tether: TetherTuning,
     pub flakbeard: FlakbeardTuning,
+}
+
+/// The Community Chest in every hub (tuning.yaml's `commons`; [`crate::chests`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommonsTuning {
+    /// How many slots it has.
+    pub slots: usize,
+    /// It stands at the free place nearest to this cell.
+    pub at: [i32; 3],
+    pub rotation: u8,
 }
 
 /// Flakbeard, the Drowned World's open-isles world boss, a mini-boss in dragon form (tuning.yaml's
@@ -3244,6 +3256,7 @@ fn above_zero_all(file: &str, key: &str, value: &serde_norway::Value) -> Result<
                 "ai.titan_wake_ms",
                 "combat.respawn_delay_ms",
                 "void.below",
+                "commons.rotation",
             ];
             let shot = key.ends_with(".shots.values") || key.ends_with(".shots.gravity");
             // A pool layer's rate of 0 lays none (a flood ground's shallows).

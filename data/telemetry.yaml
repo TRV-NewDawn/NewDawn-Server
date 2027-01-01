@@ -342,6 +342,8 @@ refusals:
   moves::InventoryError::NotInWorld: admission
   chests::ChestError: ownership
   chests::ChestError::NotInWorld: admission
+  # The day's share of the hubs' Community Chest (`world.commons_takes`).
+  chests::ChestError::Share: cooldown
   error::WorldError: admission
   error::WorldError::EditRejected: ownership
   error::WorldError::Cornerstone: ownership

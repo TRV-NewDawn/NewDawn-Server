@@ -109,6 +109,7 @@ pub(crate) use star_bar::DailySet;
 pub(crate) use subclass::SubclassRefused;
 pub(crate) use tomes::TomeSet;
 mod collections;
+mod commons;
 pub(crate) use collections::AllyLookKind;
 mod crafting;
 mod ctf;
@@ -667,6 +668,8 @@ pub(crate) struct HostRecipe {
     pub(crate) chaos_forge_event: bool,
     /// `world.snap_back` (`motion`).
     pub(crate) snap_back: bool,
+    /// `world.commons_takes` (`commons`).
+    pub(crate) commons_takes: u32,
     /// `world.email_opt_in` (`adventures`).
     pub(crate) email_opt_in: bool,
     /// The config switches that are on (`crate::reach::on`), which `auto_complete` rows wait for.
@@ -741,6 +744,7 @@ impl HostRecipe {
         host.shed_on_rest = self.shed_on_rest;
         host.set_chaos_forge_event(self.chaos_forge_event);
         host.snap_back = self.snap_back;
+        host.set_commons_takes(self.commons_takes);
         host.email_opt_in = self.email_opt_in;
         host.switches.clone_from(&self.switches);
         host.set_admins(self.admins.iter().copied());
@@ -1501,6 +1505,8 @@ pub(crate) struct WorldHost {
     /// Whether an impossible teleport is put back (`world.snap_back`, `motion`); off in the
     /// host's tests.
     snap_back: bool,
+    /// The hubs' Community Chest.
+    commons: commons::Commons,
     /// Whether every player counts as opted in to the e-mails (`world.email_opt_in`), which the
     /// `emailoptinstatus` objectives read (`adventures`).
     pub(crate) email_opt_in: bool,
@@ -2171,6 +2177,7 @@ impl WorldHost {
             boards_end: None,
             shed_on_rest: false,
             snap_back: false,
+            commons: commons::Commons::default(),
             email_opt_in: false,
             switches: BTreeSet::new(),
             quests_due: BTreeMap::new(),
@@ -3428,8 +3435,11 @@ impl WorldHost {
         // What goes into a chest or comes out of it is no play (`bag`).
         let events = self.moved_by(BagCause::Moved, |host| {
             (host.registry).chest_move(store, session, chest, request, now)
-        })?;
-        self.route(events, None);
+        });
+        if self.registry.shows_commons(session, chest) {
+            self.commons_moved(store, session, chest, events.as_ref().err());
+        }
+        self.route(events?, None);
         self.chest_logged(logged);
         Ok(())
     }
@@ -5810,6 +5820,7 @@ impl WorldHost {
         self.follow_fixture_periods(now);
         self.follow_challenges(now);
         self.follow_minigames(store, now);
+        self.follow_commons(store);
         self.follow_matches(store, now);
         self.follow_club_hq(store, now);
         upgrades::follow(self, store, now);

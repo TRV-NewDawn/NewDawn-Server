@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use libretrv_store::{AccountId, EventKind};
+use libretrv_store::{AccountId, EventKind, WorldKind};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::debug;
 
@@ -52,6 +52,9 @@ pub(crate) enum Shout {
     /// No line: a referral of `inviter`'s counted, which its world host tells it
     /// (`crate::world::host::WorldHost::referral_counted`).
     Referred { inviter: AccountId },
+    /// No line: somebody moved something in the hubs' Community Chest, which each hub shows anew
+    /// (`crate::world::host::WorldHost::commons_changed`).
+    Commons,
 }
 
 /// Where the hosts shout, and when each account's phone last spoke, which every host shares so
@@ -141,6 +144,13 @@ pub(crate) fn tell(shared: &Shared, shout: &Shout) -> u32 {
         }
         return 0;
     }
+    if *shout == Shout::Commons {
+        let hubs = |instance: &crate::world::Instance| instance.world.kind == WorldKind::Hub;
+        for host in shared.worlds.hosts_of(hubs) {
+            host.post_world(|store, host| host.commons_changed(store));
+        }
+        return 0;
+    }
     let mut told = 0;
     for session in shared.registry.live_sessions() {
         if line(&session, shout).is_some_and(|line| session.post_line(line)) {
@@ -207,6 +217,8 @@ fn line(session: &Session, shout: &Shout) -> Option<libretrv_codec::RawMessage> 
             (key, *colour),
             args,
         )),
-        Shout::Admins(_) | Shout::PlayedBefore { .. } | Shout::Referred { .. } => None,
+        Shout::Admins(_) | Shout::PlayedBefore { .. } | Shout::Referred { .. } | Shout::Commons => {
+            None
+        }
     }
 }

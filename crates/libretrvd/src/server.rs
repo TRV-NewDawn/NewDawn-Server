@@ -382,6 +382,9 @@ pub struct ServerBuilder {
     crafter_open: bool,
     /// `world.snap_back`: an impossible teleport is put back; off unless the config says so.
     pub(crate) snap_back: bool,
+    /// `world.commons_takes`: how often a day a player may take from the hubs' Community Chest, 0 for
+    /// no such chest.
+    pub(crate) commons_takes: u32,
     /// `world.email_opt_in`: every player counts as opted in to the e-mails.
     pub(crate) email_opt_in: bool,
     /// The config switches on (`crate::reach::on`); none in a builder unless set.
@@ -507,6 +510,7 @@ impl ServerBuilder {
             chaos_forge_event: false,
             crafter_open: false,
             snap_back: false,
+            commons_takes: 0,
             email_opt_in: false,
             switches: BTreeSet::new(),
             delves: false,
@@ -607,6 +611,7 @@ impl ServerBuilder {
         builder.chaos_forge_event = config.world.chaos_forge_event;
         builder.crafter_open = config.world.hub() == HubKind::Archive;
         builder.snap_back = config.world.snap_back;
+        builder.commons_takes = config.world.commons_takes;
         builder.email_opt_in = config.world.email_opt_in;
         builder.switches = (Switch::ALL.into_iter())
             .filter(|switch| crate::reach::on(*switch, config))
@@ -1358,6 +1363,7 @@ impl ServerBuilder {
         let shed_on_rest = self.shed_on_rest;
         let chaos_forge_event = self.chaos_forge_event;
         let snap_back = self.snap_back;
+        let commons_takes = self.commons_takes;
         let email_opt_in = self.email_opt_in;
         let switches = self.switches.clone();
         // The entry's map columns give the hub its terrain and the cells block edits put back;
@@ -1749,6 +1755,7 @@ impl ServerBuilder {
             shed_on_rest,
             chaos_forge_event,
             snap_back,
+            commons_takes,
             email_opt_in,
             switches,
             contests,

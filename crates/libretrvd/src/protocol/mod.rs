@@ -188,10 +188,10 @@ pub(crate) use invasions::{
 };
 pub(crate) use inventory::{
     DECONSTRUCTED, LookDelta, SlotOverrides, bought_update, chest_spawn, chest_update,
-    container_body, container_body_with, container_delta, container_wire, deconstructed_body,
-    deconstructed_update, equipment_change, inventory_update, inventory_update_with,
-    item_expansions_body, item_expansions_update, item_pointer, karma_body, lockbox_update,
-    quick_slots_body, service_inventory, slot_list, stored_item_update,
+    commons_spawn, container_body, container_body_with, container_delta, container_wire,
+    deconstructed_body, deconstructed_update, equipment_change, inventory_update,
+    inventory_update_with, item_expansions_body, item_expansions_update, item_pointer, karma_body,
+    lockbox_update, quick_slots_body, service_inventory, slot_list, stored_item_update,
 };
 pub use inventory::{
     ITEM_EXPANSIONS, KARMA, Restyle, custom_item_notices, empty_slot, localized_notice,

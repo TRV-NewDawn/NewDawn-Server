@@ -40,7 +40,7 @@ fn check(row: &ItemRow) -> Result<()> {
 }
 
 /// Refuses a prefab the column cannot hold and an empty stack.
-fn check_stack(prefab: &str, count: u32) -> Result<()> {
+pub(crate) fn check_stack(prefab: &str, count: u32) -> Result<()> {
     if prefab.is_empty() || prefab.len() > MAX_ITEM_PREFAB || prefab.chars().any(char::is_control) {
         return Err(StoreError::InvalidInput(format!(
             "an item's prefab must be 1 to {MAX_ITEM_PREFAB} bytes without control characters"
@@ -197,6 +197,11 @@ impl Items<'_> {
                     })
                 },
             )?;
+            read(
+                "SELECT 0, 0, slot, prefab, data_json FROM commons_items
+                 WHERE data_json IS NOT NULL ORDER BY slot",
+                &|_| Ok(ItemHolder::Commons),
+            )?;
         }
         let changed: Vec<(StoredData, Value)> = (stored.into_iter())
             .filter_map(|item| {
@@ -222,6 +227,10 @@ impl Items<'_> {
                     "UPDATE club_chest_items SET data_json = ?1
                      WHERE club_id = ?2 AND officer = ?3 AND slot = ?4",
                     params![data, club, officer, item.slot],
+                )?,
+                ItemHolder::Commons => tx.execute(
+                    "UPDATE commons_items SET data_json = ?1 WHERE slot = ?2",
+                    params![data, item.slot],
                 )?,
             };
         }
@@ -278,6 +287,8 @@ pub enum ItemHolder {
         /// Whether it is the officer chest.
         officer: bool,
     },
+    /// The hubs' Community Chest ([`crate::Commons`]).
+    Commons,
 }
 
 /// A stored item with data, as [`Items::rewrite_data`] gives it to its change.
@@ -305,7 +316,7 @@ pub struct ChestRow {
     pub data: Option<Value>,
 }
 
-fn chest_row_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChestRow> {
+pub(crate) fn chest_row_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChestRow> {
     Ok(ChestRow {
         slot: row.get(0)?,
         prefab: row.get(1)?,

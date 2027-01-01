@@ -264,3 +264,118 @@ fn chest_uses_chest_service() {
     assert_eq!(service_slots(&drain(&mut to_alice)).len(), 1);
     assert_eq!(service_slots(&drain(&mut to_bob)).len(), 1);
 }
+
+/// The server's own chest stands in the hub for everybody, and what it holds is kept apart from the
+/// hub.
+#[test]
+fn the_hub_stands_one_for_everybody() {
+    use libretrv_content::tables::{ItemCatalog, ItemDef};
+    use libretrv_world::chests::{COMMUNITY_CHESTS, ChestError, ChestMove};
+    use libretrv_world::inventory::ContainerKind;
+
+    const POTION: &str = "item/zq_potion";
+    const SERVICE: u64 = 35;
+    let items = ItemCatalog::from_items(vec![ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(POTION)
+    }]);
+    let content = Arc::new(Arc::unwrap_or_clone(tables::placeholder()).with_items(items));
+    let entry = HubEntry::synthetic(None).unwrap();
+    let entry = Arc::new(entry.with_service(SERVICE, "gmworldinventory"));
+    let mut f = Fixture::start_with_content(None, entry, None, FIRST_ID, content);
+    f.host.set_commons_takes(2);
+    f.host.follow_commons(&mut f.store);
+    f.host.follow_commons(&mut f.store);
+    let chests = |f: &Fixture| -> Vec<(Option<EntityId>, BlockPos)> {
+        let instance = f.host.registry().instance(f.hub).unwrap();
+        (instance.objects())
+            .filter(|object| object.path == COMMUNITY_CHESTS[0])
+            .map(|object| (object.entity, object.cell))
+            .collect()
+    };
+    assert_eq!(chests(&f).len(), 1);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, shown) = f.join(2, bob, 42);
+    let (chest, cell) = chests(&f)[0];
+    let chest = chest.expect("it is shown");
+    let spawn = shown.iter().find(|m| {
+        m.type_id == wire::WorldSpawnEntity::TYPE_ID
+            && m.field(0).and_then(|f| f.value.as_int()) == Some(i128::from(chest.0))
+    });
+    let run = spawn.expect("its spawn").field(1).unwrap();
+    let run = libretrv_entity::UpdateView::parse(run.value.as_bytes().unwrap()).unwrap();
+    assert!(
+        run.component(0x1de).is_some(),
+        "nothing is asked of its users"
+    );
+    for session in [1, 2] {
+        let at = cell.to_array().map(|at| at as f32);
+        f.step(session, [at[0] + 1.0 - f.spawn[0], 0.0, at[2] - f.spawn[2]]);
+        let subject = i64::try_from(chest.0).unwrap();
+        (f.host).world_interaction(&mut f.store, SessionId(session), subject, 7);
+    }
+    f.host
+        .grant_items(
+            &mut f.store,
+            Actor::server(),
+            "inventory.grant",
+            alice,
+            &[libretrv_world::ItemStack::new(POTION, 5)],
+            "test",
+        )
+        .unwrap();
+    drain(&mut to_alice);
+    drain(&mut to_bob);
+    let shows = |frames: Vec<RawMessage>| {
+        let of = |m: &&RawMessage| {
+            m.type_id == wire::WorldEntityUpdate::TYPE_ID
+                && m.field(0).and_then(|f| f.value.as_int()) == Some(i128::from(SERVICE))
+        };
+        frames.iter().filter(of).count()
+    };
+    let now = Instant::now();
+    let put = ChestMove::Deposit {
+        from: ContainerKind::Adventure,
+        at: 0,
+        count: 5,
+        target: None,
+    };
+    (f.host
+        .chest_move(&mut f.store, SessionId(1), EntityId(SERVICE), put, now))
+    .unwrap();
+    assert_eq!(shows(drain(&mut to_bob)), 1, "whoever has it open sees it");
+    let take = ChestMove::Withdraw {
+        at: 0,
+        count: 1,
+        to: None,
+        target: None,
+    };
+    let takes = |f: &mut Fixture| {
+        f.host
+            .chest_move(&mut f.store, SessionId(2), EntityId(SERVICE), take, now)
+    };
+    takes(&mut f).unwrap();
+    takes(&mut f).unwrap();
+    drain(&mut to_bob);
+    let third = takes(&mut f);
+    assert!(matches!(third, Err(ChestError::Share(2))), "{third:?}");
+    assert_eq!(drain(&mut to_bob).len(), 1, "it is told why");
+    let has = |f: &Fixture, session| {
+        let inventory = f.host.registry().inventory(SessionId(session));
+        inventory.unwrap().count_of(POTION)
+    };
+    assert_eq!((has(&f, 1), has(&f, 2)), (0, 2));
+    // The store has both sides already, and the chest's isn't the hub's.
+    let held = f.store.commons().load().unwrap();
+    assert_eq!((held.len(), held[0].count), (1, 3));
+    let bag = f.store.items().load(bob).unwrap();
+    assert!(bag.iter().any(|row| row.prefab == POTION && row.count == 2));
+    // A server without it takes it away, and keeps what was in it.
+    f.host.set_commons_takes(0);
+    f.host.commons = Default::default();
+    f.host.follow_commons(&mut f.store);
+    assert!(chests(&f).is_empty());
+    assert_eq!(f.store.commons().load().unwrap().len(), 1);
+}

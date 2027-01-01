@@ -578,6 +578,17 @@ impl WorldHost {
             WorldEvent::TownPortalClosed { portal, position } => {
                 one(protocol::object_despawn(portal.0, *position), world)
             }
+            WorldEvent::ObjectPlaced(object)
+                if let Some(entity) = object.entity
+                    && (self.registry.world_of(to))
+                        .is_some_and(|at| self.registry.is_commons(at, object)) =>
+            {
+                let (path, cell) = (&object.path, object.cell.to_array());
+                one(
+                    protocol::commons_spawn(entity.0, path, cell, object.rotation),
+                    world,
+                )
+            }
             WorldEvent::ObjectPlaced(object) => {
                 // A community chest shows what it holds (libretrv_world::chests).
                 let chest = object.entity.zip(self.registry.chest_of(object.id));

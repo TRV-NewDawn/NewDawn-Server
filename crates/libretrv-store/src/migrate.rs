@@ -112,6 +112,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(88, "0088_network_characters.sql"),
     migration!(89, "0089_updates.sql"),
     migration!(90, "0090_login_pcs.sql"),
+    migration!(91, "0091_commons.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -242,6 +243,8 @@ mod tests {
                 "club_zone_builders",
                 "club_zones",
                 "clubs",
+                "commons_items",
+                "commons_takes",
                 "code_redemptions",
                 "collections",
                 "contest_podiums",

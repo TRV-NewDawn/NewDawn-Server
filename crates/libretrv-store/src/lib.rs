@@ -114,6 +114,7 @@ pub mod chunks;
 pub mod claims;
 pub mod club_fixtures;
 pub mod clubs;
+pub mod commons;
 pub mod cornerstones;
 pub mod devices;
 pub mod discord_accounts;
@@ -181,6 +182,7 @@ pub use clubs::{
     CLUB_NAME_MAX, ClubAccount, ClubChange, ClubRecord, ClubRow, Clubs, DetachedClub, HeroRow,
     LogEntry, LogRow, MemberRow, NewClub, ProgressRow, Purged, RankRow, ZoneRow,
 };
+pub use commons::{Commons, CommonsSlot, CommonsTake};
 pub use cornerstones::HeldLot;
 pub use cornerstones::{
     Cornerstone, CornerstoneRevision, Cornerstones, SLOT_NAME_MAX, StagedCornerstone,
@@ -546,6 +548,11 @@ impl Store {
     /// What clubs' chests hold ([`ClubChestItems`]).
     pub fn club_chest_items(&mut self) -> ClubChestItems<'_> {
         ClubChestItems { store: self }
+    }
+
+    /// What the hubs' Community Chest holds ([`Commons`]).
+    pub fn commons(&mut self) -> Commons<'_> {
+        Commons { store: self }
     }
 
     /// The import state machine.

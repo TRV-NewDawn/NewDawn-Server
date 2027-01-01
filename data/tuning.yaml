@@ -146,6 +146,13 @@ allies:
   ground_drop: 64.0           # how far below an ally its ground is looked for
   grounded_within: 1.5        # a player this near the ground under it stands on it, so its ally may be put beside it
 
+# The Community Chest in every hub, one storage for the whole server (libretrv_world::chests). Chosen here: the
+# original has such a chest for its staff alone.
+commons:
+  slots: 60                   # its window shows them all; a club's chest holds 40, a vault club's 55
+  at: [57, 85, 57]            # it stands at the free place nearest to this
+  rotation: 0
+
 # Loot cubes and the community chests (libretrv_world::loot, libretrv_world::chests).
 loot:
   notice_after_ms: 1000       # the "+n" notice goes this after the first item

@@ -994,6 +994,18 @@ pub fn chest_spawn(
     ))
 }
 
+/// The spawn of the hubs' Community Chest: [`super::placed_object_spawn`]'s with no requirement (0x1DE)
+/// over the prefab's, which lets the game's staff alone use it. Its window shows the chest service's
+/// slots ([`service_inventory`]), so it goes without any.
+pub fn commons_spawn(entity: u64, path: &str, cell: [i32; 3], rotation: u8) -> RawMessage {
+    let mut run = UpdateBuilder::new();
+    run.push_raw(
+        libretrv_content::tables::INTERACTION_REQUIREMENT_COMPONENT,
+        crate::world::content::no_requirements(),
+    );
+    super::placed_object_spawn_with(entity, path, cell, rotation, &run.bytes())
+}
+
 /// The equipment component's bindings (0x84 field 0): one per slot type (the slot type
 /// table of 53, `libretrv_content::tables::SLOT_TYPE_COUNT`).
 const BINDINGS: u64 = libretrv_content::tables::SLOT_TYPE_COUNT as u64;

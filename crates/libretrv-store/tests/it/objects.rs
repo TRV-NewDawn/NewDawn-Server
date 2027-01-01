@@ -228,7 +228,7 @@ fn objects_survive_a_reopen() {
             .unwrap();
     }
     let mut store = libretrv_store::Store::open(&path).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 90);
+    assert_eq!(store.schema_version().unwrap(), 91);
     assert_eq!(store.objects().list(hub).unwrap(), [placed]);
 }
 
