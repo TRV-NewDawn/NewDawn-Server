@@ -55,14 +55,14 @@ use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
-    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GearSetArg, GemCommand,
-    GoalCommand, GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg, InviteCommand,
-    ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand,
-    MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand,
-    RedeemCommand, RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand,
-    ShowcaseCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
-    TomeCommand, TradeCommand, WalletCommand, WebhookCommand, WorldCommand, WriteCommand,
-    XpCommand,
+    DataCommand, DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GearSetArg,
+    GemCommand, GoalCommand, GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg,
+    InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand,
+    MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand,
+    PvpCommand, RedeemCommand, RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg,
+    ServerCommand, ShowcaseCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand,
+    TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WebhookCommand, WorldCommand,
+    WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -975,6 +975,57 @@ fn mail_plan(verb: MailCommand) -> Result<Plan, Failure> {
     })
 }
 
+/// A `data` verb's request.
+fn data_request(verb: DataCommand) -> Result<Request, Failure> {
+    use libretrv_admin::data_files::{
+        DataCheckParams, DataRestoreParams, DataSaveParams, DataShowParams, DataText,
+    };
+    Ok(match verb {
+        DataCommand::List => Request::DataFiles,
+        DataCommand::Show {
+            file,
+            builtin,
+            before,
+        } => Request::DataShow(DataShowParams {
+            file,
+            which: match (builtin, before) {
+                (true, _) => DataText::Builtin,
+                (_, true) => DataText::Before,
+                _ => DataText::Current,
+            },
+        }),
+        DataCommand::Check { file, from } => Request::DataCheck(DataCheckParams {
+            file,
+            text: text_of(&from)?,
+        }),
+        DataCommand::Save { file, from } => Request::DataSave(DataSaveParams {
+            file,
+            text: text_of(&from)?,
+            hash: None,
+        }),
+        DataCommand::Restore { file, before } => Request::DataRestore(DataRestoreParams {
+            file,
+            to: match before {
+                true => DataText::Before,
+                false => DataText::Builtin,
+            },
+            hash: None,
+        }),
+    })
+}
+
+/// The text of the file `from`, or of the input for `-`.
+fn text_of(from: &std::path::Path) -> Result<String, Failure> {
+    let (mut text, limit) = (String::new(), MAX_LINE_BYTES as u64 + 1);
+    let read = match from.as_os_str() == "-" {
+        true => io::stdin().take(limit).read_to_string(&mut text),
+        false => std::fs::File::open(from)
+            .and_then(|opened| opened.take(limit).read_to_string(&mut text)),
+    };
+    read.map_err(|error| Failure::Usage(format!("{}: {error}", from.display())))?;
+    Ok(text)
+}
+
 /// A `server` verb's request but `metrics`'s.
 fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
     use libretrv_admin::{
@@ -1084,14 +1135,8 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         }
         ServerCommand::Updates => Request::UpdatesList,
         ServerCommand::PostUpdates { file } => {
-            let (mut text, limit) = (String::new(), MAX_LINE_BYTES as u64 + 1);
-            let read = match file.as_os_str() == "-" {
-                true => io::stdin().take(limit).read_to_string(&mut text),
-                false => std::fs::File::open(&file)
-                    .and_then(|opened| opened.take(limit).read_to_string(&mut text)),
-            };
+            let text = text_of(&file)?;
             let wrong = |why: String| Failure::Usage(format!("{}: {why}", file.display()));
-            read.map_err(|error| wrong(error.to_string()))?;
             let updates = libretrv_admin::UpdatesSaveParams::read(&text);
             Request::UpdatesSave(updates.map_err(|error| wrong(error.to_string()))?)
         }
@@ -1345,6 +1390,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
         Command::Admin(verb) => admin_request(verb),
+        Command::Data(verb) => data_request(verb)?,
         Command::Feature(verb) => feature_request(verb),
         Command::Mail(verb) => write_request(verb),
         Command::Schedule(verb) => schedule_request(verb)?,
@@ -2677,6 +2723,9 @@ fn print_result(
         | Request::ClaimsGrant(_)
         | Request::ClaimsGrantAll(_)
         | Request::ServerReload
+        | Request::DataCheck(_)
+        | Request::DataSave(_)
+        | Request::DataRestore(_)
         | Request::AccountSnapshots(_)
         | Request::AccountRestore(_)
         | Request::AccountExport(_)
@@ -2812,6 +2861,8 @@ fn print_result(
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
+        Request::DataFiles => show(out, err, value, render::data_files),
+        Request::DataShow(_) => show(out, err, value, render::data_file),
         Request::NetworkShow | Request::NetworkSet(_) => show(out, err, value, render::network),
         Request::SitePages | Request::SitePageSet(_) => show(out, err, value, render::site_pages),
         Request::ModsBanned | Request::ModsBan(_) | Request::ModsAllow(_) => {
@@ -3383,6 +3434,10 @@ mod tests {
             "server next-build --clear" => {"method": "site.next_build", "params": {}},
             "server launcher-colours #ffc526 #4a1fa3" => {"method": "site.launcher_colours", "params": {"accent": "#ffc526", "main": "#4a1fa3"}},
             "server launcher-colours --clear" => {"method": "site.launcher_colours", "params": {}},
+            "data list" => {"method": "data.files"},
+            "data show delves/loot.yaml" => {"method": "data.show", "params": {"file": "delves/loot.yaml", "which": "current"}},
+            "data show loot.yaml --before" => {"method": "data.show", "params": {"file": "loot.yaml", "which": "before"}},
+            "data restore loot.yaml" => {"method": "data.restore", "params": {"file": "loot.yaml", "to": "builtin"}},
             "server network" => {"method": "network.show"},
             "server network https://network.example.org --region europe --language en --room 50 --tag PvE --official" =>
                 {"method": "network.set", "params": {

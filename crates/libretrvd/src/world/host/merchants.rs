@@ -25,7 +25,7 @@ use crate::world::content::{
 };
 use crate::world::net_event::{ON_DAILY_RESET, ON_EVENT_ENDED, ON_EVENT_STARTED};
 
-const MERCHANTS_YAML: &str = include_str!("../../../../../data/merchants.yaml");
+pub(crate) const MERCHANTS_YAML: &str = include_str!("../../../../../data/merchants.yaml");
 
 /// Where `profile_meta`'s `extra` keeps an account's NPC store purchases: offer key to count, as
 /// 0xA6 f15 shows them. An account without it has bought nothing.
@@ -220,9 +220,23 @@ enum OfferRequirement {
 }
 
 fn data() -> &'static MerchantsFile {
-    static DATA: LazyLock<MerchantsFile> =
-        LazyLock::new(|| serde_norway::from_str(MERCHANTS_YAML).expect("data/merchants.yaml"));
+    static DATA: LazyLock<MerchantsFile> = LazyLock::new(|| {
+        let text = libretrv_world::start_data::text("merchants.yaml", MERCHANTS_YAML);
+        serde_norway::from_str(text).expect("merchants data checked at the start")
+    });
     &DATA
+}
+
+/// Whether trvd could start with `text` as its merchants.yaml.
+pub(crate) fn check_file(text: &str) -> Result<(), String> {
+    let file: MerchantsFile = serde_norway::from_str(text).map_err(|error| error.to_string())?;
+    let mut prefabs = BTreeSet::new();
+    for placed in file.placed.iter().chain(&file.served) {
+        if !prefabs.insert(placed.prefab.to_ascii_lowercase()) {
+            return Err(format!("{} stands in it twice", placed.prefab));
+        }
+    }
+    Ok(())
 }
 
 fn merchants() -> &'static [Placed] {

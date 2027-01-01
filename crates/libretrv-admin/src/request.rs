@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 255] = [
+pub const METHODS: [&str; 260] = [
     "status",
     "server.metrics",
     "server.net",
@@ -299,6 +299,11 @@ pub const METHODS: [&str; 255] = [
     "site.launcher_colours",
     "network.show",
     "network.set",
+    "data.files",
+    "data.show",
+    "data.check",
+    "data.save",
+    "data.restore",
     "mods.banned",
     "mods.ban",
     "mods.allow",
@@ -381,7 +386,8 @@ pub const METHODS: [&str; 255] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 39] = [
+const PARAMLESS: [&str; 40] = [
+    "data.files",
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -1195,6 +1201,25 @@ pub enum Request {
     /// `network.set`: change that; returns [`NetworkState`](crate::network::NetworkState).
     #[serde(rename = "network.set")]
     NetworkSet(crate::network::NetworkCard),
+    /// `data.files`: the server's data files; returns
+    /// [`DataFiles`](crate::data_files::DataFiles).
+    #[serde(rename = "data.files")]
+    DataFiles,
+    /// `data.show`: one of them with its text; returns [`DataFile`](crate::data_files::DataFile).
+    #[serde(rename = "data.show")]
+    DataShow(crate::data_files::DataShowParams),
+    /// `data.check`: whether trvd could run with a text, which it does not keep; returns
+    /// [`DataChecked`](crate::data_files::DataChecked).
+    #[serde(rename = "data.check")]
+    DataCheck(crate::data_files::DataCheckParams),
+    /// `data.save`: give a file another text and run with it; returns
+    /// [`ReloadReport`](crate::operations::ReloadReport).
+    #[serde(rename = "data.save")]
+    DataSave(crate::data_files::DataSaveParams),
+    /// `data.restore`: give a file its built-in text or its last one again; returns
+    /// [`ReloadReport`](crate::operations::ReloadReport).
+    #[serde(rename = "data.restore")]
+    DataRestore(crate::data_files::DataRestoreParams),
     /// `mods.banned`: the mods that the launcher keeps out of the game; returns
     /// [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.banned")]
@@ -4252,6 +4277,11 @@ impl Request {
             Self::SiteLauncherColours(_) => "site.launcher_colours",
             Self::NetworkShow => "network.show",
             Self::NetworkSet(_) => "network.set",
+            Self::DataFiles => "data.files",
+            Self::DataShow(_) => "data.show",
+            Self::DataCheck(_) => "data.check",
+            Self::DataSave(_) => "data.save",
+            Self::DataRestore(_) => "data.restore",
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
@@ -4417,6 +4447,9 @@ impl Request {
             | Self::EconomyWatch(_)
             | Self::WebhookList
             | Self::NetworkShow
+            | Self::DataFiles
+            | Self::DataShow(_)
+            | Self::DataCheck(_)
             | Self::WorldMap(_)
             | Self::WorldMapLinks
             | Self::GoalsList
@@ -4567,6 +4600,8 @@ impl Request {
             | Self::SiteChatLinks(_)
             | Self::SiteLauncherColours(_)
             | Self::NetworkSet(_)
+            | Self::DataSave(_)
+            | Self::DataRestore(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
             | Self::NewsSave(_)
@@ -4619,6 +4654,11 @@ impl Request {
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
             Self::NetworkSet(card) => card.check(),
+            Self::DataCheck(params) => crate::data_files::check_text(&params.text),
+            Self::DataSave(params) => crate::data_files::check_text(&params.text),
+            Self::DataRestore(params) if params.to == crate::data_files::DataText::Current => {
+                Err(InvalidValue::new("to is builtin or before"))
+            }
             Self::UpdatesSave(params) => params.check(),
             Self::WorldMapLink(params) => params.check(),
             Self::GoalsSave(params) => params.check(),
@@ -6445,6 +6485,38 @@ mod tests {
                     "params": {"accent": "#ffc526", "main": "#4a1fa3"}}),
             ),
             (Request::NetworkShow, json!({"method": "network.show"})),
+            (Request::DataFiles, json!({"method": "data.files"})),
+            (
+                Request::DataShow(crate::data_files::DataShowParams {
+                    file: "loot.yaml".to_owned(),
+                    which: crate::data_files::DataText::Builtin,
+                }),
+                json!({"method": "data.show", "params": {"file": "loot.yaml", "which": "builtin"}}),
+            ),
+            (
+                Request::DataCheck(crate::data_files::DataCheckParams {
+                    file: "loot.yaml".to_owned(),
+                    text: "a: 1".to_owned(),
+                }),
+                json!({"method": "data.check", "params": {"file": "loot.yaml", "text": "a: 1"}}),
+            ),
+            (
+                Request::DataSave(crate::data_files::DataSaveParams {
+                    file: "loot.yaml".to_owned(),
+                    text: "a: 1".to_owned(),
+                    hash: Some("00".to_owned()),
+                }),
+                json!({"method": "data.save",
+                    "params": {"file": "loot.yaml", "text": "a: 1", "hash": "00"}}),
+            ),
+            (
+                Request::DataRestore(crate::data_files::DataRestoreParams {
+                    file: "loot.yaml".to_owned(),
+                    to: crate::data_files::DataText::Before,
+                    hash: None,
+                }),
+                json!({"method": "data.restore", "params": {"file": "loot.yaml", "to": "before"}}),
+            ),
             (
                 Request::NetworkSet(crate::network::NetworkCard {
                     network: "https://network.example.org".to_owned(),
@@ -7106,6 +7178,8 @@ mod tests {
             "site.chat_links",
             "site.launcher_colours",
             "network.set",
+            "data.save",
+            "data.restore",
             "mods.ban",
             "mods.allow",
             "news.save",

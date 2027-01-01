@@ -562,7 +562,7 @@ impl EventSchedule {
             None if turned.is_some() => turned,
             Some(_) => self.luxion_pick(at, span, slot).map(str::to_owned),
             None if span == DAY => {
-                let picked = CalendarData::builtin().daily_pick(&row.id, start);
+                let picked = CalendarData::at_start().daily_pick(&row.id, start);
                 picked.map(str::to_owned)
             }
             None => None,

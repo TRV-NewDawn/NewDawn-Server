@@ -191,12 +191,12 @@ world:
   #            from: "2026-12-01T11:00:00Z", until: "2026-12-08T11:00:00Z", src: ours}]
   # Left out, the store sells data/store.yaml's rows.
   # store: /var/lib/trvd/store.yaml
-  # A folder of world data files read in place of the built-in ones (tuning.yaml, loot.yaml,
-  # mob_tiers.yaml, mobs.yaml, biomes.yaml, traps.yaml, liquids.yaml, fishing.yaml, clubs.yaml,
-  # spawn_layers.yaml; one it lacks is the built-in one), at start and at each `trvctl server
-  # reload`: the worlds made after a reload run with the new files, those running keep theirs
-  # until they end. mobs.yaml must keep the built-in roster's names and prefabs. The repository's
-  # data/ folder serves.
+  # A folder of data files read in place of the built-in ones; one it lacks is the built-in one.
+  # `trvctl data list` names them and says when a change shows: drops and rewards at each `trvctl
+  # server reload`, in running worlds too; mobs, tuning and the like in the worlds made after it;
+  # events, merchants and the like after a restart. With the feature data_files, owners change them
+  # on the admin page, and trvd must be able to write to the folder. mobs.yaml must keep the
+  # built-in roster's names and prefabs. The repository's data/ folder serves.
   # data_dir: /var/lib/trvd/data
   # Map streaming: as a player walks, trvd sends the hub's map columns past the entry's 64, the
   # ground map_beyond names, and widens the hub to +-4096 blocks, with either hub. Off by default.

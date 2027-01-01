@@ -14,7 +14,7 @@ use crate::gear::{self, GivenStat, LEVEL_MAX, PieceSpec, StatKind};
 use crate::gems::{self, GemElement, GemName, GemSpec};
 use crate::inventory::{GemRoll, ItemData};
 use crate::loot::ItemStack;
-use crate::lootbox::{GemRow, gems as gems_of};
+use crate::lootbox::{GemRow, gems as gems_of, retired};
 use crate::sockets::ALL_CLASSES;
 
 /// The rarity word of the set's gems.
@@ -118,7 +118,7 @@ pub fn set(
         made.push(gem(content, def, stat, [boosted; BOOSTS], seeds.next()?)?);
         for _ in 0..PLAIN {
             let row = row(element, false);
-            let tables = (&*content.items, &content.gem_tiers);
+            let tables = (&*content.items, &content.gem_tiers, retired(content));
             let (def, _) = pick(gems_of(tables, &row, ALL_CLASSES), seeds.next()?)?;
             let mut boosts = [if cosmic { LIGHT } else { CRITICAL_DAMAGE }; BOOSTS];
             if !cosmic {
@@ -164,7 +164,7 @@ fn empowered(
     damage: StatKind,
     seed: u64,
 ) -> Option<&ItemDef> {
-    let tables = (&*content.items, &content.gem_tiers);
+    let tables = (&*content.items, &content.gem_tiers, retired(content));
     let row = row(element, true);
     let any = || gems_of(tables, &row, ALL_CLASSES).into_iter();
     if let Some(power) = power(element) {

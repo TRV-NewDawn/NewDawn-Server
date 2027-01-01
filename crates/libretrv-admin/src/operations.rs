@@ -285,16 +285,19 @@ pub struct ReloadReport {
     pub applied: Vec<String>,
     /// trvd.yaml's keys that changed and take a restart.
     pub restart: Vec<String>,
-    /// The data files of `world.data_dir` that changed and took effect, for the worlds made from
-    /// now on.
+    /// The data files of `world.data_dir` that changed and took effect: those of what is given at
+    /// once, the others for the worlds made from now on.
     pub data_files: Vec<String>,
+    /// The data files that differ from what trvd started with and take a restart.
+    #[serde(default)]
+    pub data_restart: Vec<String>,
     /// The client build trvd lets in.
     pub build: Option<String>,
     /// Whether this reload found a patched client build and let it in.
     pub build_changed: bool,
     /// What the reload found and left as it was, each in a line.
     pub notes: Vec<String>,
-    /// The worlds running, which keep their data until they end.
+    /// The worlds running that keep older data until they end.
     pub worlds_kept: u64,
 }
 

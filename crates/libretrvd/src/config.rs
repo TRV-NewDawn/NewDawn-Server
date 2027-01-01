@@ -633,9 +633,9 @@ pub struct WorldConfig {
     /// read at start over its rows. Absent (the default), the store sells data/store.yaml's rows.
     #[serde(default)]
     pub store: Option<PathBuf>,
-    /// A folder whose world data files (`libretrv_world::data::Data::FILES`: tuning.yaml,
-    /// loot.yaml, mobs.yaml, ...) trvd reads in place of the built-in ones, at start and at each
-    /// `trvctl server reload` (`crate::reload`); a file it lacks is the built-in one.
+    /// A folder whose data files (`crate::data_files`) trvd reads in place of the built-in ones,
+    /// at start and at each `trvctl server reload` (`crate::reload`); a file it lacks is the
+    /// built-in one.
     #[serde(default)]
     pub data_dir: Option<PathBuf>,
     /// Streams the hub's map columns past the entry's as players walk, flat ground beyond them
@@ -814,7 +814,7 @@ impl WorldConfig {
     #[must_use]
     pub fn calendar(&self) -> crate::world::content::Calendar {
         crate::world::content::Calendar::new(
-            crate::world::content::CalendarData::builtin(),
+            crate::world::content::CalendarData::at_start(),
             self.calendar,
             self.live_events.clone(),
             (self.bonuses.iter())

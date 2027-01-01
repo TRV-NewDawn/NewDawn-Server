@@ -219,7 +219,7 @@ pub fn from_install(install: &Path) -> Result<Arc<WorldContent>, WorldError> {
 /// whole-prefab full form (`protocol::delves::full::keep`).
 pub fn of_install(install: &Install) -> Result<Arc<WorldContent>, WorldError> {
     // The effects the calendar puts on players, which nothing else of the world reaches.
-    let calendar = crate::world::content::CalendarData::builtin().effects();
+    let calendar = crate::world::content::CalendarData::at_start().effects();
     let content = WorldContent::from_install_with(install, LOCALE, calendar)?;
     let paths = crate::protocol::delves::full::delve_paths(&content.prefabs);
     crate::protocol::delves::full::keep(paths.iter().map(String::as_str), |path| {

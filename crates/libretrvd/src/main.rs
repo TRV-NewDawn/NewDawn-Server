@@ -89,6 +89,10 @@ fn run(cli: &Cli) -> ExitCode {
         Ok(config) => config,
         Err(code) => return code,
     };
+    if let Err(error) = libretrvd::data_files::give(config.world.data_dir.as_deref()) {
+        eprintln!("trvd: world.data_dir: {error}");
+        return ExitCode::from(EXIT_CONFIG);
+    }
     let exemptions = logging::Exemptions::from_config(&cli.config, &config);
     let telemetry = config.telemetry.enabled;
     if let Err(error) = logging::init_with(

@@ -24,8 +24,7 @@ use super::wallet::GiveError;
 use super::{Delivery, WorldHost};
 use crate::protocol;
 use crate::world::content::{
-    Claiming, Cost, GRANT_COLLECTABLE, GRANT_ITEM, Product, PurchaseRefusal, RewardsData,
-    granted_collectable,
+    Claiming, Cost, GRANT_COLLECTABLE, GRANT_ITEM, Product, PurchaseRefusal, granted_collectable,
 };
 
 /// `ClaimFailed`'s code for a claim past a carry limit (the client shows
@@ -662,7 +661,7 @@ impl WorldHost {
         code: Option<[u8; 32]>,
         at: Instant,
     ) -> Result<(), RedeemRefusal> {
-        let every = Duration::from_millis(RewardsData::builtin().codes.redeem_every_ms);
+        let every = Duration::from_millis(self.rewards.codes.redeem_every_ms);
         let session = self.session_of_account(account);
         let member = session.and_then(|session| self.members.get_mut(&session));
         let member = member.ok_or(RedeemRefusal::NotNow)?;
@@ -894,7 +893,7 @@ impl WorldHost {
     /// a waiting claim its window lists is paid, a repeat succeeds again, and any other gets
     /// `ClaimFailed`.
     pub(crate) fn claim(&mut self, store: &mut Store, session: SessionId, id: &str, at: Instant) {
-        let every = Duration::from_millis(RewardsData::builtin().claims.claim_every_ms);
+        let every = Duration::from_millis(self.rewards.claims.claim_every_ms);
         let Some(member) = self.members.get_mut(&session) else {
             return;
         };
@@ -926,7 +925,8 @@ impl WorldHost {
     /// `session`'s player's CLAIM ALL: its window's waiting claims, oldest
     /// first, each paid as [`WorldHost::claim`] pays it, up to the data's limit at a press.
     pub(crate) fn claim_all(&mut self, store: &mut Store, session: SessionId) {
-        let limits = &RewardsData::builtin().claims;
+        let rewards = Arc::clone(&self.rewards);
+        let limits = &rewards.claims;
         let Some(member) = self.members.get_mut(&session) else {
             return;
         };

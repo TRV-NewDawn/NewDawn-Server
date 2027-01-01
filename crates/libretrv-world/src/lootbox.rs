@@ -57,7 +57,7 @@ pub(crate) fn donation(content: &WorldContent, prefab: &str, seed: u64) -> Optio
             return Some(ItemStack::new(drop.item.clone(), drop.count));
         }
         let at = crate::loot_tags::RollAt::new(0, 0);
-        let drawn = crate::loot_tags::LootTags::builtin().roll(&prefab.tags, at, seed, content);
+        let drawn = content.loot_tags.roll(&prefab.tags, at, seed, content);
         drawn.items.into_iter().next()
     })
 }
@@ -102,6 +102,9 @@ pub struct LootboxData {
     pub split: Tiers<f64>,
     /// The amounts of the rows that give none.
     pub amounts: Amounts,
+    /// The abilities of the class gems no box gives.
+    #[serde(default)]
+    pub retired_gems: Vec<String>,
     /// The tables, by the loot tag that names them.
     #[serde(deserialize_with = "crate::data::unique")]
     pub tables: BTreeMap<String, Table>,
@@ -621,9 +624,16 @@ pub struct Reward {
     pub quality: i64,
 }
 
-const LOOTBOXES_YAML: &str = include_str!("../../../data/lootboxes.yaml");
+pub(crate) const LOOTBOXES_YAML: &str = include_str!("../../../data/lootboxes.yaml");
 
 impl LootboxData {
+    /// Every item its tables and rolls name.
+    pub fn items(&self) -> impl Iterator<Item = &str> {
+        let tables = self.tables.values().flat_map(|table| &table.rows);
+        let rows = tables.chain(self.rolls.values().flatten());
+        rows.filter_map(|row| row.item.as_deref())
+    }
+
     /// The data file built into the binary.
     pub fn builtin() -> &'static Self {
         static BUILTIN: LazyLock<LootboxData> =
@@ -657,6 +667,7 @@ impl LootboxBook {
     /// row names is warned of. One line says how many boxes open.
     #[must_use]
     pub fn load(items: &ItemCatalog, records: &GemTiers, data: &LootboxData) -> Self {
+        let retired = &data.retired_gems[..];
         let mut tables = data.tables.clone();
         for (name, rule) in &data.tagged {
             if !tables.contains_key(name)
@@ -668,7 +679,7 @@ impl LootboxBook {
         let tags = items.items.iter().filter_map(|i| i.lockbox.as_ref());
         for tag in tags.flat_map(|lockbox| &lockbox.tiers) {
             if !tables.contains_key(tag)
-                && let Some(table) = gem_tier_table((items, records), &data.gem_tiers, tag)
+                && let Some(table) = gem_tier_table((items, records, retired), &data.gem_tiers, tag)
             {
                 tables.insert(tag.clone(), table);
             }
@@ -683,7 +694,7 @@ impl LootboxBook {
                         let alone = alone && row.class_item.is_none();
                         alone && row.n.is_none() && names.contains(table)
                     }
-                    None => !gives((items, records), row).is_empty(),
+                    None => !gives((items, records, retired), row).is_empty(),
                 };
             if !fits {
                 warn!(?row, "a lootbox row of nothing to give, left out");
@@ -722,7 +733,7 @@ impl LootboxBook {
             let fits = row.p > 0.0
                 && match &row.table {
                     Some(table) => alone && tables.contains_key(table),
-                    None => !gives((items, records), row).is_empty(),
+                    None => !gives((items, records, retired), row).is_empty(),
                 };
             if !fits {
                 warn!(?row, "a piñata's roll of nothing to give, left out");
@@ -770,6 +781,7 @@ impl LootboxBook {
             data: LootboxData {
                 split,
                 amounts,
+                retired_gems: data.retired_gems.clone(),
                 tables,
                 gem_tiers: GemTierRule::default(),
                 tagged: BTreeMap::new(),
@@ -916,7 +928,8 @@ impl LootboxBook {
     ) -> Option<ItemStack> {
         let items = &content.items;
         if let Some(gem) = &row.gem {
-            let gems = gems((items, &content.gem_tiers), gem, ALL_CLASSES);
+            let of = (&**items, &content.gem_tiers, retired(content));
+            let gems = gems(of, gem, ALL_CLASSES);
             return made_gem(content, gems, dice, seed);
         }
         if let Some(gear) = &row.gear {
@@ -1275,17 +1288,22 @@ impl crate::Instance {
 /// stack ([`stacked`]) or a made gem, its `gem`'s gems ([`gems`]) and its `gear` prefab, which must be gear.
 /// None when it gives none of these, or gives an amount of a gem or piece. A vault piece's
 /// items are every loot piece.
-fn gives<'a>((items, records): (&'a ItemCatalog, &GemTiers), row: &Row) -> Vec<&'a ItemDef> {
+fn gives<'a>(
+    (items, records, retired): (&'a ItemCatalog, &GemTiers, &[String]),
+    row: &Row,
+) -> Vec<&'a ItemDef> {
     let one = |def: Option<&'a ItemDef>| def.into_iter().collect();
     match (&row.item, &row.gem, &row.gear) {
         (Some(item), None, None) => one(items.get(item).filter(|def| match &def.gem {
             Some(gem) => row.n.is_none() && records.get(gem.tier).is_some(),
             None => stacked(def, row.n),
         })),
-        (None, Some(gem), None) if row.n.is_none() => gems((items, records), gem, ALL_CLASSES)
-            .into_iter()
-            .map(|(def, _)| def)
-            .collect(),
+        (None, Some(gem), None) if row.n.is_none() => {
+            gems((items, records, retired), gem, ALL_CLASSES)
+                .into_iter()
+                .map(|(def, _)| def)
+                .collect()
+        }
         (None, None, Some(gear)) if row.n.is_none() => match (&gear.item, gear.vault) {
             (Some(item), false) => one(items.get(item).filter(|def| def.gear.is_some())),
             (None, true) => crate::gear::loot_pieces(items).collect(),
@@ -1333,7 +1351,8 @@ pub(crate) fn class_gem(
         concentrated: false,
     };
     let class = i64::try_from(class).ok()?;
-    let gems = gems((&content.items, &content.gem_tiers), &row, class);
+    let of = (&*content.items, &content.gem_tiers, retired(content));
+    let gems = gems(of, &row, class);
     made_gem(content, gems, &mut Dice(seed), seed)
 }
 
@@ -1350,16 +1369,17 @@ fn made_gem(
     Some(ItemStack::new(def.path.clone(), 1).with_data(made))
 }
 
-/// The class gems the game no longer gives: seen in a list of every item alone, their classes' other
-/// gems in over 200 recordings.
-const RETIRED_GEMS: [&str; 3] = ["dinotamer_tripleshot", "trickster_shield", "trickster_swap"];
+/// lootboxes.yaml's `retired_gems`.
+pub(crate) fn retired(content: &WorldContent) -> &[String] {
+    &content.data.lootboxes().retired_gems
+}
 
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
-/// be made. And they are bound to `class`, or to none with [`ALL_CLASSES`].
+/// be made. Their ability is none of `retired`. And they are bound to `class`, or to none with [`ALL_CLASSES`].
 pub(crate) fn gems<'a>(
-    (items, records): (&'a ItemCatalog, &GemTiers),
+    (items, records, retired): (&'a ItemCatalog, &GemTiers, &[String]),
     gem: &GemRow,
     class: i64,
 ) -> Vec<(&'a ItemDef, GemName)> {
@@ -1372,7 +1392,8 @@ pub(crate) fn gems<'a>(
             && gem.tier.is_none_or(|wanted| tier == Some(wanted))
             && gem.rarity.as_deref().is_none_or(rarity)
             && (def.gem.as_ref()).is_some_and(|own| own.class == class)
-            && (name.ability.as_deref()).is_none_or(|ability| !RETIRED_GEMS.contains(&ability))
+            && (name.ability.as_deref())
+                .is_none_or(|ability| !retired.iter().any(|gone| gone == ability))
             && made
     };
     let named = items.under("item/gem/").filter(|def| def.gem.is_some());
@@ -1393,7 +1414,7 @@ pub(crate) fn gems<'a>(
 /// of a tier that no gem of `items` of one of the colour's elements that `records` holds is of.
 /// That leaves a tier mixed of two closed too.
 fn gem_tier_table(
-    (items, records): (&ItemCatalog, &GemTiers),
+    (items, records, retired): (&ItemCatalog, &GemTiers, &[String]),
     rule: &GemTierRule,
     tag: &str,
 ) -> Option<Table> {
@@ -1432,7 +1453,7 @@ fn gem_tier_table(
                 }),
                 ..Row::default()
             };
-            let fills = |row: &Row| !gives((items, records), row).is_empty();
+            let fills = |row: &Row| !gives((items, records, retired), row).is_empty();
             let gem = [gem(false), gem(true)].into_iter().find(fills)?;
             if gem.p > 0.0 {
                 gems.push(gem);

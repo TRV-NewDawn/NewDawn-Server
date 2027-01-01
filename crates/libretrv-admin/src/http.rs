@@ -111,12 +111,23 @@ impl ParseError {
 
 /// Reads one request from `stream`, within [`READ_TIMEOUT`].
 pub async fn read_request<S: AsyncRead + Unpin>(stream: &mut S) -> Result<Request, ParseError> {
-    tokio::time::timeout(READ_TIMEOUT, read_untimed(stream))
+    read_request_up_to(stream, |_| MAX_BODY_BYTES).await
+}
+
+/// [`read_request`] with the largest body that `most` says for the request's head.
+pub async fn read_request_up_to<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    most: impl Fn(&Request) -> usize,
+) -> Result<Request, ParseError> {
+    tokio::time::timeout(READ_TIMEOUT, read_untimed(stream, most))
         .await
         .map_err(|_| ParseError::Timeout)?
 }
 
-async fn read_untimed<S: AsyncRead + Unpin>(stream: &mut S) -> Result<Request, ParseError> {
+async fn read_untimed<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    most: impl Fn(&Request) -> usize,
+) -> Result<Request, ParseError> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 4096];
     let head_end = loop {
@@ -139,7 +150,7 @@ async fn read_untimed<S: AsyncRead + Unpin>(stream: &mut S) -> Result<Request, P
         return Err(ParseError::TooLarge);
     }
     let mut request = parse_head(&buf[..head_end])?;
-    let length = body_length(&request)?;
+    let length = body_length(&request, most(&request))?;
     let mut body = buf.split_off(head_end + 4);
     if body.len() > length {
         return Err(ParseError::Malformed("more bytes than Content-Length"));
@@ -165,7 +176,7 @@ fn find_head_end(buf: &[u8]) -> Option<usize> {
 }
 
 /// The body's length from `Content-Length`, 0 without it.
-fn body_length(request: &Request) -> Result<usize, ParseError> {
+fn body_length(request: &Request, most: usize) -> Result<usize, ParseError> {
     if request.header("transfer-encoding").is_some() {
         return Err(ParseError::Unsupported("Transfer-Encoding"));
     }
@@ -176,7 +187,7 @@ fn body_length(request: &Request) -> Result<usize, ParseError> {
         return Err(ParseError::Malformed("Content-Length"));
     }
     let length: usize = length.parse().map_err(|_| ParseError::TooLarge)?;
-    if length > MAX_BODY_BYTES {
+    if length > most {
         return Err(ParseError::TooLarge);
     }
     Ok(length)
@@ -406,6 +417,28 @@ mod tests {
     async fn read(bytes: &[u8]) -> Result<Request, ParseError> {
         let mut stream = bytes;
         read_request(&mut stream).await
+    }
+
+    #[tokio::test]
+    async fn a_larger_body_is_read_where_it_is_allowed() {
+        let length = MAX_BODY_BYTES + 1;
+        let body = "a".repeat(length);
+        let text = format!("POST /big HTTP/1.1\r\nContent-Length: {length}\r\n\r\n{body}");
+        assert!(matches!(
+            read(text.as_bytes()).await,
+            Err(ParseError::TooLarge)
+        ));
+        let most = |head: &Request| match head.path.as_str() {
+            "/big" => length,
+            _ => MAX_BODY_BYTES,
+        };
+        let request = read_request_up_to(&mut text.as_bytes(), most)
+            .await
+            .unwrap();
+        assert_eq!(request.body.len(), length);
+        let other = text.replacen("/big", "/other", 1);
+        let refused = read_request_up_to(&mut other.as_bytes(), most).await;
+        assert!(matches!(refused, Err(ParseError::TooLarge)));
     }
 
     #[tokio::test]

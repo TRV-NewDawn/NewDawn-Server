@@ -1524,6 +1524,17 @@ impl Registry {
         self.content = content;
     }
 
+    /// [`Registry::set_content`], where `content` differs from `before` in the drop files alone
+    /// ([`crate::data::Data::DROP_FILES`]): the open worlds that run with `before` take it too.
+    /// How many keep older content.
+    pub fn set_drops(&mut self, before: &Arc<WorldContent>, content: &Arc<WorldContent>) -> usize {
+        self.content = Arc::clone(content);
+        let worlds = self.instances.values_mut();
+        worlds
+            .filter_map(|world| (!world.take_drops(before, content)).then_some(()))
+            .count()
+    }
+
     /// The counter every entity id comes from ([`EntityIds`]): a [`Registry::commit_held`] change
     /// that adds items takes their ids from it.
     pub fn entity_ids(&self) -> &EntityIds {

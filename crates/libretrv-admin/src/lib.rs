@@ -9,6 +9,7 @@ pub mod appeals;
 pub mod bench;
 pub mod brand;
 pub mod client;
+pub mod data_files;
 pub mod feature;
 pub mod goals;
 pub mod grants;

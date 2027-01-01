@@ -166,17 +166,17 @@ const BIOME_YAMLS: [(&str, &str); 25] = [
 /// data/delves/view.yaml, built into the binary.
 const VIEW_YAML: &str = include_str!("../../../../data/delves/view.yaml");
 /// data/delves/plan.yaml, built into the binary.
-const PLAN_YAML: &str = include_str!("../../../../data/delves/plan.yaml");
+pub(crate) const PLAN_YAML: &str = include_str!("../../../../data/delves/plan.yaml");
 /// data/delves/path.yaml.
 const PATH_YAML: &str = include_str!("../../../../data/delves/path.yaml");
 /// data/delves/mods.yaml, built into the binary.
-const MODS_YAML: &str = include_str!("../../../../data/delves/mods.yaml");
+pub(crate) const MODS_YAML: &str = include_str!("../../../../data/delves/mods.yaml");
 /// data/delves/lair.yaml.
 const LAIR_YAML: &str = include_str!("../../../../data/delves/lair.yaml");
 /// data/delves/loot.yaml.
-const LOOT_YAML: &str = include_str!("../../../../data/delves/loot.yaml");
+pub(crate) const LOOT_YAML: &str = include_str!("../../../../data/delves/loot.yaml");
 /// data/delves/coins.yaml.
-const COINS_YAML: &str = include_str!("../../../../data/delves/coins.yaml");
+pub(crate) const COINS_YAML: &str = include_str!("../../../../data/delves/coins.yaml");
 /// data/delves/station.yaml.
 const STATION_YAML: &str = include_str!("../../../../data/delves/station.yaml");
 /// data/delves/run.yaml.
@@ -571,13 +571,26 @@ impl DelveData {
         &BUILTIN
     }
 
-    /// The built-in files read.
+    /// Whether `text` reads as `file`, one of the files only a start reads
+    /// ([`crate::start_data`]).
+    pub(crate) fn check_part(file: &str, text: &str) -> Result<(), DataError> {
+        let read = match file {
+            "delves/plan.yaml" => serde_norway::from_str::<plan::PlanData>(text).map(drop),
+            "delves/mods.yaml" => serde_norway::from_str::<mods::ModsData>(text).map(drop),
+            "delves/coins.yaml" => serde_norway::from_str::<coins::CoinsData>(text).map(drop),
+            _ => return Err(DataError(format!("{file} is not read at the start"))),
+        };
+        read.map_err(|error| DataError(format!("{file}: {error}")))
+    }
+
+    /// The files read: the built-in ones, and those given at the start.
     pub fn parse() -> Result<Self, DataError> {
+        use crate::start_data::text as given;
         let world = serde_norway::from_str(WORLD_YAML)
             .map_err(|error| DataError(format!("delves/world.yaml: {error}")))?;
         let view = serde_norway::from_str(VIEW_YAML)
             .map_err(|error| DataError(format!("delves/view.yaml: {error}")))?;
-        let plan = serde_norway::from_str(PLAN_YAML)
+        let plan = serde_norway::from_str(given("delves/plan.yaml", PLAN_YAML))
             .map_err(|error| DataError(format!("delves/plan.yaml: {error}")))?;
         let ground = serde_norway::from_str(GROUND_YAML)
             .map_err(|error| DataError(format!("delves/ground.yaml: {error}")))?;
@@ -587,17 +600,12 @@ impl DelveData {
             .map_err(|error| DataError(format!("delves/rooms.yaml: {error}")))?;
         let path = serde_norway::from_str(PATH_YAML)
             .map_err(|error| DataError(format!("delves/path.yaml: {error}")))?;
-        let mods = serde_norway::from_str(MODS_YAML)
+        let mods = serde_norway::from_str(given("delves/mods.yaml", MODS_YAML))
             .map_err(|error| DataError(format!("delves/mods.yaml: {error}")))?;
         let lair = serde_norway::from_str(LAIR_YAML)
             .map_err(|error| DataError(format!("delves/lair.yaml: {error}")))?;
-        let loot: chests::LootData = serde_norway::from_str(LOOT_YAML)
-            .map_err(|error| DataError(format!("delves/loot.yaml: {error}")))?;
-        let mut extras = loot.vault.extras.iter();
-        if let Some(fault) = extras.find_map(crate::loot_tags::Roll::fault) {
-            return Err(DataError(format!("delves/loot.yaml: extras: {fault}")));
-        }
-        let coins = serde_norway::from_str(COINS_YAML)
+        let loot = chests::LootData::parse(LOOT_YAML)?;
+        let coins = serde_norway::from_str(given("delves/coins.yaml", COINS_YAML))
             .map_err(|error| DataError(format!("delves/coins.yaml: {error}")))?;
         let station = serde_norway::from_str(STATION_YAML)
             .map_err(|error| DataError(format!("delves/station.yaml: {error}")))?;

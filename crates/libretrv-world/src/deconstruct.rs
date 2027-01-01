@@ -13,7 +13,7 @@ use tracing::debug;
 use crate::WorldContent;
 use crate::crafting::reaches;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
-use crate::forge::{ForgeData, take};
+use crate::forge::{DeconstructLog, take};
 use crate::gear::server_tag;
 use crate::geom::Position;
 use crate::inventory::{
@@ -82,8 +82,7 @@ impl Records {
 
     /// Drops, oldest first, the records older than forge.yaml's `log_minutes` at `now` (Unix ms)
     /// and those past its `log_size`.
-    fn prune(&mut self, now: u64) -> Vec<RecordChange> {
-        let rules = &ForgeData::builtin().deconstruct;
+    fn prune(&mut self, now: u64, rules: &DeconstructLog) -> Vec<RecordChange> {
         let since = now.saturating_sub(rules.log_minutes.saturating_mul(60_000));
         let mut dropped = Vec::new();
         loop {
@@ -286,7 +285,7 @@ impl Registry {
                 Err(Failure::Nothing) => {}
             }
         }
-        changes.extend(log.prune(now));
+        changes.extend(log.prune(now, &content.data.forge().deconstruct));
         let mut events = self.told(session, account, (inventory, update), (log, changes));
         if usize::try_from(collected) != Ok(items.len()) {
             let failed = WorldEvent::DeconstructFailed {
@@ -316,7 +315,10 @@ impl Registry {
         let (entity, account) = (player.entity, player.account);
         let mut inventory = player.inventory.clone();
         let mut log = self.take_log(account);
-        let (mut update, mut changes) = (InventoryUpdate::default(), log.prune(now));
+        let (mut update, mut changes) = (
+            InventoryUpdate::default(),
+            log.prune(now, &content.data.forge().deconstruct),
+        );
         let mut bought = 0;
         debug!(?picks, ?station, held = log.held.len(), "a Buy Back asked");
         for &(key, count) in picks {
@@ -358,11 +360,12 @@ impl Registry {
         account: AccountId,
         now: u64,
     ) -> Vec<(u64, DeconstructRecord)> {
+        let content = Arc::clone(self.content());
         let mut logs = self.logs.lock();
         let Some(log) = logs.get_mut(&account) else {
             return Vec::new();
         };
-        log.prune(now);
+        log.prune(now, &content.data.forge().deconstruct);
         let held = log.held.iter();
         held.map(|(&key, record)| (key, record.clone())).collect()
     }

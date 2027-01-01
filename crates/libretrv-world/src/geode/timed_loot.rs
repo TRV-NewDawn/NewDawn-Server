@@ -1,7 +1,7 @@
 //! Timed loot: the Egg Incubator 0x366 and the Reliquary Revealer 0x38C, the player's own
 //! components; their calls and wire are trvd's `world/host/timed_loot.rs`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use libretrv_content::tables::{ItemCatalog, ItemDef, LootTimer, TimerKind};
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{GeodeData, Refusal};
 use crate::WorldContent;
+use crate::data::DataError;
 use crate::events::{Outgoing, SessionId};
 use crate::gear::Dice;
 use crate::instance::Instance;
@@ -151,7 +152,83 @@ fn step() -> u32 {
     1
 }
 
-/// timed_loot.yaml.
+impl TimedLootData {
+    /// The data of the file's text. Refused are a hatch of odds or a rarity it lacks, a draw that
+    /// weighs nothing, and other slots, unlockers or store key than the built-in ones, which
+    /// players' stations are kept by.
+    pub fn parse(text: &str) -> Result<Self, DataError> {
+        let fault = |what: String| DataError(format!("geode/timed_loot.yaml: {what}"));
+        let read: Self = serde_norway::from_str(text).map_err(|error| fault(error.to_string()))?;
+        for (entry, hatch) in &read.eggs.hatch {
+            if !read.eggs.odds.contains_key(&hatch.odds) {
+                return Err(fault(format!("eggs.hatch.{entry}: no odds {}", hatch.odds)));
+            }
+        }
+        for (name, odds) in &read.eggs.odds {
+            if odds.iter().any(|percent| *percent < 0.0) || odds.iter().sum::<f64>() <= 0.0 {
+                return Err(fault(format!("eggs.odds.{name}: the percents must add up")));
+            }
+        }
+        for (entry, rolls) in &read.reliquaries {
+            let fits = |pick: &Pick| pick.w > 0.0 && pick.n[0] > 0 && pick.n[0] <= pick.n[1];
+            let sound = |draw: &Draw| !draw.one_of.is_empty() && draw.one_of.iter().all(fits);
+            if !rolls.draws.iter().all(sound) {
+                return Err(fault(format!(
+                    "reliquaries.{entry}: a draw needs picks that weigh over 0 and give a count"
+                )));
+            }
+        }
+        if read.hours_scale <= 0.0 {
+            return Err(fault("hours_scale is not above 0".to_owned()));
+        }
+        let own = data();
+        let kept = (&read.slots, &read.unlockers, &read.store_key)
+            == (&own.slots, &own.unlockers, &own.store_key);
+        if !kept {
+            return Err(fault(
+                "slots, unlockers and store_key hold players' stations and cannot change"
+                    .to_owned(),
+            ));
+        }
+        Ok(read)
+    }
+
+    /// Every item it may give.
+    pub fn items(&self) -> BTreeSet<String> {
+        let draws = self.reliquaries.values().flat_map(|rolls| &rolls.draws);
+        let picks = draws.flat_map(|draw| draw.one_of.iter().map(|pick| pick.item.clone()));
+        let eggs = &self.eggs;
+        let hatched = eggs
+            .hatch
+            .values()
+            .flat_map(|hatch| match &hatch.companions {
+                Some(own) => own
+                    .iter()
+                    .map(|one| format!("{}{one}", eggs.prefix))
+                    .collect(),
+                None => {
+                    let families = match &hatch.family {
+                        Some(family) => std::slice::from_ref(family),
+                        None => &eggs.families[..],
+                    };
+                    let odds = eggs.odds.get(&hatch.odds).copied().unwrap_or_default();
+                    let drawn = RARITIES
+                        .iter()
+                        .zip(odds)
+                        .filter(|(_, percent)| *percent > 0.0);
+                    drawn
+                        .flat_map(|(rarity, _)| {
+                            let named = families.iter();
+                            named.map(move |family| format!("{}{family}_{rarity}", eggs.prefix))
+                        })
+                        .collect::<Vec<_>>()
+                }
+            });
+        picks.chain(hatched).collect()
+    }
+}
+
+/// The built-in timed_loot.yaml.
 #[must_use]
 pub fn data() -> &'static TimedLootData {
     &GeodeData::builtin().timed_loot
@@ -336,9 +413,9 @@ fn timer<'a>(items: &'a ItemCatalog, prefab: &str) -> Option<&'a LootTimer> {
     items.get(prefab)?.timer.as_deref()
 }
 
-/// `hours` of real time in milliseconds, times `hours_scale`.
-fn scaled_ms(hours: f32) -> i64 {
-    (f64::from(hours) * HOUR_MS * data().hours_scale).round() as i64
+/// `hours` of real time in milliseconds, times `data`'s `hours_scale`.
+fn scaled_ms(data: &TimedLootData, hours: f32) -> i64 {
+    (f64::from(hours) * HOUR_MS * data.hours_scale).round() as i64
 }
 
 /// Whether `slot` is ready at `now_ms`: its start and its item's hours behind it
@@ -359,10 +436,10 @@ fn entry<'a>(items: &'a ItemCatalog, slot: &TimerSlot) -> Option<&'a str> {
 }
 
 /// Whether the data rolls `entry` of a timer of `kind`.
-fn rolled(kind: TimerKind, entry: &str) -> bool {
+fn rolled(data: &TimedLootData, kind: TimerKind, entry: &str) -> bool {
     match kind {
-        TimerKind::Egg => data().eggs.hatch.contains_key(entry),
-        TimerKind::Reliquary => data().reliquaries.contains_key(entry),
+        TimerKind::Egg => data.eggs.hatch.contains_key(entry),
+        TimerKind::Reliquary => data.reliquaries.contains_key(entry),
     }
 }
 
@@ -398,8 +475,9 @@ pub fn set_slot(
     let items = &held.content.items;
     let def = items.get(&stack.item.prefab);
     let timer = def.and_then(|def| def.timer.as_ref());
-    let timer =
-        timer.filter(|timer| timer.kind == station.kind() && rolled(timer.kind, &timer.entry));
+    let data = held.content.data.timed_loot();
+    let timer = timer
+        .filter(|timer| timer.kind == station.kind() && rolled(data, timer.kind, &timer.entry));
     let charged = |def: &ItemDef| match (station, &stack.item.data) {
         (Station::Incubator, _) => true,
         (Station::Revealer, ItemData::Reliquary(held)) => {
@@ -414,7 +492,7 @@ pub fn set_slot(
         return Ok(None);
     }
     // The slot starts the part of its hours `hours_scale` leaves out early.
-    let early = (f64::from(timer.hours) * HOUR_MS).round() as i64 - scaled_ms(timer.hours);
+    let early = (f64::from(timer.hours) * HOUR_MS).round() as i64 - scaled_ms(data, timer.hours);
     let mut after = timers.clone();
     after.slots[at] = Some(TimerSlot {
         item: stack.item.prefab.clone(),
@@ -485,7 +563,7 @@ pub fn hasten(
     let mut after = timers.clone();
     let at_slot = usize::try_from(slot).map_err(|_| Refusal::NotReducible)?;
     if let Some(filled) = after.slots[at_slot].as_mut() {
-        filled.start -= scaled_ms(hastener.hours);
+        filled.start -= scaled_ms(held.content.data.timed_loot(), hastener.hours);
     }
     Ok(Change {
         kind,
@@ -539,7 +617,7 @@ pub fn open(
     let kind = timer(items, &filled.item).map(|timer| timer.kind);
     let given = entry(items, filled)
         .zip(kind)
-        .map(|(entry, kind)| roll(items, kind, entry, seed));
+        .map(|(entry, kind)| roll(held.content, kind, entry, seed));
     let given = given.ok_or(Refusal::TimerNotReady)?;
     let mut after = timers.clone();
     let at = usize::try_from(slot).map_err(|_| Refusal::TimerNotReady)?;
@@ -548,17 +626,18 @@ pub fn open(
 }
 
 /// What `entry` of a timer of `kind` gives, drawn from `seed`: the data's, its items
-/// that `items` lacks left out.
+/// that `content` lacks left out.
 #[must_use]
-pub fn roll(items: &ItemCatalog, kind: TimerKind, entry: &str, seed: u64) -> Vec<ItemStack> {
+pub fn roll(content: &WorldContent, kind: TimerKind, entry: &str, seed: u64) -> Vec<ItemStack> {
+    let (data, items) = (content.data.timed_loot(), &content.items);
     let mut dice = Dice(seed);
     let given: Vec<ItemStack> = match kind {
-        TimerKind::Egg => hatch(&mut dice, entry)
+        TimerKind::Egg => hatch(&data.eggs, &mut dice, entry)
             .map(|item| ItemStack::new(item, 1))
             .into_iter()
             .collect(),
         TimerKind::Reliquary => {
-            let draws = data()
+            let draws = data
                 .reliquaries
                 .get(entry)
                 .map_or(&[][..], |rolls| &rolls.draws[..]);
@@ -579,8 +658,7 @@ pub fn roll(items: &ItemCatalog, kind: TimerKind, entry: &str, seed: u64) -> Vec
 }
 
 /// The companion an egg's `entry` hatches ([`EggData`]).
-fn hatch(dice: &mut Dice, entry: &str) -> Option<String> {
-    let eggs = &data().eggs;
+fn hatch(eggs: &EggData, dice: &mut Dice, entry: &str) -> Option<String> {
     let hatch = eggs.hatch.get(entry)?;
     let odds = eggs.odds.get(&hatch.odds)?;
     let weight = |percent: f64| (percent * 100.0).round() as i64;
@@ -679,7 +757,7 @@ mod tests {
             let entries =
                 std::iter::once(&timer.entry).chain(timer.influence.iter().map(|i| &i.entry));
             for entry in entries {
-                assert!(rolled(timer.kind, entry), "{}: {entry}", def.path);
+                assert!(rolled(data, timer.kind, entry), "{}: {entry}", def.path);
             }
         }
         let mut named: Vec<String> = data

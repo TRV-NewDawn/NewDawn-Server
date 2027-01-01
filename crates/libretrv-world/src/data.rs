@@ -1399,6 +1399,9 @@ pub struct Gear {
     pub(crate) ranges: Vec<(StatKind, f32)>,
     pub(crate) roll_floor: f32,
     pub(crate) level_gain: f64,
+    /// gear_values.yaml, and forge.yaml for its star gains, which a roll is made from too.
+    pub(crate) values: Arc<crate::gear::GearValues>,
+    pub(crate) forge: Arc<crate::forge::ForgeData>,
 }
 
 #[derive(Deserialize)]
@@ -1430,6 +1433,8 @@ impl TryFrom<GearFile> for Gear {
             ranges: resolved,
             roll_floor: file.roll_floor,
             level_gain: file.level_gain,
+            values: Arc::new(crate::gear::GearValues::builtin().clone()),
+            forge: Arc::new(crate::forge::ForgeData::builtin().clone()),
         })
     }
 }
@@ -1655,6 +1660,75 @@ pub struct Tuning {
     pub caches: Caches,
     pub tether: TetherTuning,
     pub flakbeard: FlakbeardTuning,
+    pub good_karma: GoodKarmaTuning,
+    pub rampages: RampagesTuning,
+    pub invasions: InvasionsTuning,
+    pub unity: UnityTuning,
+    pub kill_quests: KillQuestsTuning,
+    pub tiny_quests: TinyQuestsTuning,
+}
+
+/// Where the Good Karma NPCs stand (tuning.yaml's `good_karma`; [`crate::npcs`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoodKarmaTuning {
+    pub share: f32,
+    pub reach: f32,
+    pub clear: i32,
+    pub tries: u32,
+}
+
+/// A Rampage's waves (tuning.yaml's `rampages`; [`crate::rampages`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RampagesTuning {
+    #[serde(rename = "warning_ms", deserialize_with = "millis")]
+    pub warning: Duration,
+    pub every_s: [f32; 2],
+    pub reach: [f32; 2],
+    pub crowd: f32,
+    #[serde(rename = "lifetime_ms", deserialize_with = "millis")]
+    pub lifetime: Duration,
+    pub waves_each: usize,
+}
+
+/// An invasion's invaders (tuning.yaml's `invasions`; [`crate::invasions`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InvasionsTuning {
+    #[serde(rename = "warning_ms", deserialize_with = "millis")]
+    pub warning: Duration,
+    #[serde(rename = "lifetime_ms", deserialize_with = "millis")]
+    pub lifetime: Duration,
+    pub reach: [f32; 2],
+}
+
+/// A Unity shrine's gathering (tuning.yaml's `unity`; [`crate::unity`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnityTuning {
+    #[serde(rename = "stands_ms", deserialize_with = "millis")]
+    pub stands: Duration,
+    pub still: f32,
+    pub around: i32,
+    pub heights: [f32; 2],
+}
+
+/// A kill quest's adds (tuning.yaml's `kill_quests`; [`crate::kill_quests`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KillQuestsTuning {
+    #[serde(rename = "adds_after_ms", deserialize_with = "millis")]
+    pub adds_after: Duration,
+    pub add_step: f32,
+}
+
+/// The allies' Tiny Quests (tuning.yaml's `tiny_quests`; libretrvd's `world/host/tiny_quests.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TinyQuestsTuning {
+    /// The most an account's list holds, those done and not claimed with them.
+    pub at_most: usize,
 }
 
 /// The Community Chest in every hub (tuning.yaml's `commons`; [`crate::chests`]).
@@ -2431,6 +2505,30 @@ pub struct Data {
     trap_shared: TrapShared,
     loot: LootRules,
     spawn_layers: crate::spawner::SpawnLayers,
+    drops: Arc<Drops>,
+}
+
+/// The files of what boxes, chests and mobs give. A reload that changes these alone reaches the
+/// worlds that are open ([`crate::Registry::set_drops`]).
+#[derive(Debug, Clone, PartialEq)]
+struct Drops {
+    loot_tags: crate::loot_tags::LootTags,
+    lootboxes: crate::lootbox::LootboxData,
+    delves: crate::delves::chests::LootData,
+    timed: crate::geode::timed_loot::TimedLootData,
+    stash_groups: Vec<MovedGroup>,
+}
+
+/// A group stashes name whose members the install's collections hold under another
+/// (stash_groups.yaml).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovedGroup {
+    pub group: String,
+    /// Its kind's collection (`collection_<kind>`).
+    pub kind: String,
+    pub now: String,
+    pub paths: String,
 }
 
 /// Why data files were refused: the file, and what is wrong (serde gives the line and column).
@@ -2561,11 +2659,12 @@ const LIQUIDS_YAML: &str = include_str!("../../../data/liquids.yaml");
 const FISHING_YAML: &str = include_str!("../../../data/fishing.yaml");
 const CLUBS_YAML: &str = include_str!("../../../data/clubs.yaml");
 const SPAWN_LAYERS_YAML: &str = include_str!("../../../data/spawn_layers.yaml");
+const STASH_GROUPS_YAML: &str = include_str!("../../../data/stash_groups.yaml");
 
 impl Data {
     /// The files this data is read from, which trvd's `world.data_dir` may hold in place of the
     /// built-in ones.
-    pub const FILES: [&'static str; 10] = [
+    pub const FILES: [&'static str; 17] = [
         "mobs.yaml",
         "biomes.yaml",
         "tuning.yaml",
@@ -2576,7 +2675,37 @@ impl Data {
         "fishing.yaml",
         "clubs.yaml",
         "spawn_layers.yaml",
+        "loot_tags.yaml",
+        "lootboxes.yaml",
+        "delves/loot.yaml",
+        "geode/timed_loot.yaml",
+        "stash_groups.yaml",
+        "forge.yaml",
+        "gear_values.yaml",
     ];
+
+    /// Those of [`Data::FILES`] a reload brings to the worlds that are open too: what boxes, chests
+    /// and mobs give, and how gear and gems are made.
+    pub const DROP_FILES: [&'static str; 7] = [
+        "loot_tags.yaml",
+        "lootboxes.yaml",
+        "delves/loot.yaml",
+        "geode/timed_loot.yaml",
+        "stash_groups.yaml",
+        "forge.yaml",
+        "gear_values.yaml",
+    ];
+
+    /// The items the drop files name, each with its file.
+    pub fn drop_items(&self) -> std::collections::BTreeSet<(&'static str, String)> {
+        let tags = self.loot_tags().items();
+        let tags = tags.map(|item| ("loot_tags.yaml", item.to_owned()));
+        let boxes = self.lootboxes().items();
+        let boxes = boxes.map(|item| ("lootboxes.yaml", item.to_owned()));
+        let timed = self.timed_loot().items().into_iter();
+        let timed = timed.map(|item| ("geode/timed_loot.yaml", item));
+        tags.chain(boxes).chain(timed).collect()
+    }
 
     /// The data files built into the binary.
     pub fn builtin() -> &'static Arc<Self> {
@@ -2613,6 +2742,13 @@ impl Data {
             "fishing.yaml" => FISHING_YAML,
             "clubs.yaml" => CLUBS_YAML,
             "spawn_layers.yaml" => SPAWN_LAYERS_YAML,
+            "loot_tags.yaml" => crate::loot_tags::LOOT_TAGS_YAML,
+            "lootboxes.yaml" => crate::lootbox::LOOTBOXES_YAML,
+            "delves/loot.yaml" => crate::delves::LOOT_YAML,
+            "geode/timed_loot.yaml" => crate::geode::GeodeData::timed_loot_text(),
+            "stash_groups.yaml" => STASH_GROUPS_YAML,
+            "forge.yaml" => crate::forge::FORGE_YAML,
+            "gear_values.yaml" => crate::gear::GEAR_VALUES_YAML,
             _ => return None,
         })
     }
@@ -2705,6 +2841,28 @@ impl Data {
             DataError("mobs.yaml: defaults.birth_stats.8 (MovementSpeed) is missing".to_owned())
         })?;
         let spawn_layers = crate::spawner::SpawnLayers::parse(text("spawn_layers.yaml"), &by_name)?;
+        let values = crate::gear::GearValues::parse(text("gear_values.yaml"))?;
+        tuning.gear.values = Arc::new(values);
+        for (key, [low, high]) in [
+            ("rampages.every_s", tuning.rampages.every_s),
+            ("rampages.reach", tuning.rampages.reach),
+            ("invasions.reach", tuning.invasions.reach),
+            ("unity.heights", tuning.unity.heights),
+        ] {
+            if low > high {
+                return Err(DataError(format!(
+                    "tuning.yaml: {key}: {low} is above {high}"
+                )));
+            }
+        }
+        tuning.gear.forge = Arc::new(crate::forge::ForgeData::parse(text("forge.yaml"))?);
+        let drops = Drops {
+            loot_tags: crate::loot_tags::LootTags::parse(text("loot_tags.yaml"))?,
+            lootboxes: crate::lootbox::LootboxData::parse(text("lootboxes.yaml"))?,
+            delves: crate::delves::chests::LootData::parse(text("delves/loot.yaml"))?,
+            timed: crate::geode::timed_loot::TimedLootData::parse(text("geode/timed_loot.yaml"))?,
+            stash_groups: read("stash_groups.yaml", text("stash_groups.yaml"))?,
+        };
         let data = Self {
             mobs: roster,
             good_karma: mobs.good_karma,
@@ -2725,6 +2883,7 @@ impl Data {
             trap_shared: traps.shared,
             loot: read("loot.yaml", text("loot.yaml"))?,
             spawn_layers,
+            drops: Arc::new(drops),
         };
         data.check()?;
         Ok(data)
@@ -3077,6 +3236,42 @@ impl Data {
         &self.fishing
     }
 
+    /// What the install's loot tags give (loot_tags.yaml).
+    #[must_use]
+    pub fn loot_tags(&self) -> &crate::loot_tags::LootTags {
+        &self.drops.loot_tags
+    }
+
+    /// The boxes' tables (lootboxes.yaml).
+    #[must_use]
+    pub fn lootboxes(&self) -> &crate::lootbox::LootboxData {
+        &self.drops.lootboxes
+    }
+
+    /// What the delves' chests and vaults give (delves/loot.yaml).
+    #[must_use]
+    pub fn delve_loot(&self) -> &crate::delves::chests::LootData {
+        &self.drops.delves
+    }
+
+    /// What the eggs and reliquaries give (geode/timed_loot.yaml).
+    #[must_use]
+    pub fn timed_loot(&self) -> &crate::geode::timed_loot::TimedLootData {
+        &self.drops.timed
+    }
+
+    /// The groups stashes draw from under another name (stash_groups.yaml).
+    #[must_use]
+    pub fn stash_groups(&self) -> &[MovedGroup] {
+        &self.drops.stash_groups
+    }
+
+    /// The forges' and the Loot Collector's rules (forge.yaml).
+    #[must_use]
+    pub fn forge(&self) -> &crate::forge::ForgeData {
+        &self.tuning.gear.forge
+    }
+
     /// What loot gives (loot.yaml).
     #[must_use]
     pub fn loot(&self) -> &LootRules {
@@ -3257,6 +3452,7 @@ fn above_zero_all(file: &str, key: &str, value: &serde_norway::Value) -> Result<
                 "combat.respawn_delay_ms",
                 "void.below",
                 "commons.rotation",
+                "unity.heights",
             ];
             let shot = key.ends_with(".shots.values") || key.ends_with(".shots.gravity");
             // A pool layer's rate of 0 lays none (a flood ground's shallows).
@@ -3993,5 +4189,68 @@ mod tests {
         let lamp = KITS_YAML.replacen("snowfest_tree_dino:", "lamp:", 1);
         let refused = KitData::parse(&lamp).unwrap_err();
         assert_eq!(refused.0, "kits.yaml: event_biomes.lamp is no event's");
+    }
+
+    /// What the code held before the files did.
+    #[test]
+    fn moved_values_are_unchanged() {
+        let tuning = Data::builtin().tuning();
+        let karma = tuning.good_karma;
+        assert_eq!((karma.share, karma.reach), (0.1, 40.0));
+        assert_eq!((karma.clear, karma.tries), (8, 6));
+        let rampages = tuning.rampages;
+        assert_eq!(rampages.warning, Duration::from_secs(4));
+        assert_eq!(rampages.lifetime, Duration::from_secs(900));
+        assert_eq!(
+            (rampages.every_s, rampages.reach),
+            ([110.0, 144.0], [21.0, 51.0])
+        );
+        assert_eq!((rampages.crowd, rampages.waves_each), (500.0, 2));
+        let invasions = tuning.invasions;
+        assert_eq!(invasions.warning, Duration::from_secs(4));
+        assert_eq!(invasions.lifetime, Duration::from_secs(360));
+        assert_eq!(invasions.reach, [27.0, 42.0]);
+        let unity = tuning.unity;
+        assert_eq!(unity.stands, Duration::from_secs(5));
+        assert_eq!((unity.still, unity.around), (0.75, 1));
+        assert_eq!(unity.heights, [-2.0, 10.0]);
+        let adds = tuning.kill_quests;
+        assert_eq!(
+            (adds.adds_after, adds.add_step),
+            (Duration::from_millis(80), 1.5)
+        );
+        assert_eq!(tuning.tiny_quests.at_most, 50);
+        let retired = &Data::builtin().lootboxes().retired_gems;
+        assert_eq!(
+            retired[..],
+            ["dinotamer_tripleshot", "trickster_shield", "trickster_swap"]
+        );
+    }
+
+    #[test]
+    fn a_drop_file_is_read_from_its_text() {
+        let tags = "zq_tag:\n  - {chance: 100, items: {item/zq: [1, 1]}}\n";
+        let with = |name: &'static str, own: &'static str| {
+            Data::parse_files(&|file| {
+                if file == name {
+                    own
+                } else {
+                    Data::builtin_text(file).unwrap()
+                }
+            })
+        };
+        let data = with("loot_tags.yaml", tags);
+        if let Ok(data) = &data {
+            assert_eq!(data.loot_tags().items().collect::<Vec<_>>(), ["item/zq"]);
+        }
+        for file in Data::DROP_FILES {
+            assert!(Data::FILES.contains(&file));
+            let refused = with(file, "nonsense: [").unwrap_err().to_string();
+            assert!(
+                refused.contains(file.rsplit('/').next().unwrap()),
+                "{refused}"
+            );
+        }
+        data.unwrap();
     }
 }

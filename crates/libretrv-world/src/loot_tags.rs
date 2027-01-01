@@ -519,7 +519,7 @@ impl RollAt<'_> {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LootTags(#[serde(deserialize_with = "crate::data::unique")] BTreeMap<String, Vec<Roll>>);
 
-const LOOT_TAGS_YAML: &str = include_str!("../../../data/loot_tags.yaml");
+pub(crate) const LOOT_TAGS_YAML: &str = include_str!("../../../data/loot_tags.yaml");
 
 impl LootTags {
     /// The data file built into the binary.

@@ -235,7 +235,7 @@ impl WorldHost {
             return;
         };
         let week = self.tome_week();
-        let data = RewardsData::builtin();
+        let data = Arc::clone(&self.rewards);
         let bars = [self.tome_on_bar(session), self.auto_use_worn(session)];
         let Some(member) = self.members.get(&session) else {
             return;
@@ -246,7 +246,7 @@ impl WorldHost {
             let mut after = before.clone().on(ends, None);
             let tomes = member.tomes.clone().map(|tomes| tomes.on(week));
             let takes = |bar: &OnBar| tomes.as_ref().is_some_and(|t| bar.takes_charge(t));
-            let charge = after.gain(role, data, bars.iter().flatten().any(takes));
+            let charge = after.gain(role, &data, bars.iter().flatten().any(takes));
             let (charged, fills) = tome_gain(&bars, tomes, charge);
             let full = after.stars >= STAR_BAR_GOAL && after.fills < STAR_BAR_FILLS;
             let changed = after != *before || charged != member.tomes;
@@ -303,8 +303,7 @@ impl WorldHost {
                 // two receipts), the last fill's credits twice.
                 let twice = self.bonus_on(Bonus::DoubleStarBar);
                 let last = filled.fills == STAR_BAR_FILLS;
-                let credits =
-                    last.then(|| RewardsData::builtin().star_bar.last_fill(patron, twice));
+                let credits = last.then(|| self.rewards.star_bar.last_fill(patron, twice));
                 let gave = match credits.flatten() {
                     Some(credits) => self.pay_credits(store, account, credits, &marks),
                     None => {

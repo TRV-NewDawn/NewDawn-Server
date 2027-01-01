@@ -376,3 +376,41 @@ flakbeard:
   open_radius: 8              # every column this near him dry, bare (no decoration) and of no dungeon: seen c5 so to 8 blocks, not to 10
   open_rise: 2                # and its top within this of his: seen c5 within 1; 2 inferred (one sample), 32 % of the isles' land columns pass (22 % at 1)
   tries: 64                   # the spots drawn about a hex's site
+
+# The Good Karma NPCs near an adventure world's spawn (libretrv_world::npcs).
+good_karma:
+  share: 0.1                  # of the hexes of their zones that bear one; an official world shows 1 to 5 in a visit
+  reach: 40.0                 # how far from its hex's site one stands at most
+  clear: 8                    # how near a dungeon or a shrine one may stand, as the open ground's points
+  tries: 6                    # for ground to stand on
+
+# A Rampage's waves (libretrv_world::rampages); its zones and bosses are challenges.yaml's.
+rampages:
+  warning_ms: 4000            # from the warning to the birth; seen: 3.99 to 4.07 s
+  every_s: [110.0, 144.0]     # the shortest and the longest time between two waves, in seconds
+  reach: [21.0, 51.0]         # how far from its player a boss comes, on the ground plane
+  crowd: 500.0                # players this near each other share one boss; the service's own
+  lifetime_ms: 900000         # how long a boss lives unkilled; the service's own
+  waves_each: 2               # how many waves in a row bring the same boss
+
+# An invasion's invaders (libretrv_world::invasions).
+invasions:
+  warning_ms: 4000            # from the warning to the birth; seen: 4.01 to 4.05 s
+  lifetime_ms: 360000         # how long an invader lives unkilled
+  reach: [27.0, 42.0]         # how far from its player one comes, on the ground plane; seen: 27.3 to 41.9
+
+# A Unity shrine (libretrv_world::unity).
+unity:
+  stands_ms: 5000             # how long its three players stand still
+  still: 0.75                 # how far one may shift and still stand still
+  around: 1                   # how far around the shrine's own box they may stand
+  heights: [-2.0, 10.0]       # and how far under and over its floor
+
+# A kill quest's adds (libretrv_world::kill_quests).
+kill_quests:
+  adds_after_ms: 80           # after their boss's engage is seen; seen: 121 ms after the use, none 44 ms after it
+  add_step: 1.5               # how far beside the boss one is born, on either side in turn
+
+# The allies' Tiny Quests (libretrvd's world/host/tiny_quests.rs).
+tiny_quests:
+  at_most: 50                 # in an account's list, those done and not claimed with them; chosen

@@ -12,7 +12,7 @@ use super::plan::{self, TierPlan};
 use super::types::SpawnRecord;
 use crate::Registry;
 use crate::content::WorldContent;
-use crate::data::{DropRarity, Weights};
+use crate::data::{DataError, DropRarity, Weights};
 use crate::drops::{self, LookFrom};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::gear::{Dice, Wearer};
@@ -191,6 +191,17 @@ impl BannerParts {
 }
 
 impl LootData {
+    /// The loot of the file's text; a vault's extra that cannot be rolled refuses it.
+    pub fn parse(text: &str) -> Result<Self, DataError> {
+        let fault = |what: String| DataError(format!("delves/loot.yaml: {what}"));
+        let loot: Self = serde_norway::from_str(text).map_err(|error| fault(error.to_string()))?;
+        let mut extras = loot.vault.extras.iter();
+        if let Some(found) = extras.find_map(crate::loot_tags::Roll::fault) {
+            return Err(fault(format!("extras: {found}")));
+        }
+        Ok(loot)
+    }
+
     /// The prefabs the loot reads (`content::world_prefabs`' roots): each band's chests, the
     /// personal one, the vault and its key loot, whose 0x4E, health and keys it takes.
     #[must_use]
@@ -342,6 +353,7 @@ pub struct XpCoin {
 }
 
 /// The loot data, built in.
+#[cfg(test)]
 fn data() -> &'static LootData {
     &DelveData::builtin().loot
 }
@@ -386,7 +398,7 @@ pub fn boss_died(instance: &mut Instance, n: u32, now: Instant) -> Vec<Outgoing>
     let Some(lair) = lair.map(|tier| tier.lair) else {
         return Vec::new();
     };
-    let chest_at = offset(lair, data().chests.offset);
+    let chest_at = offset(lair, instance.content().data.delve_loot().chests.offset);
     let standing = instance
         .devices()
         .any(|(_, device)| device.tier == n && matches!(device.kind, DeviceKind::Chest { .. }));
@@ -408,7 +420,8 @@ pub(crate) fn spawn_chest(
     at: [f32; 3],
     owner: Option<SessionId>,
 ) -> Vec<Outgoing> {
-    let chests = &data().chests;
+    let content = Arc::clone(instance.content());
+    let chests = &content.data.delve_loot().chests;
     let source = match owner {
         Some(_) => ChestSource::Personal,
         None if plan.vault => ChestSource::Heavy,
@@ -419,7 +432,6 @@ pub(crate) fn spawn_chest(
         ChestSource::Personal => chests.personal.clone(),
         _ => chests.prefab(heavy, plan.depth),
     };
-    let content = Arc::clone(instance.content());
     let hits = crate::content::whole_hits(content.prefabs.get(&prefab));
     let hits = if hits == 0 {
         chests.hits.of(source)
@@ -452,7 +464,8 @@ pub(crate) fn spawn_chest(
 /// A Personalized Chest beside the chest at `at`, at loot.yaml's chance in a world
 /// of its tag.
 fn personal_chest(instance: &mut Instance, plan: &TierPlan, at: [f32; 3]) -> Vec<Outgoing> {
-    let personal = &data().personal;
+    let content = Arc::clone(instance.content());
+    let personal = &content.data.delve_loot().personal;
     let Some(delve) = instance.delve() else {
         return Vec::new();
     };
@@ -548,7 +561,7 @@ pub(crate) fn chest_items(
     (wearer, magic_find): (Option<&Wearer>, f32),
     seed: u64,
 ) -> (Drawn, usize) {
-    let chests = &data().chests;
+    let chests = &content.data.delve_loot().chests;
     let rows = match roll.source {
         ChestSource::Heavy => &chests.rarity.heavy,
         _ => &chests.rarity.standard,
@@ -749,7 +762,7 @@ pub(crate) fn presence(instance: &Instance, n: u32, entity: EntityId, now: Insta
 /// item whose tail, lower case and without underscores, is the tag's stem; `None` for no trophy tag
 /// or none such.
 pub(crate) fn trophy_of(content: &WorldContent, tag: &str) -> Option<String> {
-    let trophies = &data().trophies;
+    let trophies = &content.data.delve_loot().trophies;
     if let Some(item) = trophies.map.get(tag) {
         return Some(item.clone());
     }
@@ -805,7 +818,7 @@ impl Registry {
     fn pay_delve_chest(&mut self, world: WorldId, chest: &Broken, now: Instant) -> Vec<Outgoing> {
         let seed = self.loot_seed();
         let content = Arc::clone(self.content());
-        let rules = &data().chests;
+        let rules = &content.data.delve_loot().chests;
         let Some(instance) = self.instance_mut(world) else {
             return Vec::new();
         };
@@ -912,7 +925,7 @@ impl Registry {
         }
         let seed = self.loot_seed();
         let content = Arc::clone(self.content());
-        let loot = data();
+        let loot = content.data.delve_loot();
         let plan = &DelveData::builtin().plan;
         let near = content.data.loot().near;
         let Some(instance) = self

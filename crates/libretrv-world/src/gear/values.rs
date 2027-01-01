@@ -72,7 +72,7 @@ pub struct GearValues {
     pub rows: Vec<Row>,
 }
 
-const GEAR_VALUES_YAML: &str = include_str!("../../../../data/gear_values.yaml");
+pub(crate) const GEAR_VALUES_YAML: &str = include_str!("../../../../data/gear_values.yaml");
 
 impl GearValues {
     /// The data file built into the binary.

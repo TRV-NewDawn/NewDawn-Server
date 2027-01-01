@@ -1862,6 +1862,20 @@ impl Instance {
         &self.content
     }
 
+    /// Runs with `content` from now on if it runs with `before`; whether it does.
+    pub(crate) fn take_drops(
+        &mut self,
+        before: &Arc<WorldContent>,
+        content: &Arc<WorldContent>,
+    ) -> bool {
+        let same = Arc::ptr_eq(&self.content, before) && Arc::ptr_eq(&self.sim.content, before);
+        if same {
+            self.content = Arc::clone(content);
+            self.sim.content = Arc::clone(content);
+        }
+        same
+    }
+
     /// The registry's entity ids.
     pub(crate) fn ids(&self) -> &EntityIds {
         &self.sim.ids

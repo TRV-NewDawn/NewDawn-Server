@@ -3,13 +3,15 @@
 //! ([`crate::stats::Source::Subclass`]; the subclass and star chart design).
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use libretrv_content::tables::{Condition, EffectDetail, Prefabs, prefab_key};
 use libretrv_store::Store;
+use serde::Deserialize;
 
 use crate::class::ClassId;
+use crate::data::DataError;
 use crate::effects::in_band;
 use crate::events::{Outgoing, SessionId};
 use crate::registry::Registry;
@@ -52,8 +54,40 @@ impl Standing {
 const FAIRY: &str = "abilities/subclass/adventurer/adventurer_effect";
 const BURN: &str = "abilities/subclass/dracolyte/dracolyte_effect";
 
-/// The Dracolyte's chances at 35,000 and 40,000, chosen: the steps of the Shadow Hunter's.
-const BURN_CHANCES: [(u32, f64); 2] = [(8, 0.25), (9, 0.3)];
+pub(crate) const SUBCLASS_YAML: &str = include_str!("../../../data/subclass.yaml");
+
+/// data/subclass.yaml.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubclassData {
+    /// The Dracolyte's chances at 35,000 and 40,000, by tier.
+    #[serde(deserialize_with = "crate::data::unique")]
+    burn_chances: BTreeMap<u32, f64>,
+}
+
+impl SubclassData {
+    /// The data file trvd started with ([`crate::start_data`]).
+    fn builtin() -> &'static Self {
+        static BUILTIN: LazyLock<SubclassData> = LazyLock::new(|| {
+            let text = crate::start_data::text("subclass.yaml", SUBCLASS_YAML);
+            SubclassData::parse(text).expect("data/subclass.yaml")
+        });
+        &BUILTIN
+    }
+
+    /// The data of `text`; a tier other than 8 and 9 or a chance outside 0 to 1 refuses it.
+    pub(crate) fn parse(text: &str) -> Result<Self, DataError> {
+        let fault = |what: String| DataError(format!("subclass.yaml: {what}"));
+        let data: Self = serde_norway::from_str(text).map_err(|error| fault(error.to_string()))?;
+        if !data.burn_chances.keys().copied().eq([8, 9]) {
+            return Err(fault("burn_chances takes tiers 8 and 9".to_owned()));
+        }
+        if !(data.burn_chances.values()).all(|chance| (0.0..=1.0).contains(chance)) {
+            return Err(fault("a burn chance is 0 to 1".to_owned()));
+        }
+        Ok(data)
+    }
+}
 
 /// The fairy's heals at 35,000 and 40,000, 45 and 50 %, which no file of the game's names.
 pub(crate) fn unnamed_heals() -> impl Iterator<Item = String> {
@@ -78,7 +112,7 @@ pub(crate) fn mend_last_tiers(prefabs: &mut Prefabs) {
             prefabs.add(spawn);
         }
     }
-    for (tier, chance) in BURN_CHANCES {
+    for (&tier, &chance) in &SubclassData::builtin().burn_chances {
         let path = format!("{BURN}_tier{tier}");
         // The fairy's band is that of every class.
         let band = prefabs
@@ -363,7 +397,7 @@ mod tests {
             assert!(shown.contains(&format!("health_share: {share}")), "{shown}");
         }
         let seventh = trigger(&format!("{BURN}_tier7"));
-        for (tier, chance) in BURN_CHANCES {
+        for (tier, chance) in [(8, 0.25), (9, 0.3)] {
             let path = format!("{BURN}_tier{tier}");
             assert_eq!(trigger(&path), (chance, seventh.1, seventh.2.clone()));
             let burn = prefabs.get(&path).unwrap();

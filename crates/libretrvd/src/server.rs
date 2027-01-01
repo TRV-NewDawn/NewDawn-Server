@@ -1278,6 +1278,7 @@ impl ServerBuilder {
             .unwrap_or_else(tables::placeholder);
         let (content, data_texts) = crate::reload::data_at_start(content, self.data_dir.as_deref())
             .map_err(StartError::Invalid)?;
+        let rewards = crate::data_files::checked(&data_texts).map_err(StartError::Invalid)?;
         let classes = self
             .class_numbering
             .clone()
@@ -1717,7 +1718,7 @@ impl ServerBuilder {
             Arc::new(made)
         });
         let plays = |key: &str| minigames.as_ref().is_some_and(|games| games.plays(key));
-        let data = crate::world::content::ChallengesData::builtin();
+        let data = crate::world::content::ChallengesData::at_start();
         let schedule = Arc::new(crate::world::content::Schedule::new(
             data,
             &content.challenges,
@@ -1761,6 +1762,7 @@ impl ServerBuilder {
             contests,
             admins,
             catalog: host_catalog,
+            rewards: Arc::new(rewards),
             mobs: host_mobs,
             tower: host_tower.map(|tower| (tower, tower_asks)),
             trips,

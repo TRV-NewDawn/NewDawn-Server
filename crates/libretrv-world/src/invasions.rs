@@ -27,16 +27,6 @@ use libretrv_store::WorldId;
 /// official tag has 7 bytes but its text is unknown, so this one is trvd's own.
 pub const INVADER_TAG: &str = "invader";
 
-/// From the warning to the birth (officially 4.01 to 4.05 s).
-const WARNING: Duration = Duration::from_secs(4);
-
-/// How long an invader lives unkilled.
-const LIFETIME: Duration = Duration::from_secs(360);
-
-/// How far from its player an invader comes, horizontally (27.3 to 41.9 blocks).
-const NEAREST: f32 = 27.0;
-const FARTHEST: f32 = 42.0;
-
 /// An invasion on in a world: the data's mob that invades and how often.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invasion {
@@ -141,10 +131,11 @@ impl Instance {
         let Some(mut invading) = self.invading.take() else {
             return tick;
         };
+        let rules = self.content().data.tuning().invasions;
         // Those whose time ran out go; the dead are the kill's.
         let (old, kept): (Vec<_>, Vec<_>) = (invading.invaders.drain(..))
             .filter(|(mob, _)| self.sim.ents.brain.contains_key(mob))
-            .partition(|(_, born)| *born + LIFETIME <= now);
+            .partition(|(_, born)| *born + rules.lifetime <= now);
         invading.invaders = kept;
         tick.events.extend(self.dismiss(old, now));
         // The points warned of whose time came.
@@ -182,11 +173,12 @@ impl Instance {
                 invading.dice = crate::worldgen::mix(invading.dice);
                 let unit = |bits: u64| (bits >> 11) as f32 / (1_u64 << 53) as f32;
                 let angle = unit(invading.dice) * std::f32::consts::TAU;
-                let reach = NEAREST + unit(invading.dice.rotate_left(29)) * (FARTHEST - NEAREST);
+                let [near, far] = rules.reach;
+                let reach = near + unit(invading.dice.rotate_left(29)) * (far - near);
                 let x = (feet[0] + angle.cos() * reach).floor() + 0.5;
                 let z = (feet[2] + angle.sin() * reach).floor() + 0.5;
                 let point = [x, feet[1].floor() + 1.0, z];
-                invading.warned.push((now + WARNING, point));
+                invading.warned.push((now + rules.warning, point));
                 tick.warned.push(point);
             }
         }

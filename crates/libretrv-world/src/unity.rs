@@ -5,8 +5,9 @@
 //! how still and how near are chosen here.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+use crate::data::UnityTuning;
 use crate::dungeons::{KitClass, PlacedDungeon};
 use crate::events::{Outgoing, SessionId, WorldEvent};
 use crate::instance::Instance;
@@ -16,17 +17,6 @@ pub const PLAYERS: usize = 3;
 
 /// The quest's name in the install.
 pub const QUEST: &str = "quest_crowd3";
-
-/// How long all of them stand still.
-const STANDS: Duration = Duration::from_secs(5);
-
-/// How far a player may shift and still stand still, in blocks: what a breath or a turn moves it.
-const STILL: f32 = 0.75;
-
-/// How far around the shrine's own box they may stand, and how far under and over its floor, in
-/// blocks.
-const AROUND: i32 = 1;
-const HEIGHTS: std::ops::RangeInclusive<f32> = -2.0..=10.0;
 
 /// An awake shrine's gathering.
 #[derive(Debug, Clone, Default)]
@@ -46,16 +36,16 @@ impl Gathering {
     }
 
     /// The players `on` it now, each where it is.
-    fn stand(&mut self, on: &BTreeMap<SessionId, [f32; 3]>, now: Instant) {
+    fn stand(&mut self, on: &BTreeMap<SessionId, [f32; 3]>, now: Instant, rules: &UnityTuning) {
         self.here.retain(|session, _| on.contains_key(session));
         for (&session, &at) in on {
             let held = self.here.entry(session).or_insert((at, now));
-            let moved = (0..3).any(|axis| (held.0[axis] - at[axis]).abs() > STILL);
+            let moved = (0..3).any(|axis| (held.0[axis] - at[axis]).abs() > rules.still);
             if moved {
                 *held = (at, now);
             }
         }
-        let stands = |since: Instant| now.saturating_duration_since(since) >= STANDS;
+        let stands = |since: Instant| now.saturating_duration_since(since) >= rules.stands;
         let still = self
             .here
             .values()
@@ -92,6 +82,8 @@ impl Instance {
         if self.runs.cleared.contains(&origin) {
             return Vec::new();
         }
+        let rules = self.content().data.tuning().unity;
+        let [low, high] = rules.heights;
         let Some(run) = self.runs.runs.get_mut(&origin) else {
             return Vec::new();
         };
@@ -100,7 +92,7 @@ impl Instance {
         };
         let on = |at: [f32; 3]| {
             let [x, z] = [at[0], at[2]].map(|v| v.floor() as i32);
-            run.dungeon.covers(x, z, AROUND) && HEIGHTS.contains(&(at[1] - floor))
+            run.dungeon.covers(x, z, rules.around) && (low..=high).contains(&(at[1] - floor))
         };
         let players = self
             .sim
@@ -109,7 +101,7 @@ impl Instance {
             .filter(|(_, player)| player.died_at.is_none());
         let here = players.map(|(&session, player)| (session, player.position.to_array()));
         let here: BTreeMap<SessionId, [f32; 3]> = here.filter(|&(_, at)| on(at)).collect();
-        gathering.stand(&here, now);
+        gathering.stand(&here, now, &rules);
         let count = here.len();
         (gathering.tells().into_iter())
             .map(|session| {
@@ -127,10 +119,13 @@ impl Instance {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
     fn three_who_stand_still_win() {
+        let rules = crate::data::Data::builtin().tuning().unity;
         let start = Instant::now();
         let after = |ms: u64| start + Duration::from_millis(ms);
         let at = |xs: &[f32]| -> BTreeMap<SessionId, [f32; 3]> {
@@ -139,30 +134,31 @@ mod tests {
                 .collect()
         };
         let mut two = Gathering::default();
-        two.stand(&at(&[0.0, 4.0]), after(0));
-        two.stand(&at(&[0.0, 4.0]), after(60_000));
+        two.stand(&at(&[0.0, 4.0]), after(0), &rules);
+        two.stand(&at(&[0.0, 4.0]), after(60_000), &rules);
         assert!(!two.won, "two are too few");
         let mut three = Gathering::default();
-        three.stand(&at(&[0.0, 4.0, 8.0]), after(0));
+        three.stand(&at(&[0.0, 4.0, 8.0]), after(0), &rules);
         // One walks: its time starts anew.
-        three.stand(&at(&[0.0, 4.0, 11.0]), after(4_000));
-        three.stand(&at(&[0.0, 4.0, 11.0]), after(5_500));
+        three.stand(&at(&[0.0, 4.0, 11.0]), after(4_000), &rules);
+        three.stand(&at(&[0.0, 4.0, 11.0]), after(5_500), &rules);
         assert!(!three.won, "one of them walked");
-        three.stand(&at(&[0.2, 4.0, 11.0]), after(9_100));
+        three.stand(&at(&[0.2, 4.0, 11.0]), after(9_100), &rules);
         assert!(three.won);
     }
 
     #[test]
     fn each_is_told_when_the_count_changes() {
+        let rules = crate::data::Data::builtin().tuning().unity;
         let now = Instant::now();
         let one: BTreeMap<_, _> = [(SessionId(1), [0.0; 3])].into();
         let both: BTreeMap<_, _> = [(SessionId(1), [0.0; 3]), (SessionId(2), [1.0; 3])].into();
         let mut gathering = Gathering::default();
-        gathering.stand(&one, now);
+        gathering.stand(&one, now, &rules);
         assert_eq!(gathering.tells(), [SessionId(1)]);
-        gathering.stand(&one, now);
+        gathering.stand(&one, now, &rules);
         assert!(gathering.tells().is_empty());
-        gathering.stand(&both, now);
+        gathering.stand(&both, now, &rules);
         assert_eq!(gathering.tells(), [SessionId(1), SessionId(2)]);
     }
 }

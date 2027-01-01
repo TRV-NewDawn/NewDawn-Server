@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use super::WorldHost;
-use crate::world::content::{Claiming, FiveStarRow, RewardsData};
+use crate::world::content::{Claiming, FiveStarRow};
 
 /// The key of `profile_meta`'s `extra` that keeps what was paid this week and today ([`Paid`]).
 const PAID_KEY: &str = "five_star_bosses";
@@ -78,7 +78,8 @@ impl WorldHost {
         let Some(account) = self.members.get(&session).map(|member| member.account) else {
             return;
         };
-        let Some(row) = RewardsData::builtin().five_star(kind, land) else {
+        let rewards = std::sync::Arc::clone(&self.rewards);
+        let Some(row) = rewards.five_star(kind, land) else {
             return;
         };
         let mut paid: Paid = self.stored_extra(store, account, PAID_KEY);

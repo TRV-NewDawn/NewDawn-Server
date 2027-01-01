@@ -27,6 +27,8 @@ pub enum Need {
     DiscordApp,
     /// The addresses that logins came from.
     Addresses,
+    /// trvd.yaml's `world.data_dir`.
+    DataDir,
     /// Another feature.
     Feature(Feature),
 }
@@ -43,6 +45,7 @@ impl Need {
             Self::SecureUrl => "auth.public_url in trvd.yaml, with https and a host name",
             Self::DiscordApp => "discord in trvd.yaml",
             Self::Addresses => "admin.address_days above 0 in trvd.yaml",
+            Self::DataDir => "world.data_dir in trvd.yaml",
             Self::Feature(feature) => feature.title(),
         }
     }
@@ -263,6 +266,9 @@ features! {
     /// A slower sky.
     LongDays, "long_days", "Long days",
         "Day and night take 24 minutes in place of 8. Players see it at the next time they enter a world.", [];
+    /// The data files in the admin panel.
+    DataFiles, "data_files", "Data files",
+        "Owners change what chests, boxes, bosses and mobs give, and other numbers of the game, in the admin panel.", [Need::DataDir];
 }
 
 impl Feature {
@@ -312,6 +318,13 @@ impl Feature {
                 "showcase.decide",
             ],
             Self::NetworkList => &["network.show", "network.set"],
+            Self::DataFiles => &[
+                "data.files",
+                "data.show",
+                "data.check",
+                "data.save",
+                "data.restore",
+            ],
             Self::ChatLinks => &["site.chat_links"],
             Self::UpdateLog => &["updates.list", "updates.save", "updates.delete"],
             Self::LauncherColours => &["site.launcher_colours"],

@@ -1,0 +1,5 @@
+# What the game's files leave out of the last two subclass tiers (libretrv_world::subclass).
+
+# The Dracolyte's burn: its chance at tier 8 (35,000 Power Rank) and tier 9 (40,000). Chosen: the
+# steps of the Shadow Hunter's.
+burn_chances: {8: 0.25, 9: 0.3}

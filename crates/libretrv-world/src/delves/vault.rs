@@ -128,6 +128,7 @@ pub struct Due {
 }
 
 /// The loot data's vault part, built in.
+#[cfg(test)]
 fn data() -> &'static VaultData {
     &DelveData::builtin().loot.vault
 }
@@ -174,7 +175,8 @@ pub(crate) fn boss_died(
     chest_at: [f32; 3],
     now: Instant,
 ) -> Vec<Outgoing> {
-    let vault = data();
+    let content = Arc::clone(instance.content());
+    let vault = &content.data.delve_loot().vault;
     let n = plan.n;
     let has = |instance: &Instance, kind: DeviceKind| {
         (instance.devices()).any(|(_, device)| device.tier == n && device.kind == kind)
@@ -213,10 +215,10 @@ pub(crate) fn spawn_vault(
     at: [f32; 3],
     now: Instant,
 ) -> Vec<Outgoing> {
-    let (vault, n) = (data(), plan.n);
+    let content = Arc::clone(instance.content());
+    let (vault, n) = (&content.data.delve_loot().vault, plan.n);
     let kind = DeviceKind::ShadowChest;
     let prefab = kind.prefab().unwrap_or_default();
-    let content = Arc::clone(instance.content());
     let health = f64::from(crate::content::whole_hits(content.prefabs.get(prefab)).max(1));
     let accounts: Vec<AccountId> = instance.sim.players.values().map(|p| p.account).collect();
     let Some(delve) = instance.delve.as_mut() else {
@@ -285,7 +287,7 @@ fn ring_spot(
     [start, end]: [f32; 2],
     salt: u64,
 ) -> [f32; 3] {
-    let ring = &data().ring;
+    let ring = &instance.content().data.delve_loot().vault.ring;
     let theta = unit(run_draw(instance, &[u64::from(n), 0xD6A2, salt])) * std::f64::consts::TAU;
     let (sin, cos) = (theta as f32).sin_cos();
     let standing: Vec<[f32; 3]> = (instance.devices())
@@ -330,7 +332,8 @@ pub(crate) fn vault_items(
     karma: &mut [u32; 5],
     seed: u64,
 ) -> (Drawn, usize) {
-    let vault = data();
+    let loot = content.data.delve_loot();
+    let vault = &loot.vault;
     let fixed = usize::try_from(roll.index).ok();
     let fixed = fixed.and_then(|index| content.floor_sets.vaults.get(index));
     let mut items: Vec<ItemStack> = (fixed.into_iter().flatten())
@@ -338,7 +341,7 @@ pub(crate) fn vault_items(
         .filter(|stack| stack.count > 0)
         .collect();
     let lead = items.len();
-    let rows = &DelveData::builtin().loot.chests.rarity.vault;
+    let rows = &loot.chests.rarity.vault;
     let made = roll.wearer.map(|wearer| {
         let wear = (wearer, roll.magic_find);
         chests::pieces(content, rows, roll.zone, wear, roll.pieces, seed)
@@ -377,7 +380,7 @@ pub(crate) fn vault_items(
         stacks.push((astral.item.clone(), between(&mut dice, astral.count)));
         found.push(astral.found.clone());
     }
-    let warpseed = &DelveData::builtin().loot.chests.warpseed.item;
+    let warpseed = &loot.chests.warpseed.item;
     stacks.push((warpseed.clone(), vault.warpseed));
     let stacks = stacks.into_iter().filter(|(_, count)| *count > 0);
     items.extend(stacks.map(|(item, count)| ItemStack::new(item, count)));
@@ -403,7 +406,7 @@ pub(crate) fn crystal(
     karma: &mut [u32; 5],
     seed: u64,
 ) -> Option<ItemStack> {
-    let rules = &DelveData::builtin().loot.crystal;
+    let rules = &content.data.delve_loot().crystal;
     let band = rules.bands.iter().filter(|&&from| light >= from).count();
     let mut dice = Dice(seed);
     let rows = rules.rows.iter().enumerate().rev();
@@ -440,7 +443,8 @@ pub(crate) fn crystal(
 /// {f0 = f1 = the player}, 0xD4 [dark tag, `taggedaffixes`, `Delve Objective`, `tier2`]), gone
 /// 34-40 ms later.
 fn key_loot(instance: &mut Instance, due: &Due, now: Instant) -> Vec<Outgoing> {
-    let vault = data();
+    let content = Arc::clone(instance.content());
+    let vault = &content.data.delve_loot().vault;
     let plan = &DelveData::builtin().plan;
     let level = (instance.delve())
         .and_then(|delve| delve.plans.made(due.tier))
@@ -530,7 +534,7 @@ impl Registry {
             .unwrap_or_else(|| week.map_or(0, |week| week_index(week, now_ms)));
         let key = content
             .prefabs
-            .get(&data().key_loot)
+            .get(&content.data.delve_loot().vault.key_loot)
             .and_then(|prefab| prefab.loot);
         let zone = ZoneLevel::clamped(i64::from(level)).get();
         let roll = VaultRoll {
@@ -552,7 +556,7 @@ impl Registry {
         at.boost(&content, &mut drawn.items[gear..], seed.rotate_left(37));
         let draw = run_draw(instance, &[vault.0, session.0, 0xD6A3]);
         let due = Due {
-            at: now + super::path::delay(draw, data().payout_ms),
+            at: now + super::path::delay(draw, content.data.delve_loot().vault.payout_ms),
             session,
             owner,
             tier: n,

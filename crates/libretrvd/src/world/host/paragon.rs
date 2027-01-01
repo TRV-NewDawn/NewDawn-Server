@@ -15,7 +15,7 @@ use tracing::{debug, info, warn};
 
 use super::WorldHost;
 use super::claims::Reward;
-use crate::world::content::{Bonus, Claiming, RewardsData, splitmix64};
+use crate::world::content::{Bonus, Claiming, splitmix64};
 
 /// `profile_meta`'s `extra` key of the Paragon rewards paid, by class key ([`Paid`]).
 pub(crate) const PARAGON_KEY: &str = "paragon_paid";
@@ -129,7 +129,8 @@ impl WorldHost {
             return;
         };
         let paid = record.get(&key).copied().unwrap_or_default();
-        let data = &RewardsData::builtin().paragon;
+        let file = Arc::clone(&self.rewards);
+        let data = &file.paragon;
         // At most one rollover's levels at once, each reward once.
         let from = before
             .max(paid.levels)
@@ -174,7 +175,8 @@ impl WorldHost {
         record: &BTreeMap<String, Paid>,
     ) -> bool {
         let content = Arc::clone(self.registry.content());
-        let data = &RewardsData::builtin().paragon;
+        let file = Arc::clone(&self.rewards);
+        let data = &file.paragon;
         let active = self.active_class(session);
         let active = active.and_then(|class| content.classes.get(class));
         let class = active.map(|entry| entry.key.as_str());

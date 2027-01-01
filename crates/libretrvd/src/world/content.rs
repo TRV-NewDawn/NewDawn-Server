@@ -46,8 +46,8 @@ pub use self::built::{
 };
 #[cfg(test)]
 pub(crate) use self::calendar::tests as calendar_testing;
-pub(crate) use self::calendar::year_of;
 pub use self::calendar::{Bonus, Calendar, CalendarData, Occurrence, Shown, Today, Welcome};
+pub(crate) use self::calendar::{EVENTS_YAML, year_of};
 pub use self::captured::{CapturedEntryContent, CapturedError, CapturedSummary};
 pub(crate) use self::captured::{decode_base64, parse_line};
 pub use self::catalog::{CREDITS, CUBITS, Catalog, StoreData};
@@ -56,7 +56,7 @@ pub(crate) use self::catalog::{
     GRANT_ITEM_LIMIT_EXPANSION, GRANT_RECIPE, GRANT_SKIN, Product, collection_of,
     granted_collectable, item_refusal,
 };
-pub(crate) use self::challenges::splitmix64;
+pub(crate) use self::challenges::{CHALLENGES_YAML, splitmix64};
 pub use self::challenges::{ChallengesData, Override, Run, Schedule};
 pub use self::costume::{ATTACHMENTS, COSTUME, Costumes, EFFECTS, boat_mappings, with_secondary};
 pub use self::deals::{DEALS, DealBook, DealView, Deals};
@@ -106,6 +106,7 @@ pub use self::player::{
     AllyLook, ChaosFactorShown, ClientFlags, Collected, Favorites, MasteryShown, NameColours,
     OwnIds, PlayerProfile, Recent, RecentLists,
 };
+pub(crate) use self::rewards::REWARDS_YAML;
 pub use self::rewards::{
     CapRow, ChestRow, ClaimsRow, FiveStarRow, ParagonRow, PrimeTimeRow, RewardsData, StarBarRow,
 };

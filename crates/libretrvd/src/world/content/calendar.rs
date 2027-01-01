@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::sales::SaleRow;
 
-const EVENTS_YAML: &str = include_str!("../../../../../data/events.yaml");
+pub(crate) const EVENTS_YAML: &str = include_str!("../../../../../data/events.yaml");
 
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
@@ -420,6 +420,15 @@ impl CalendarData {
         &BUILTIN
     }
 
+    /// The data file trvd started with (`crate::data_files`).
+    pub fn at_start() -> &'static Self {
+        static AT_START: LazyLock<CalendarData> = LazyLock::new(|| {
+            let text = libretrv_world::start_data::text("events.yaml", EVENTS_YAML);
+            CalendarData::parse(text).expect("event calendar checked at the start")
+        });
+        &AT_START
+    }
+
     /// The calendar of `text`; a day that names none, an event of no days, a season or monthly
     /// rotation without a row, or a weekly bonus without its row refuses it.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -632,10 +641,10 @@ impl Calendar {
         }
     }
 
-    /// The built-in calendar off, with nothing on: a host's default.
+    /// The calendar off, with nothing on: a host's default.
     #[must_use]
     pub fn off() -> Self {
-        Self::new(CalendarData::builtin(), false, Vec::new(), BTreeSet::new())
+        Self::new(CalendarData::at_start(), false, Vec::new(), BTreeSet::new())
     }
 
     /// Whether the yearly calendar runs (else only the config's events and bonuses are on).

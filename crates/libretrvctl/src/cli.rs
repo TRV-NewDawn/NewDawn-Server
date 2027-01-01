@@ -113,6 +113,9 @@ pub struct Cli {
 pub enum Command {
     /// Show trvd's version, uptime, roles and connected players.
     Status,
+    /// Show and change the server's data files: what chests, bosses and mobs give, and more.
+    #[command(subcommand)]
+    Data(DataCommand),
     /// Show this socket's role (admin or moderator) and the methods it serves.
     Whoami,
     /// Run a `!` chat command line as an online player, as its admin would in chat
@@ -328,6 +331,46 @@ pub enum Command {
     Audit(AuditCommand),
 }
 
+/// The `data` verbs.
+#[derive(Debug, Subcommand)]
+pub enum DataCommand {
+    /// List the data files, and which of them are the server's own; it only reads.
+    List,
+    /// Print a data file; it only reads.
+    Show {
+        /// The file, such as loot_tags.yaml.
+        file: String,
+        /// The one built into trvd.
+        #[arg(long, conflicts_with = "before")]
+        builtin: bool,
+        /// The one before the last change.
+        #[arg(long)]
+        before: bool,
+    },
+    /// Check whether trvd could run with a text as a data file; nothing changes.
+    Check {
+        /// The file, such as loot_tags.yaml.
+        file: String,
+        /// Where the text is; - for the input.
+        from: PathBuf,
+    },
+    /// Give a data file another text and run with it.
+    Save {
+        /// The file, such as loot_tags.yaml.
+        file: String,
+        /// Where the text is; - for the input.
+        from: PathBuf,
+    },
+    /// Give a data file its built-in text again, or the one before the last change.
+    Restore {
+        /// The file, such as loot_tags.yaml.
+        file: String,
+        /// The one before the last change.
+        #[arg(long)]
+        before: bool,
+    },
+}
+
 /// `server` verbs.
 #[derive(Debug, Subcommand)]
 pub enum ServerCommand {
@@ -348,8 +391,9 @@ pub enum ServerCommand {
     },
     /// Read trvd.yaml and the data files of world.data_dir again. The keys that may change live
     /// take effect (access.allowed_cidrs, admin.chat_accounts, store.item_log_days,
-    /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. The
-    /// worlds made from now on run with the new data, and a patched client build is let in.
+    /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. New
+    /// drops and rewards hold at once, other data in the worlds made from now on, and a patched
+    /// client build is let in.
     Reload,
     /// Show the maintenance lock, the message of the day, a shutdown counting down and the open
     /// spam reports; it only reads.

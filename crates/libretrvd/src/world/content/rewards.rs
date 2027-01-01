@@ -7,7 +7,7 @@ use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::worlds::Biome;
 use serde::Deserialize;
 
-const REWARDS_YAML: &str = include_str!("../../../../../data/rewards.yaml");
+pub(crate) const REWARDS_YAML: &str = include_str!("../../../../../data/rewards.yaml");
 
 /// data/rewards.yaml (the file's comments say what each row does).
 #[derive(Debug, Clone, Deserialize)]

@@ -104,7 +104,9 @@ pub enum PersonRole {
 }
 
 /// What only an owner may do.
-pub const OWNER_METHODS: [&str; 6] = [
+pub const OWNER_METHODS: [&str; 8] = [
+    "data.save",
+    "data.restore",
     "admins.add",
     "admins.set",
     "admins.remove",
@@ -124,8 +126,8 @@ pub fn needs_second(request: &Request) -> bool {
         | Request::WorldReset(_)
         | Request::WorldRegen(_)
         | Request::ClubPurge(_)
-        | Request::BoardsClear(_)
-        | Request::ClaimsGrantAll(_) => true,
+        | Request::BoardsClear(_) => true,
+        Request::ClaimsGrantAll(params) => params.account.is_none(),
         Request::GoalsSave(params) => params.gift.is_some(),
         Request::AccountReclaimNames(params) => params.apply,
         _ => false,

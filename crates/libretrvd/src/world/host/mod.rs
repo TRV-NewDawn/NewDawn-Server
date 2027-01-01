@@ -101,6 +101,7 @@ pub(crate) use renames::ItemRename;
 mod contests;
 pub(crate) use contests::Contests;
 pub(crate) use golden_thread::{GoldenThreadChange, begins_in_tutorial};
+pub(crate) use merchants::{MERCHANTS_YAML, check_file as check_merchants};
 pub(crate) use motion::{EXCUSE_INTERACTION, EXCUSE_TELEPORT};
 pub(crate) use names::Named;
 pub(crate) use prefs::FlagChange;
@@ -677,6 +678,8 @@ pub(crate) struct HostRecipe {
     pub(crate) contests: Option<Arc<Contests>>,
     pub(crate) admins: Vec<AccountId>,
     pub(crate) catalog: Arc<Catalog>,
+    /// What play pays ([`WorldHost::set_rewards`]).
+    pub(crate) rewards: Arc<content::RewardsData>,
     pub(crate) mobs: Option<Arc<MobCatalog>>,
     pub(crate) tower: Option<(Arc<Tower>, UnboundedSender<crate::tower::Ask>)>,
     /// Where world changes requested by placed portals go ([`crate::travel::serve_trips`]).
@@ -752,6 +755,7 @@ impl HostRecipe {
         host.switches.clone_from(&self.switches);
         host.set_admins(self.admins.iter().copied());
         host.set_catalog(Arc::clone(&self.catalog));
+        host.set_rewards(Arc::clone(&self.rewards));
         host.set_contests(store, self.contests.clone());
         if let Some(mobs) = &self.mobs {
             host.set_mobs(Arc::clone(mobs));
@@ -1553,6 +1557,8 @@ pub(crate) struct WorldHost {
     invasions_decided: HashSet<(WorldId, Option<i64>)>,
     /// The worlds no invasion comes to while a load test runs in them ([`WorldHost::hold_invasions`]).
     invasions_held: HashSet<WorldId>,
+    /// What play pays (data/rewards.yaml), as the last reload read it.
+    rewards: Arc<content::RewardsData>,
     /// Whether the Chaos Forge's weekly event is on ([`WorldHost::set_chaos_forge_event`]).
     chaos_forge_event: bool,
     /// The coin games trvd runs, `None` without the dungeon archive ([`WorldHost::set_minigames`]);
@@ -2203,6 +2209,7 @@ impl WorldHost {
             services,
             invasions_decided: HashSet::new(),
             invasions_held: HashSet::new(),
+            rewards: Arc::new(content::RewardsData::builtin().clone()),
             chaos_forge_event: false,
             minigames: None,
             games: HashMap::new(),
@@ -3519,6 +3526,21 @@ impl WorldHost {
     /// world keeps the content it has (`crate::reload`).
     pub(crate) fn set_content(&mut self, content: Arc<WorldContent>) {
         self.registry.set_content(content);
+    }
+
+    /// [`WorldHost::set_content`] of `content` that differs from `before` in the drop files alone:
+    /// the open worlds take it too. How many keep older content.
+    pub(crate) fn set_drops(
+        &mut self,
+        before: &Arc<WorldContent>,
+        content: &Arc<WorldContent>,
+    ) -> usize {
+        self.registry.set_drops(before, content)
+    }
+
+    /// Sets what play pays from now on.
+    pub(crate) fn set_rewards(&mut self, rewards: Arc<content::RewardsData>) {
+        self.rewards = rewards;
     }
 
     /// Sets the telemetry to count into, with a separate tally on the thread.

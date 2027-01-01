@@ -157,7 +157,7 @@ impl AuraBook {
         }
     }
 
-    /// The book of data/forge.yaml in `install` ([`AuraBook::from_lists`]): a collectable held
+    /// The book of the data/forge.yaml trvd started with in `install` ([`AuraBook::from_lists`]): a collectable held
     /// when its prefab is, a particle file when the install holds a file of its name anywhere (the
     /// pieces name `particles/<file>`, which the install keeps under `particles/VFX/Particles`).
     #[must_use]
@@ -166,7 +166,7 @@ impl AuraBook {
             Some(file) => install.entries_named(file).next().is_some(),
             None => install.entry(&format!("prefabs/{path}.binfab")).is_some(),
         };
-        Self::from_lists(&super::ForgeData::builtin().auras, holds)
+        Self::from_lists(&super::ForgeData::at_start().auras, holds)
     }
 
     /// How many auras each rotation holds: the weapons' and the hats'.

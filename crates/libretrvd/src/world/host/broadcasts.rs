@@ -242,10 +242,7 @@ impl WorldHost {
         };
         let rewards = content.class_gear.get(&entry.key).map(|gear| &gear.paragon);
         // The level as the HUD shows it, past the rollover counted anew.
-        let rollover = crate::world::content::RewardsData::builtin()
-            .paragon
-            .rollover
-            .max(1);
+        let rollover = self.rewards.paragon.rollover.max(1);
         let is_prime = |shown: u32| rewards.is_some_and(|rewards| rewards.is_prime(shown.into()));
         let mut passed = ((paragon + 1)..=after.paragon)
             .rev()

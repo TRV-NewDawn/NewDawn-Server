@@ -6,13 +6,12 @@ use tracing::{debug, warn};
 use super::{Delivery, WorldHost};
 use crate::broadcasts::Shout;
 use crate::protocol;
-use crate::world::content::RewardsData;
 
 impl WorldHost {
     /// `account` at TRV mastery `level`: its referral counts from now on when `level` reaches the
     /// data's, once, and its inviter is told, here or through the shouts in its own host.
     pub(super) fn count_referral(&mut self, store: &mut Store, account: AccountId, level: u32) {
-        if level < RewardsData::builtin().codes.referral_mastery {
+        if level < self.rewards.codes.referral_mastery {
             return;
         }
         let now = time::OffsetDateTime::now_utc();

@@ -34,8 +34,6 @@ const ALLY_LEVEL: u64 = 25;
 const STORE_KEY: &str = "tiny_quests";
 /// How many run at once (the slot upgrades' texts: "from 3 to 4").
 const AT_ONCE: usize = 3;
-/// How many an account may have in its list, those done and not claimed with them. Chosen.
-const AT_MOST: usize = 50;
 /// A quest's states in the client's list.
 const ACTIVE: i64 = 0;
 const COMPLETED: i64 = 1;
@@ -303,11 +301,12 @@ fn begin(
     let Some(mut book) = held(world, session) else {
         return false;
     };
+    let at_most = world.registry.content().data.tuning().tiny_quests.at_most;
     let running = book.quests.iter().filter(|own| !own.done).count();
     let away = |ally: &String| book.quests.iter().any(|own| own.allies.contains(ally));
     let distinct: BTreeSet<&String> = allies.iter().collect();
     if running >= AT_ONCE
-        || book.quests.len() >= AT_MOST
+        || book.quests.len() >= at_most
         || !(needed.max(1)..=all).contains(&allies.len())
         || distinct.len() != allies.len()
         || items.len() > allies.len()

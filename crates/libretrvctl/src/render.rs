@@ -1054,6 +1054,41 @@ pub(crate) fn features(out: &mut dyn Write, list: &libretrv_admin::FeatureList) 
     table.write(out)
 }
 
+/// `data list`.
+pub(crate) fn data_files(
+    out: &mut dyn Write,
+    list: &libretrv_admin::data_files::DataFiles,
+) -> io::Result<()> {
+    use libretrv_admin::data_files::DataWhen;
+    if !list.folder {
+        writeln!(out, "trvd.yaml names no folder for them: world.data_dir")?;
+    }
+    let mut table = Table::new(["FILE", "FROM", "A CHANGE SHOWS", "NOTE"]);
+    for row in &list.files {
+        let when = match row.when {
+            DataWhen::Now => "at once",
+            DataWhen::NewWorlds => "in new worlds",
+            DataWhen::Restart => "after a restart",
+        };
+        let note = match (row.waits, row.builtin_moved) {
+            (true, _) => "waits",
+            (false, true) => "the built-in one changed since",
+            (false, false) => "",
+        };
+        let from = if row.own { "the folder" } else { "trvd" };
+        table.row([row.file.clone(), from.into(), when.into(), note.into()]);
+    }
+    table.write(out)
+}
+
+/// `data show`: the text alone.
+pub(crate) fn data_file(
+    out: &mut dyn Write,
+    file: &libretrv_admin::data_files::DataFile,
+) -> io::Result<()> {
+    out.write_all(file.text.as_bytes())
+}
+
 /// `api status`, `api on`, `api off`.
 pub(crate) fn api_status(
     out: &mut dyn Write,

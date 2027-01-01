@@ -601,6 +601,7 @@ pub use rolls::{
     amount, generated_ring, is_loot, loot_pieces, make, primary, range, roll, secondary_groups,
     stat_kind, top_of,
 };
+pub(crate) use values::GEAR_VALUES_YAML;
 pub use values::GearValues;
 
 #[cfg(test)]

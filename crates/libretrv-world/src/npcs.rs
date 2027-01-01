@@ -339,25 +339,11 @@ impl Registry {
     }
 }
 
-/// The share of the hexes of a Good Karma NPC's zones near the spawn that bear one. An
-/// official world shows 1 to 5 in a visit, never two in one place.
-pub const GOOD_KARMA_SHARE: f32 = 0.1;
-
-/// How far from its hex's site a Good Karma NPC stands at most, in blocks.
-const GOOD_KARMA_REACH: f32 = 40.0;
-
-/// How near a dungeon or a shrine one may stand, in blocks: the open ground's points' (data/
-/// spawn_layers.yaml `points.clear`).
-const GOOD_KARMA_CLEAR: i32 = 8;
-
-/// The tries a Good Karma NPC makes for ground to stand on (the spawner's `points.tries`).
-const GOOD_KARMA_TRIES: u32 = 6;
-
 /// The Good Karma NPCs the adventure world of `ground` within `bounds` places, drawn from its seed.
 /// They go in each hex within the map's rings of a start players arrive on
 /// (`AdventureGround::arrival_hexes`) whose zone lists a spawn layer of a row
-/// of `data`, with chance [`GOOD_KARMA_SHARE`]. Each is one of those rows at a point within
-/// `GOOD_KARMA_REACH` of the hex's site where the open ground holds one, turned by a draw.
+/// of `data`, with the chance of tuning.yaml's `good_karma.share`. Each is one of those rows at a point within
+/// its `reach` of the hex's site where the open ground holds one, turned by a draw.
 #[must_use]
 pub fn good_karma(
     ground: &crate::AdventureGround,
@@ -372,6 +358,7 @@ pub fn good_karma(
         (1..=MAP_RINGS).flat_map(|ring| starts.iter().flat_map(move |start| start.ring(ring)));
     let mut seen = std::collections::HashSet::new();
     let mut placed = Vec::new();
+    let rules = data.tuning().good_karma;
     for hex in rings.filter(|&hex| seen.insert(hex)) {
         let zone = ground
             .layout()
@@ -395,7 +382,7 @@ pub fn good_karma(
         }
         let [q, r] = [hex.q, hex.r].map(|v| u64::from(v.cast_unsigned()));
         let mut draws = Draws(u64::from(ground.world().seed) ^ (q << 32) ^ r ^ 0x600D_CA72);
-        if draws.unit() >= GOOD_KARMA_SHARE {
+        if draws.unit() >= rules.share {
             continue;
         }
         let row = rows[(draws.unit() * rows.len() as f32) as usize % rows.len()];
@@ -405,11 +392,11 @@ pub fn good_karma(
         let stand = layer.and_then(|layer| data.spawn_layers().stand(layer));
         let (place, band) = stand.unwrap_or((Place::Ground, [i32::MIN, i32::MAX]));
         let [sx, sz] = ground.layout().site(hex);
-        for _ in 0..GOOD_KARMA_TRIES {
+        for _ in 0..rules.tries {
             let (bearing, reach) = (draws.unit() * std::f32::consts::TAU, draws.unit());
-            let x = (sx + bearing.sin() * reach * GOOD_KARMA_REACH).floor() as i32;
-            let z = (sz + bearing.cos() * reach * GOOD_KARMA_REACH).floor() as i32;
-            if let Some(y) = open.floor(x, z, GOOD_KARMA_CLEAR, place, band) {
+            let x = (sx + bearing.sin() * reach * rules.reach).floor() as i32;
+            let z = (sz + bearing.cos() * reach * rules.reach).floor() as i32;
+            if let Some(y) = open.floor(x, z, rules.clear, place, band) {
                 placed.push(ObjectSpec {
                     path: row.prefab.clone(),
                     cell: BlockPos::new(x, y, z),

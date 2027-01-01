@@ -51,6 +51,7 @@ mod appeals;
 mod auth;
 mod backups;
 mod bugs;
+mod data_files;
 mod features;
 mod goals;
 mod grants;
@@ -1749,6 +1750,11 @@ impl Backend {
             Request::ShowcaseDecide(params) => self.decide_showcase(actor, params).await,
             Request::SiteLauncherColours(params) => self.launcher_colours(actor, params).await,
             Request::NetworkShow => to_result(&self.shared.network.state()),
+            Request::DataFiles => self.data_files().await,
+            Request::DataShow(params) => self.data_file(params).await,
+            Request::DataCheck(params) => self.check_data(params).await,
+            Request::DataSave(params) => self.save_data(actor, params).await,
+            Request::DataRestore(params) => self.restore_data(actor, params).await,
             Request::NetworkSet(card) => self.set_network(actor, card).await,
             Request::WebhookList => self.webhooks(None).await,
             Request::WebhookSave(params) => self.save_webhook(actor, params).await,

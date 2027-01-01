@@ -108,6 +108,12 @@ impl GeodeData {
         &BUILTIN
     }
 
+    /// The text of data/geode/timed_loot.yaml, built in.
+    pub(crate) fn timed_loot_text() -> &'static str {
+        let found = FILES.iter().find(|(file, _)| *file == "timed_loot");
+        found.map_or("", |(_, text)| text)
+    }
+
     /// The built-in files read.
     pub fn parse() -> Result<Self, DataError> {
         let text = |name: &str| {

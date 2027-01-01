@@ -7,10 +7,8 @@ use libretrv_content::tables::{
     Appearance, Equip, ItemCatalog, ItemDef, Modifier, StatRoll, item_rarity, item_type, slot_type,
 };
 
-use super::GearValues;
 use crate::WorldContent;
 use crate::data::Gear;
-use crate::forge::ForgeData;
 use crate::inventory::GearData;
 use crate::stats::op;
 
@@ -416,18 +414,19 @@ struct Making {
 }
 
 impl Making {
-    /// A row of data/gear_values.yaml's own values ([`GearValues`]); else `tuning`'s range a
+    /// A row of data/gear_values.yaml's own values ([`super::GearValues`]); else `tuning`'s range a
     /// tier. The star gain is the row's 5-star value over its 0-star one, else the official one
     /// where forge.yaml's `star_gain` has it, else tuning's `level_gain` a level.
     fn of(kind: StatKind, item_type: i64, rarity: i64, tuning: &Gear) -> Self {
         let levels = LEVEL_MAX as f64;
         let star_gain = || {
-            ForgeData::builtin()
+            tuning
+                .forge
                 .star_gain
                 .of(kind, rarity)
                 .unwrap_or(1.0 + levels * tuning.level_gain)
         };
-        if let Some(row) = GearValues::builtin().row(kind, item_type, rarity) {
+        if let Some(row) = tuning.values.row(kind, item_type, rarity) {
             return Self {
                 top: row.low,
                 floor: 1.0,
@@ -652,7 +651,7 @@ impl GearData {
         if self.rarity < item_rarity::RADIANT1 {
             return false;
         }
-        let values = GearValues::builtin();
+        let values = &tuning.values;
         let mut changed = false;
         for roll in &mut self.rolls {
             let kind = StatKind {

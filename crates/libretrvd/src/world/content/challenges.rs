@@ -11,7 +11,7 @@ use libretrv_world::worlds::{Biome, ZoneLevel};
 use serde::Deserialize;
 use tracing::{info, warn};
 
-const CHALLENGES_YAML: &str = include_str!("../../../../../data/challenges.yaml");
+pub(crate) const CHALLENGES_YAML: &str = include_str!("../../../../../data/challenges.yaml");
 
 const DAY_S: u32 = 86_400;
 const DAY_MS: i64 = 86_400_000;
@@ -93,6 +93,15 @@ impl ChallengesData {
             ChallengesData::parse(CHALLENGES_YAML).expect("built-in challenges data")
         });
         &BUILTIN
+    }
+
+    /// The data file trvd started with (`crate::data_files`).
+    pub fn at_start() -> &'static Self {
+        static AT_START: LazyLock<ChallengesData> = LazyLock::new(|| {
+            let text = libretrv_world::start_data::text("challenges.yaml", CHALLENGES_YAML);
+            ChallengesData::parse(text).expect("challenges data checked at the start")
+        });
+        &AT_START
     }
 
     /// The challenge data of `text`; a period of 0, a run longer than its period, a start past

@@ -110,7 +110,7 @@ fn stat_groups<'de, D: Deserializer<'de>>(to: D) -> Result<Vec<Vec<StatKind>>, D
         .collect()
 }
 
-const FORGE_YAML: &str = include_str!("../../../../data/forge.yaml");
+pub(crate) const FORGE_YAML: &str = include_str!("../../../../data/forge.yaml");
 
 impl ForgeData {
     /// The data file built into the binary.
@@ -118,6 +118,16 @@ impl ForgeData {
         static BUILTIN: LazyLock<ForgeData> =
             LazyLock::new(|| ForgeData::parse(FORGE_YAML).expect("built-in forge data"));
         &BUILTIN
+    }
+
+    /// The data file trvd started with ([`crate::start_data`]): the auras' rotations, which the
+    /// install is read for.
+    pub fn at_start() -> &'static Self {
+        static AT_START: LazyLock<ForgeData> = LazyLock::new(|| {
+            let text = crate::start_data::text("forge.yaml", FORGE_YAML);
+            ForgeData::parse(text).expect("forge data")
+        });
+        &AT_START
     }
 
     /// The data of the file's text.

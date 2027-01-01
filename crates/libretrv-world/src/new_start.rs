@@ -70,7 +70,7 @@ pub struct NewStart {
 /// slot selected at the start (0x96 f2 0 at all 10 entries).
 pub const STARTER_SLOT: u8 = 0;
 
-const NEW_ACCOUNT_YAML: &str = include_str!("../../../data/new_account.yaml");
+pub(crate) const NEW_ACCOUNT_YAML: &str = include_str!("../../../data/new_account.yaml");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -142,10 +142,12 @@ impl Holder {
 }
 
 impl NewStart {
-    /// The start of data/new_account.yaml, built into the binary.
+    /// The start of data/new_account.yaml as trvd started with it ([`crate::start_data`]).
     pub fn builtin() -> &'static Self {
-        static BUILTIN: LazyLock<NewStart> =
-            LazyLock::new(|| NewStart::parse(NEW_ACCOUNT_YAML).expect("built-in new account"));
+        static BUILTIN: LazyLock<NewStart> = LazyLock::new(|| {
+            let text = crate::start_data::text("new_account.yaml", NEW_ACCOUNT_YAML);
+            NewStart::parse(text).expect("new account data")
+        });
         &BUILTIN
     }
 

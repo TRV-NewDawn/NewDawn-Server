@@ -2,7 +2,7 @@
 //! results grant beyond items.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use libretrv_codec::RawMessage;
 use libretrv_content::tables::{
@@ -135,29 +135,6 @@ fn granted(
     }
 }
 
-/// data/stash_groups.yaml.
-const STASH_GROUPS_YAML: &str = include_str!("../../../../../data/stash_groups.yaml");
-
-/// A group stashes name whose members the install's collections hold under another
-/// (data/stash_groups.yaml).
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MovedGroup {
-    group: String,
-    /// Its kind's collection (`collection_<kind>`).
-    kind: String,
-    now: String,
-    paths: String,
-}
-
-/// The rows of data/stash_groups.yaml.
-fn moved_groups() -> &'static [MovedGroup] {
-    static ROWS: LazyLock<Vec<MovedGroup>> = LazyLock::new(|| {
-        serde_norway::from_str(STASH_GROUPS_YAML).expect("data/stash_groups.yaml reads")
-    });
-    &ROWS
-}
-
 /// What a stash draws from, each `KCollectionType` and key once, as the registry and the builder
 /// spell them. It draws the recipes of its groups when it draws recipes, the styles of the loot
 /// pools' groups of those names when it draws styles (the collection tables list none), and the
@@ -173,9 +150,7 @@ pub(crate) fn drawn_from(
     };
     let named = |group: &&(String, Vec<String>)| draw.groups.contains(&group.0);
     let tables = content.collections.values().flatten().filter(named);
-    let moved = moved_groups()
-        .iter()
-        .filter(|row| draw.groups.contains(&row.group));
+    let moved = (content.data.stash_groups().iter()).filter(|row| draw.groups.contains(&row.group));
     let moved = moved.flat_map(|row| {
         let groups = content.collections.get(&row.kind).into_iter().flatten();
         let keys = groups.filter(|group| group.0 == row.now);

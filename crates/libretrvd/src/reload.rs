@@ -4,10 +4,11 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
+use libretrv_admin::data_files::{DataFile, DataFileRow, DataFiles, DataText, DataWhen};
 use libretrv_admin::operations::ReloadReport;
 use libretrv_content::fingerprint::BuildFingerprint;
 use libretrv_store::AccountId;
@@ -17,8 +18,10 @@ use serde_norway::Value;
 use tracing::{info, warn};
 
 use crate::config::Config;
+use crate::data_files::{self, Texts};
 use crate::server::Shared;
 use crate::store_actor::WorldHandle;
+use crate::world::content::RewardsData;
 use crate::world::host::WorldHost;
 
 /// trvd.yaml's keys a reload applies at once; every other takes a restart.
@@ -107,6 +110,8 @@ pub(crate) struct Reloader {
     state: tokio::sync::Mutex<State>,
     /// `store.item_log_days` (`crate::operations`).
     pub(crate) item_log_days: AtomicU32,
+    /// Whether trvd.yaml names a `world.data_dir` ([`libretrv_admin::Need::DataDir`]).
+    has_data_dir: AtomicBool,
 }
 
 struct State {
@@ -114,8 +119,8 @@ struct State {
     applied: Option<(Config, Value)>,
     /// `world.data_dir` as trvd runs it.
     data_dir: Option<PathBuf>,
-    /// The texts the running data was read from, by file.
-    texts: BTreeMap<&'static str, String>,
+    /// The texts trvd runs with, by file.
+    texts: Texts,
     build: Option<Build>,
 }
 
@@ -124,7 +129,7 @@ impl Reloader {
     pub(crate) fn new(
         source: Option<ConfigSource>,
         data_dir: Option<PathBuf>,
-        texts: BTreeMap<&'static str, String>,
+        texts: Texts,
         item_log_days: u32,
     ) -> Self {
         let (path, applied, build) = match source {
@@ -142,6 +147,7 @@ impl Reloader {
             None => (None, None, None),
         };
         Self {
+            has_data_dir: AtomicBool::new(data_dir.is_some()),
             path,
             state: tokio::sync::Mutex::new(State {
                 applied,
@@ -153,29 +159,19 @@ impl Reloader {
         }
     }
 
+    /// Whether trvd.yaml names a folder of data files.
+    pub(crate) fn has_data_dir(&self) -> bool {
+        self.has_data_dir.load(Ordering::Relaxed)
+    }
+
     /// Whether trvd was started from a configuration file, which [`serve`] watches.
     pub(crate) fn has_file(&self) -> bool {
         self.path.is_some()
     }
 }
 
-/// The texts of [`Data::FILES`] in `dir`, the built-in one for each it lacks (all without one).
-pub(crate) fn read_texts(dir: Option<&Path>) -> Result<BTreeMap<&'static str, String>, String> {
-    let mut texts = BTreeMap::new();
-    for file in Data::FILES {
-        let builtin = || Data::builtin_text(file).unwrap_or_default().to_owned();
-        let text = match dir.map(|dir| dir.join(file)) {
-            Some(path) if path.exists() => std::fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?,
-            _ => builtin(),
-        };
-        texts.insert(file, text);
-    }
-    Ok(texts)
-}
-
 /// The data of `texts`, which must keep `running`'s roster of mobs.
-fn parse(texts: &BTreeMap<&'static str, String>, running: &Data) -> Result<Data, String> {
+fn parse(texts: &Texts, running: &WorldContent) -> Result<Data, String> {
     let data = Data::parse_files(&|file| texts.get(file).map_or("", String::as_str))
         .map_err(|error| format!("world data: {error}"))?;
     let roster = |data: &Data| -> Vec<(String, String)> {
@@ -183,43 +179,157 @@ fn parse(texts: &BTreeMap<&'static str, String>, running: &Data) -> Result<Data,
             .map(|(_, mob)| (mob.name.clone(), mob.prefab.to_string()))
             .collect()
     };
-    if roster(&data) != roster(running) {
+    if roster(&data) != roster(&running.data) {
         return Err(
             "mobs.yaml: its roster of mobs (their names and prefabs, in order) is not the \
-                    running one; a new roster takes a restart"
+             built-in one, which cannot change"
                 .into(),
         );
+    }
+    if let Some(chest) = running.unread_chest(&data) {
+        return Err(format!("delves/loot.yaml: there is no chest {chest}"));
     }
     Ok(data)
 }
 
-/// `content` with `data`, and the mob kinds built from it.
-fn with_data(content: &WorldContent, data: Data) -> WorldContent {
-    let mut next = content.clone();
-    next.mob_kinds = libretrv_world::mobs::MobKind::all(
-        &data,
-        &next.prefabs,
-        &next.attacks,
-        &next.swings,
-        &next.keys,
-        &next.shots,
-    );
-    next.data = Arc::new(data);
-    next
-}
-
-/// `content` with the data of `dir` at start, and the texts it was read from.
+/// `content` with the data of `dir` at start, and the texts trvd runs with.
 pub(crate) fn data_at_start(
     content: Arc<WorldContent>,
     dir: Option<&Path>,
-) -> Result<(Arc<WorldContent>, BTreeMap<&'static str, String>), String> {
-    let texts = read_texts(dir)?;
-    let builtin = read_texts(None)?;
-    if texts == builtin {
+) -> Result<(Arc<WorldContent>, Texts), String> {
+    let mut texts = data_files::read(dir)?;
+    for (file, text) in &mut texts {
+        if let Some(started) = data_files::started_with(file) {
+            started.clone_into(text);
+        }
+    }
+    if (Data::FILES.iter()).all(|file| {
+        texts
+            .get(file)
+            .is_some_and(|t| t == data_files::builtin(file))
+    }) {
         return Ok((content, texts));
     }
-    let data = parse(&texts, &content.data)?;
-    Ok((Arc::new(with_data(&content, data)), texts))
+    let data = parse(&texts, &content)?;
+    Ok((Arc::new(content.with_data(data)), texts))
+}
+
+/// What a folder's files change, read and checked.
+struct Change {
+    texts: Texts,
+    /// The files that change what trvd runs with.
+    files: Vec<&'static str>,
+    /// The start files that differ from what trvd started with.
+    restart: Vec<&'static str>,
+    content: Option<Arc<WorldContent>>,
+    rewards: Option<Arc<RewardsData>>,
+    notes: Vec<String>,
+}
+
+/// What `texts` change of what trvd runs with; an error if trvd could not run with them.
+fn change(shared: &Shared, state: &State, texts: Texts) -> Result<Change, String> {
+    let rewards = data_files::checked(&texts)?;
+    let (restart, files): (Vec<_>, Vec<_>) = (texts.keys().copied())
+        .filter(|file| texts.get(file) != state.texts.get(file))
+        .partition(|file| data_files::when(file) == DataWhen::Restart);
+    let mut notes = Vec::new();
+    let mut content = None;
+    if files.iter().any(|file| Data::FILES.contains(file)) {
+        let running = shared.world_content.get();
+        let data = parse(&texts, &running)?;
+        let unknown = running.unknown_drops(&data);
+        notes.extend(
+            (unknown.iter()).map(|(file, item)| {
+                format!("{file}: the game has no item {item}, so nobody gets it")
+            }),
+        );
+        if data.forge().auras != libretrv_world::forge::ForgeData::at_start().auras {
+            notes.push("forge.yaml: its auras change when the server starts again".to_owned());
+        }
+        content = Some(Arc::new(running.with_data(data)));
+    }
+    let rewards = files
+        .contains(&data_files::REWARDS)
+        .then(|| Arc::new(rewards));
+    Ok(Change {
+        texts,
+        files,
+        restart,
+        content,
+        rewards,
+        notes,
+    })
+}
+
+/// Runs trvd with `change` and says so in `report`.
+async fn apply_change(
+    shared: &Shared,
+    state: &mut State,
+    change: Change,
+    report: &mut ReloadReport,
+) {
+    let named = |files: &[&'static str]| files.iter().map(|file| (*file).to_owned()).collect();
+    report.data_files = named(&change.files);
+    report.data_restart = named(&change.restart);
+    report.notes.extend(change.notes);
+    if let Some(rewards) = change.rewards {
+        let recipe = Arc::clone(&rewards);
+        shared.threads.edit_recipe(move |r| r.rewards = recipe);
+        on_hosts(shared, move |host| host.set_rewards(Arc::clone(&rewards))).await;
+    }
+    if let Some(content) = change.content {
+        let before = shared.world_content.get();
+        shared.world_content.set(Arc::clone(&content));
+        shared
+            .threads
+            .edit_recipe(|recipe| recipe.content = Arc::clone(&content));
+        let drops_alone = (change.files.iter()).all(|file| data_files::when(file) == DataWhen::Now);
+        if drops_alone {
+            report.worlds_kept = set_drops(shared, &before, &content).await;
+        } else {
+            set_content(shared, content).await;
+            report.worlds_kept = u64::try_from(shared.worlds.all().len()).unwrap_or(u64::MAX);
+        }
+    }
+    for file in &change.files {
+        if let Some(text) = change.texts.get(file) {
+            state.texts.insert(file, text.clone());
+        }
+    }
+    if !change.files.is_empty() {
+        info!(files = ?change.files, "data files read again");
+    }
+}
+
+/// Sets `content` for the worlds made from now on.
+async fn set_content(shared: &Shared, content: Arc<WorldContent>) {
+    if shared.mobs.is_some() {
+        // The mobs' births read their stats from the catalog's data (`!spawn`, the spawner).
+        let catalog = Arc::new(crate::world::content::MobCatalog::of(
+            &content.prefabs,
+            &content.data,
+        ));
+        let recipe = Arc::clone(&catalog);
+        shared.threads.edit_recipe(move |r| r.mobs = Some(recipe));
+        on_hosts(shared, move |host| host.set_mobs(Arc::clone(&catalog))).await;
+    }
+    on_hosts(shared, move |host| host.set_content(Arc::clone(&content))).await;
+}
+
+/// Sets `content` for every world that runs with `before`; how many keep older content.
+async fn set_drops(
+    shared: &Shared,
+    before: &Arc<WorldContent>,
+    content: &Arc<WorldContent>,
+) -> u64 {
+    let mut kept = 0;
+    for host in hosts(shared) {
+        let (before, content) = (Arc::clone(before), Arc::clone(content));
+        let older = host.call_world(move |_, host| host.set_drops(&before, &content));
+        // A thread gone meanwhile had no world left to change.
+        kept += older.await.unwrap_or_default();
+    }
+    u64::try_from(kept).unwrap_or(u64::MAX)
 }
 
 /// Every host: the store thread's, and each world thread's while worlds have threads.
@@ -380,18 +490,7 @@ pub(crate) async fn reload(shared: &Shared) -> Result<ReloadReport, String> {
         Some((config, _)) => config.world.data_dir.clone(),
         None => state.data_dir.clone(),
     };
-    let texts = read_texts(data_dir.as_deref())?;
-    let changed: Vec<&'static str> = Data::FILES
-        .into_iter()
-        .filter(|file| texts.get(file) != state.texts.get(file))
-        .collect();
-    let content = if changed.is_empty() {
-        None
-    } else {
-        let running = shared.world_content.get();
-        let data = parse(&texts, &running.data)?;
-        Some(Arc::new(with_data(&running, data)))
-    };
+    let change = change(shared, &state, data_files::read(data_dir.as_deref())?)?;
     let install = config
         .as_ref()
         .map(|(config, _)| config.clone())
@@ -407,28 +506,11 @@ pub(crate) async fn reload(shared: &Shared) -> Result<ReloadReport, String> {
     if let Some((config, value)) = config {
         apply_config(shared, &mut state, &config, &value, &report.applied).await;
     }
+    reloader
+        .has_data_dir
+        .store(data_dir.is_some(), Ordering::Relaxed);
     state.data_dir = data_dir;
-    if let Some(content) = content {
-        shared.world_content.set(Arc::clone(&content));
-        shared
-            .threads
-            .edit_recipe(|recipe| recipe.content = Arc::clone(&content));
-        if shared.mobs.is_some() {
-            // The mobs' births read their stats from the catalog's data (`!spawn`, the spawner).
-            let catalog = Arc::new(crate::world::content::MobCatalog::of(
-                &content.prefabs,
-                &content.data,
-            ));
-            let recipe = Arc::clone(&catalog);
-            shared.threads.edit_recipe(move |r| r.mobs = Some(recipe));
-            on_hosts(shared, move |host| host.set_mobs(Arc::clone(&catalog))).await;
-        }
-        on_hosts(shared, move |host| host.set_content(Arc::clone(&content))).await;
-        state.texts = texts;
-        report.data_files = changed.iter().map(|file| (*file).to_owned()).collect();
-        report.worlds_kept = u64::try_from(shared.worlds.all().len()).unwrap_or(u64::MAX);
-        info!(files = ?changed, "world data read again for the worlds made from now on");
-    }
+    apply_change(shared, &mut state, change, &mut report).await;
     match build {
         Ok(Some(patched)) => {
             let_in(shared, &mut state, patched);
@@ -443,6 +525,150 @@ pub(crate) async fn reload(shared: &Shared) -> Result<ReloadReport, String> {
     if !report.restart.is_empty() {
         warn!(keys = ?report.restart, "trvd.yaml changed in keys that take a restart");
     }
+    Ok(report)
+}
+
+/// Why a data file could not be shown or changed.
+pub(crate) enum DataError {
+    /// There is no such file, or no such text of it.
+    Missing(String),
+    /// trvd cannot do it, or could not run with it.
+    Refused(String),
+}
+
+impl From<String> for DataError {
+    fn from(why: String) -> Self {
+        Self::Refused(why)
+    }
+}
+
+fn named(name: &str) -> Result<&'static str, DataError> {
+    data_files::named(name).ok_or_else(|| DataError::Missing(format!("no data file {name:?}")))
+}
+
+/// `file` as it stands in the folder, and its text.
+fn row(state: &State, file: &'static str) -> Result<(DataFileRow, String), String> {
+    let dir = state.data_dir.as_deref();
+    let own = match dir {
+        Some(dir) => data_files::own_text(dir, file)?,
+        None => None,
+    };
+    let text = own
+        .clone()
+        .unwrap_or_else(|| data_files::builtin(file).to_owned());
+    let when = data_files::when(file);
+    let row = DataFileRow {
+        file: file.to_owned(),
+        when,
+        builtin_moved: match dir {
+            Some(dir) if own.is_some() => data_files::builtin_moved(dir, file)?,
+            _ => false,
+        },
+        own: own.is_some(),
+        waits: state.texts.get(file) != Some(&text),
+        before: match dir {
+            Some(dir) => data_files::before(dir, file)?.is_some_and(|before| before != text),
+            None => false,
+        },
+        bytes: u64::try_from(text.len()).unwrap_or(u64::MAX),
+    };
+    Ok((row, text))
+}
+
+/// `data.files`.
+pub(crate) async fn data_rows(shared: &Shared) -> Result<DataFiles, DataError> {
+    let state = shared.reload.state.lock().await;
+    let files = data_files::all().into_iter();
+    let files: Result<Vec<DataFileRow>, String> = files
+        .map(|file| row(&state, file).map(|(row, _)| row))
+        .collect();
+    Ok(DataFiles {
+        folder: state.data_dir.is_some(),
+        files: files?,
+    })
+}
+
+/// `data.show`.
+pub(crate) async fn data_file(
+    shared: &Shared,
+    name: &str,
+    which: DataText,
+) -> Result<DataFile, DataError> {
+    let file = named(name)?;
+    let state = shared.reload.state.lock().await;
+    let (row, current) = row(&state, file)?;
+    let hash = data_files::hash(&current);
+    let text = match which {
+        DataText::Current => current,
+        _ => other_text(&state, file, which)?,
+    };
+    Ok(DataFile { row, text, hash })
+}
+
+/// The built-in text of `file`, or the one before its last change.
+fn other_text(state: &State, file: &'static str, which: DataText) -> Result<String, DataError> {
+    match (which, state.data_dir.as_deref()) {
+        (DataText::Builtin, _) => Ok(data_files::builtin(file).to_owned()),
+        (DataText::Before, Some(dir)) => data_files::before(dir, file)?
+            .ok_or_else(|| DataError::Missing(format!("{file} was never changed here"))),
+        _ => Err(DataError::Missing(format!("{file} was never changed here"))),
+    }
+}
+
+/// `data.check`: what `text` as the file `name` would do; nothing changes.
+pub(crate) async fn check_data(
+    shared: &Shared,
+    name: &str,
+    text: String,
+) -> Result<(DataWhen, Vec<String>), DataError> {
+    let file = named(name)?;
+    let state = shared.reload.state.lock().await;
+    let mut texts = data_files::read(state.data_dir.as_deref())?;
+    texts.insert(file, text);
+    let notes = change(shared, &state, texts)?.notes;
+    Ok((data_files::when(file), notes))
+}
+
+/// What a data file gets.
+pub(crate) enum NewText {
+    /// This text.
+    Text(String),
+    /// One it had.
+    Of(DataText),
+}
+
+/// `data.save` and `data.restore`: the file `name`, whose text has the hash `over`, gets `new`,
+/// and trvd runs with the folder's files. trvd.yaml is not read.
+pub(crate) async fn save_data(
+    shared: &Shared,
+    name: &str,
+    over: Option<&str>,
+    new: NewText,
+) -> Result<ReloadReport, DataError> {
+    let file = named(name)?;
+    let mut state = shared.reload.state.lock().await;
+    let Some(dir) = state.data_dir.clone() else {
+        return Err(DataError::Refused(
+            "trvd.yaml names no folder for the data files (world.data_dir)".to_owned(),
+        ));
+    };
+    let (_, current) = row(&state, file)?;
+    if over.is_some_and(|over| data_files::hash(&current) != over) {
+        return Err(DataError::Refused(format!(
+            "{file} was changed by someone else meanwhile; open it again"
+        )));
+    }
+    let text = match new {
+        NewText::Text(text) => text,
+        NewText::Of(which) => other_text(&state, file, which)?,
+    };
+    let mut texts = data_files::read(Some(&dir))?;
+    texts.insert(file, text.clone());
+    let change = change(shared, &state, texts)?;
+    data_files::put(&dir, file, &text)?;
+    let mut report = ReloadReport::default();
+    apply_change(shared, &mut state, change, &mut report).await;
+    report.build = state.build.as_ref().map(|build| build.manifest.clone());
     Ok(report)
 }
 

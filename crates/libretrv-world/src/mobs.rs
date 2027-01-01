@@ -4806,7 +4806,7 @@ pub(crate) struct Mind {
     /// The slots it has used ([`Mind::first_use`]).
     used: BTreeSet<u8>,
     /// A kill-quest boss's adds, born a moment after its first ability's use
-    /// ([`crate::kill_quests::ADDS_AFTER`]), and when they are due once it used one.
+    /// (tuning.yaml's `kill_quests.adds_after_ms`), and when they are due once it used one.
     pub(crate) adds: Option<(Vec<MobSeed>, Option<Instant>)>,
     /// Its boss modifications, what they put on it and when ([`affixes`]).
     pub(crate) affix: Option<Box<affixes::Affixed>>,

@@ -6,7 +6,7 @@ use libretrv_content::tables::{
     upgrade_type,
 };
 
-use super::{ForgeData, GemChance, UpgradeRequest};
+use super::{GemChance, UpgradeRequest};
 use crate::WorldContent;
 use crate::gear::stat_kind::LIGHT;
 use crate::gear::{Dice, StatKind};
@@ -183,7 +183,7 @@ pub(super) fn level(
     let Some(tier) = tier.filter(|tier| tier.levels.contains_key(&(gem.level + 1))) else {
         return gem_upgrade_result::FAILURE;
     };
-    let rules = &ForgeData::builtin().gem_levels;
+    let rules = &content.data.forge().gem_levels;
     let odds = tier.levels.get(&gem.level);
     let (own, great) = odds.map_or((1.0, 0.0), |level| (level.chance, level.double));
     let factors = content.items.get(booster).and_then(|def| def.booster);
@@ -275,7 +275,7 @@ fn rerolls(
         .iter()
         .map(|stat| kind(stat.stat, stat.op))
         .collect();
-    let groups = &ForgeData::builtin().gem_reroll.variants;
+    let groups = &content.data.forge().gem_reroll.variants;
     let barred = |new: &StatKind| {
         let variant = |of: &StatKind| groups.iter().any(|g| g.contains(of) && g.contains(new));
         held.contains(new) || held.iter().any(|of| *of != rerolled && variant(of))

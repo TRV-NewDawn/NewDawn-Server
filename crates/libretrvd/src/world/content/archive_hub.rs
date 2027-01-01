@@ -514,7 +514,7 @@ impl ComponentRow {
             }
             BodyRow::Titles => hub_file("titles.body").unwrap_or_else(|| titles::body(install)),
             BodyRow::Schedule => hub_file("scheduled_events.body")
-                .unwrap_or_else(|| built_schedule(CalendarData::builtin())),
+                .unwrap_or_else(|| built_schedule(CalendarData::at_start())),
             BodyRow::ItemLimits(limits) => {
                 hub_file("item_limits.body").unwrap_or_else(|| item_limits(limits))
             }

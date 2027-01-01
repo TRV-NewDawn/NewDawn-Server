@@ -1492,8 +1492,7 @@ impl Instance {
                     let zone = u8::try_from(self.sim.level).unwrap_or(u8::MAX);
                     let at = crate::loot_tags::RollAt::new(0, zone);
                     let seed = self.sim.dice.roll();
-                    let tags = crate::loot_tags::LootTags::builtin();
-                    items.extend(tags.roll(&[tag], at, seed, &content).items);
+                    items.extend(content.loot_tags.roll(&[tag], at, seed, &content).items);
                 }
                 Extra::Refill => {}
             }

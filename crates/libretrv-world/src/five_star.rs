@@ -28,7 +28,7 @@ use crate::worldgen::mix;
 use crate::worlds::{Biome, ZoneLevel};
 use libretrv_store::AccountId;
 
-const FIVE_STAR_YAML: &str = include_str!("../../../data/five_star.yaml");
+pub(crate) const FIVE_STAR_YAML: &str = include_str!("../../../data/five_star.yaml");
 
 /// The tag every creature of a five-star dungeon is born with (seen, beside [`DUNGEON_TAG`]).
 pub const FIVE_STAR_TAG: &str = "5star_npc";
@@ -238,11 +238,13 @@ pub struct DarkRow {
 }
 
 impl FiveStarData {
-    /// The data file built into the binary.
+    /// The data file trvd started with ([`crate::start_data`]).
     #[must_use]
     pub fn builtin() -> &'static Self {
-        static BUILTIN: LazyLock<FiveStarData> =
-            LazyLock::new(|| FiveStarData::parse(FIVE_STAR_YAML).expect("data/five_star.yaml"));
+        static BUILTIN: LazyLock<FiveStarData> = LazyLock::new(|| {
+            let text = crate::start_data::text("five_star.yaml", FIVE_STAR_YAML);
+            FiveStarData::parse(text).expect("data/five_star.yaml")
+        });
         &BUILTIN
     }
 

@@ -29,7 +29,7 @@ use crate::dungeons::KitClass;
 use crate::error::WorldError;
 use crate::forge::AuraBook;
 use crate::loot_tags::LootTags;
-use crate::lootbox::{LootboxBook, LootboxData};
+use crate::lootbox::LootboxBook;
 use crate::objects::ObjectCatalog;
 use crate::revamps::NinjaKit;
 use crate::trade::TradingData;
@@ -321,7 +321,7 @@ impl WorldContent {
             vault_keys: Vec::new(),
             lootboxes: LootboxBook::default(),
             shown: Shown::default(),
-            loot_tags: LootTags::builtin().clone(),
+            loot_tags: crate::data::Data::builtin().loot_tags().clone(),
             fuels: FuelDefs::default(),
             revamps: Vec::new(),
             ninja: None,
@@ -565,6 +565,44 @@ impl WorldContent {
     pub fn with_objects(mut self, objects: ObjectCatalog) -> Self {
         self.objects = objects;
         self
+    }
+
+    /// This content with `data`, and what is made from it at the load.
+    #[must_use]
+    pub fn with_data(&self, data: crate::data::Data) -> Self {
+        let mut next = self.clone();
+        next.mob_kinds = crate::mobs::MobKind::all(
+            &data,
+            &next.prefabs,
+            &next.attacks,
+            &next.swings,
+            &next.keys,
+            &next.shots,
+        );
+        next.lootboxes = LootboxBook::load(&next.items, &next.gem_tiers, data.lootboxes());
+        next.loot_tags = data.loot_tags().clone();
+        next.data = Arc::new(data);
+        next
+    }
+
+    /// The chest of `data`'s delve loot that this content holds no prefab of: one read at the
+    /// load alone.
+    #[must_use]
+    pub fn unread_chest(&self, data: &crate::data::Data) -> Option<String> {
+        let known = self.data.delve_loot().prefabs();
+        let mut chests = data.delve_loot().prefabs().into_iter();
+        chests.find(|path| !known.contains(path) && self.prefabs.get(path).is_none())
+    }
+
+    /// The items `data`'s drop files name that this content lacks and its own data does not name,
+    /// each with its file.
+    #[must_use]
+    pub fn unknown_drops(&self, data: &crate::data::Data) -> Vec<(&'static str, String)> {
+        let own = self.data.drop_items();
+        let named = data.drop_items().into_iter();
+        named
+            .filter(|row| !own.contains(row) && self.items.get(&row.1).is_none())
+            .collect()
     }
 
     /// This content with `items` as its item catalog.
@@ -835,7 +873,8 @@ impl WorldContent {
         let upgrades = ItemUpgrades::load(install)?;
         let upgrade_trees = UpgradeTrees::load(install)?;
         let deconstruct = DeconstructBook::load(install)?;
-        let lootboxes = LootboxBook::load(&catalog, &gem_tiers, LootboxData::builtin());
+        let lootboxes = LootboxBook::load(&catalog, &gem_tiers, data.lootboxes());
+        let loot_tags = data.loot_tags().clone();
         let auras = AuraBook::load(install);
         let professions = Professions::load(install)?;
         let star_bar = StarBarTiers::load(install)?;
@@ -921,7 +960,7 @@ impl WorldContent {
             vault_keys: Vec::new(),
             lootboxes,
             shown,
-            loot_tags: LootTags::builtin().clone(),
+            loot_tags,
             fuels: FuelDefs::load(install)?,
             revamps: install.revamps().to_vec(),
             ninja,

@@ -18,27 +18,8 @@ use libretrv_store::WorldId;
 /// The tag a boss carries, by which its death scores (the challenge's own).
 pub const RAMPAGE_TAG: &str = "rampage";
 
-/// From the warning to the birth (3.99 to 4.07 s seen).
-const WARNING: Duration = Duration::from_secs(4);
-
-/// The shortest and the longest time between two waves.
-const EVERY: [f32; 2] = [110.0, 144.0];
-
-/// How far from its player a boss comes, horizontally.
-const REACH: [f32; 2] = [21.0, 51.0];
-
-/// Players this near each other share one boss: the service's own 500, and no two points of a wave
-/// were nearer.
-const CROWD: f32 = 500.0;
-
-/// How long a boss lives unkilled (the service's 900 and its prefab's lifetime).
-const LIFETIME: Duration = Duration::from_secs(900);
-
 /// What is born with a boss.
 const EXPLOSION: &str = "invasion_explosion";
-
-/// How many waves in a row bring the same boss.
-const WAVES_EACH: usize = 2;
 
 /// A Rampage on in a world: its bosses in turn and the tag of the zones it comes to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,12 +92,13 @@ impl Instance {
 
     fn set_rampage(&mut self, rampage: Option<Rampage>, now: Instant) {
         let mut dice = crate::worldgen::mix(self.id().0.cast_unsigned() ^ 0x4A3B_61C5);
+        let every_s = self.content().data.tuning().rampages.every_s;
         match (&mut self.rampaging, rampage) {
             (Some(running), rampage) if running.rampage == rampage => {}
             (Some(running), None) => running.rampage = None,
             (None, None) => {}
             (running, Some(rampage)) => {
-                let next = now + wait(&mut dice);
+                let next = now + wait(&mut dice, every_s);
                 let alive = running.take().map(|old| old.alive).unwrap_or_default();
                 *running = Some(Rampaging {
                     rampage: Some(rampage),
@@ -135,9 +117,10 @@ impl Instance {
         let Some(mut running) = self.rampaging.take() else {
             return tick;
         };
+        let rules = self.content().data.tuning().rampages;
         let (old, kept): (Vec<_>, Vec<_>) = (running.alive.drain(..))
             .filter(|(mob, _)| self.sim.ents.brain.contains_key(mob))
-            .partition(|(_, born)| *born + LIFETIME <= now);
+            .partition(|(_, born)| *born + rules.lifetime <= now);
         running.alive = kept;
         tick.events.extend(self.dismiss(old, now));
         let (due, later): (Vec<_>, Vec<_>) =
@@ -154,21 +137,21 @@ impl Instance {
             tick.events.extend(self.tell_world_health());
         }
         if let Some(rampage) = running.rampage.as_ref().filter(|_| now >= running.next) {
-            running.next = now + wait(&mut running.dice);
-            let turn = running.waves / WAVES_EACH % rampage.bosses.len().max(1);
+            running.next = now + wait(&mut running.dice, rules.every_s);
+            let turn = running.waves / rules.waves_each % rampage.bosses.len().max(1);
             running.waves += 1;
-            let crowds = self.crowds_in(&rampage.zone);
+            let crowds = self.crowds_in(&rampage.zone, rules.crowd);
             for feet in crowds.into_iter().filter(|_| !rampage.bosses.is_empty()) {
                 running.dice = crate::worldgen::mix(running.dice);
                 let angle = unit(running.dice) * std::f32::consts::TAU;
-                let [near, far] = REACH;
+                let [near, far] = rules.reach;
                 let reach = near + unit(running.dice.rotate_left(29)) * (far - near);
                 let point = [
                     (feet[0] + angle.cos() * reach).floor() + 0.5,
                     feet[1].floor() + 1.0,
                     (feet[2] + angle.sin() * reach).floor() + 0.5,
                 ];
-                (running.warned).push((now + WARNING, point, rampage.bosses[turn]));
+                (running.warned).push((now + rules.warning, point, rampage.bosses[turn]));
                 tick.warned.push(point);
             }
         }
@@ -222,8 +205,9 @@ impl Instance {
         Some(view.entity)
     }
 
-    /// Where the living players in zones tagged `tag` stand, one for each crowd.
-    fn crowds_in(&self, tag: &str) -> Vec<[f32; 3]> {
+    /// Where the living players in zones tagged `tag` stand, one for each crowd: those within
+    /// `crowd` blocks of each other.
+    fn crowds_in(&self, tag: &str, crowd: f32) -> Vec<[f32; 3]> {
         let Some(ground) = self.adventure_ground() else {
             return Vec::new();
         };
@@ -232,7 +216,7 @@ impl Instance {
             let feet = player.outside().to_array();
             let zone = ground.zone_at(feet[0].floor() as i32, feet[2].floor() as i32);
             let inside = zone.is_some_and(|zone| ground.recipe().zones[zone].tags.contains(&tag));
-            let near = |at: &[f32; 3]| (at[0] - feet[0]).hypot(at[2] - feet[2]) < CROWD;
+            let near = |at: &[f32; 3]| (at[0] - feet[0]).hypot(at[2] - feet[2]) < crowd;
             if player.death.is_none() && inside && !crowds.iter().any(near) {
                 crowds.push(feet);
             }
@@ -241,9 +225,8 @@ impl Instance {
     }
 }
 
-/// The time to the next wave.
-fn wait(dice: &mut u64) -> Duration {
+/// The time to the next wave, in seconds from `least` to `most`.
+fn wait(dice: &mut u64, [least, most]: [f32; 2]) -> Duration {
     *dice = crate::worldgen::mix(*dice);
-    let [least, most] = EVERY;
     Duration::from_secs_f32(least + unit(*dice) * (most - least))
 }

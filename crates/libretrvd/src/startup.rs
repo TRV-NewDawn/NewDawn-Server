@@ -1861,6 +1861,14 @@ pub fn check_config(path: &Path, out: &mut dyn Write) -> bool {
         let _ = writeln!(report, "telemetry off (telemetry.enabled)");
     }
 
+    if let Some(dir) = &config.world.data_dir {
+        match crate::data_files::check(Some(dir)) {
+            Ok(()) => {
+                let _ = writeln!(report, "data files of {}: ok", dir.display());
+            }
+            Err(error) => problem(&mut report, format!("world.data_dir: {error}")),
+        }
+    }
     match fingerprint(&config) {
         Err(error) => problem(&mut report, error.to_string()),
         Ok(fingerprint) => {

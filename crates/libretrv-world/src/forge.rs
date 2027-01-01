@@ -6,6 +6,7 @@ mod gear;
 mod gems;
 
 pub use auras::{Aura, AuraBook, AuraEntry, AuraLists};
+pub(crate) use data::FORGE_YAML;
 pub use data::{DeconstructLog, ForgeData, GemChance, GemLevels, GemReroll, StarGains};
 
 use std::sync::Arc;

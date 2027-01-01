@@ -411,7 +411,7 @@ fn admin_kill_clears_dungeon() {
 /// / 0.5), tagged `quest minion`. Killed, they pay no experience.
 #[test]
 fn lair_boss_adds_pay_nothing() {
-    use libretrv_world::kill_quests::{ADDS_AFTER, MINION_TAGS};
+    use libretrv_world::kill_quests::MINION_TAGS;
     let mut t = harness();
     let adept = ZoneLevel::new(1).unwrap();
     let world = t.registry.fixed_tier_world(&mut t.store, adept).unwrap();
@@ -456,7 +456,7 @@ fn lair_boss_adds_pay_nothing() {
         }
     }
     let used = used.expect("its first ability came first");
-    assert!(now >= used + ADDS_AFTER, "{:?}", now - used);
+    assert!(now >= used + Duration::from_millis(80), "{:?}", now - used);
     let data = libretrv_world::data::Data::builtin();
     let prefab = &data.named(&boss.kind).unwrap().prefab;
     let quests = libretrv_world::world_quests::WorldQuests::builtin();

@@ -1,7 +1,7 @@
 //! The quests of an adventure world's dungeon bosses. A lair's boss, a large dungeon's boss and
 //! each of its lesser bosses has one, an entity no prefab holds.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use tracing::debug;
 
@@ -37,13 +37,6 @@ pub const SWARM_TAG: &str = "swarmer";
 
 /// The tag a Large's quest mobs and residents carry.
 pub const DUNGEON_TAG: &str = "dungeon";
-
-/// How long after its boss's engage is seen its quest's adds are born (at the tick that sees
-/// it: seen 121 ms after the use in the Skylands' lair 2, none 44 ms after it in lair 1).
-pub const ADDS_AFTER: Duration = Duration::from_millis(80);
-
-/// How far beside its boss a kill quest's add is born, on either side in turn, in blocks.
-const ADD_STEP: f32 = 1.5;
 
 /// Where a quest grants its rewards and places its chest, from its cell. The Cursed Skulls and the
 /// Dark Hearts do the same.
@@ -280,13 +273,14 @@ impl Instance {
     }
 
     /// The kill-quest adds of the woken dungeon at `origin`'s bosses. A boss that used an
-    /// ability has them due [`ADDS_AFTER`] later, and bears them then beside it, within the
+    /// ability has them due tuning.yaml's `adds_after_ms` later, and bears them then beside it, within the
     /// world's `max_mobs`. They are activated a moment after, and its quest's 0xC2 s1 holds
     /// them. A boss dead first bears none.
     pub(crate) fn bear_adds(&mut self, origin: [i32; 3], now: Instant) -> Vec<Outgoing> {
         let Some(run) = self.runs.runs.get(&origin) else {
             return Vec::new();
         };
+        let rules = self.content().data.tuning().kill_quests;
         let mut due = Vec::new();
         for &mob in &run.mobs {
             let Some(mind) = self.sim.ents.brain.get_mut(&mob) else {
@@ -299,7 +293,7 @@ impl Instance {
             if dead {
                 mind.adds = None;
             } else if engaged && at.is_none() {
-                *at = Some(now + ADDS_AFTER);
+                *at = Some(now + rules.adds_after);
             } else if at.is_some_and(|at| at <= now) {
                 let (seeds, _) = mind.adds.take().unwrap_or_default();
                 due.push((mob, mind.ai.position(now), mind.view.home, seeds));
@@ -311,7 +305,11 @@ impl Instance {
             let room = max.saturating_sub(self.sim.mobs_held(false));
             let mut born = Vec::new();
             for (index, seed) in seeds.iter().take(room).enumerate() {
-                let side = if index % 2 == 0 { ADD_STEP } else { -ADD_STEP };
+                let side = if index % 2 == 0 {
+                    rules.add_step
+                } else {
+                    -rules.add_step
+                };
                 let view = self.born(seed, [x + side, y, z], home, 0.0, now);
                 events.extend(self.birth_told(&view, now));
                 born.push(view.entity);

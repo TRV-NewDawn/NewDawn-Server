@@ -73,6 +73,7 @@ impl Shared {
             }
             Need::DiscordApp => self.auth.discord.is_some(),
             Need::Addresses => self.moderation.address_days > 0,
+            Need::DataDir => self.reload.has_data_dir(),
             Need::Feature(other) => self.feature_on(other),
         }
     }
