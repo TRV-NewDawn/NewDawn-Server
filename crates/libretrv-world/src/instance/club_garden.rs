@@ -461,7 +461,7 @@ impl Instance {
         if watered > 0 {
             let entry = LogKind::GardenUpkeep.at(0).by(account).count(watered);
             self.club_garden.news.logs.push(entry);
-            self.club_garden.touched();
+            self.club_garden.touched_by(account);
         }
         self.club_plants_shown(shown, WorldEvent::PlantsWatered)
     }
@@ -555,7 +555,13 @@ impl Instance {
     /// `session`'s player's Insta-Grower `grower` used at `now`, Unix ms, its feet at `feet`: each
     /// club sprout of the kind it names within its radius that grows into something there is made
     /// due, as a cornerstone's ([`Instance::hasten`]). Whether any was.
-    pub(crate) fn club_hasten(&mut self, feet: [f32; 3], grower: &InstaGrower, now: i64) -> bool {
+    pub(crate) fn club_hasten(
+        &mut self,
+        by: AccountId,
+        feet: [f32; 3],
+        grower: &InstaGrower,
+        now: i64,
+    ) -> bool {
         let content = Arc::clone(&self.content);
         let near = |pos: BlockPos| {
             let centre = [pos.x as f32 + 0.5, pos.y as f32 + 0.5, pos.z as f32 + 0.5];
@@ -579,7 +585,7 @@ impl Instance {
             }
         }
         if !sprouts.is_empty() {
-            self.club_garden.touched();
+            self.club_garden.touched_by(by);
         }
         !sprouts.is_empty()
     }

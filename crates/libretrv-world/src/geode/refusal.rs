@@ -43,6 +43,9 @@ pub enum Refusal {
     /// An item that unlocks no slot.
     #[error("the item unlocks no slot")]
     NotUnlocker,
+    /// An unlock the store did not take.
+    #[error("the unlock could not be stored")]
+    NotStored,
     /// An influence the bag holds too little for.
     #[error("no influencer for the slot")]
     NoInfluencer,

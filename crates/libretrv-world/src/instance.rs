@@ -2580,11 +2580,11 @@ impl Instance {
         grower: &InstaGrower,
         now: i64,
     ) -> Option<Vec<Outgoing>> {
+        let owner = self.account_of(session).ok()?;
         if self.keeps_club_garden() {
-            let hastened = self.club_hasten(feet, grower, now);
+            let hastened = self.club_hasten(owner, feet, grower, now);
             return hastened.then(|| self.tend_gardens(now));
         }
-        let owner = self.account_of(session).ok()?;
         let near = |pos: BlockPos| {
             let centre = [pos.x as f32 + 0.5, pos.y as f32 + 0.5, pos.z as f32 + 0.5];
             let gap = [0, 1, 2].map(|axis| centre[axis] - feet[axis]);

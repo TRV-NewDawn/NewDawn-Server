@@ -377,6 +377,7 @@ refusals:
   refusal::Refusal::TimerSlotBusy: misuse
   refusal::Refusal::TimerNotReady: cooldown
   refusal::Refusal::NotUnlocker: misuse
+  refusal::Refusal::NotStored: admission
   refusal::Refusal::NoInfluencer: cost
   refusal::Refusal::NotReducible: misuse
   # A lockbox open the registry refused (its box or player not found), or one answered

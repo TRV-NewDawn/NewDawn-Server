@@ -275,3 +275,87 @@ fn planted_seed_is_stored_with_its_plant() {
     kept.unwrap();
     assert_eq!(stored(&mut f), (1, 1));
 }
+
+/// A can or an Insta-Grower used up leaves the store with what it did to the garden.
+#[test]
+fn used_garden_item_is_stored_with_the_garden() {
+    use libretrv_content::tables::{InstaGrower, WateringCan};
+
+    let (seed, flower) = ("item/plantseed/zq_flower", "plant/zq_flower");
+    let (can, grower) = ("item/consumable/zq_can", "item/consumable/zq_grower");
+    let held = |path: &str| ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(path)
+    };
+    let mut content = Arc::unwrap_or_clone(garden_content(seed, flower));
+    content.plants.gardens[0].waterings = 2;
+    content.plants.upkeep[0].waters = vec![(can.to_owned(), 1)];
+    let items = vec![
+        ItemDef {
+            placement_rules: 5,
+            category: "Building".into(),
+            ..held(seed)
+        },
+        held(flower),
+        ItemDef {
+            watering: Some(WateringCan {
+                hold: 3.0,
+                offset: [0.0; 3],
+                size: [9.0, 9.0, 9.0],
+                used_up: true,
+            }),
+            ..held(can)
+        },
+        ItemDef {
+            insta_grower: Some(InstaGrower {
+                hold: 3.0,
+                radius: 9.0,
+                kind: 62,
+            }),
+            ..held(grower)
+        },
+    ];
+    let items = ItemCatalog::from_items(items);
+    let content = Arc::new(content.with_items(items));
+    let (mut f, [_, member, _], _, world, _) = clubs_fixture_over(content);
+    let _to_member = join_in(&mut f, world, MEMBER, member);
+    let given = [(seed, 1), (can, 2), (grower, 2)];
+    let given = given.map(|(path, count)| libretrv_world::ItemStack::new(path, count));
+    (f.host)
+        .grant_items(
+            &mut f.store,
+            Actor::server(),
+            "test",
+            member,
+            &given,
+            "test",
+        )
+        .unwrap();
+    let place = BuildRequest::Place {
+        pos: beside_spawn(&f, world, 2).0.to_array(),
+        item: seed.as_bytes().to_vec().into(),
+        to: None,
+        tool: 0,
+    };
+    (f.host).build(&mut f.store, SessionId(MEMBER), place, Instant::now());
+    for (counter, path) in [(1, grower), (2, can)] {
+        f.host.registry.flush_all(&mut f.store).unwrap();
+        let before = f.store.worlds().garden(world).unwrap();
+        let held = f.host.registry.inventory(SessionId(MEMBER)).unwrap();
+        assert_eq!(before.len(), 1);
+        let item = held.items().find(|(.., slot)| slot.item.prefab == path);
+        let item = item.unwrap().2.item.id.0 as i64;
+        (f.host).world_interaction(&mut f.store, SessionId(MEMBER), item, counter);
+        let after = Instant::now() + Duration::from_secs(4);
+        f.host.finish_holds(&mut f.store, after);
+        let kept = (f.host).store_extra(&mut f.store, member, "zq_kept", &counter);
+        kept.unwrap();
+        let rows = f.store.items().load(member).unwrap();
+        let left: u32 = (rows.iter().filter(|row| row.prefab == path))
+            .map(|row| row.count)
+            .sum();
+        assert_eq!(left, 1, "{path}");
+        assert_ne!(f.store.worlds().garden(world).unwrap(), before, "{path}");
+    }
+}

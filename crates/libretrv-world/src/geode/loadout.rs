@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 
 use libretrv_content::binfab::{self, Object, Value};
 use libretrv_content::tables::{Modifier, UPGRADES_DIR};
-use libretrv_store::{AccountId, Store};
+use libretrv_store::{AccountId, ItemRow, Store};
 use serde::{Deserialize, Serialize};
 
 use super::Refusal;
 use crate::content::WorldContent;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
+use crate::grants::{GrantError, HeldChange};
 use crate::instance::Instance;
 use crate::inventory::{ContainerKind, Inventory, InventoryUpdate, global_slot, resolve_global};
 use crate::moves::inventory_events;
@@ -97,6 +98,14 @@ pub struct SuitContent {
     pub grants: BTreeMap<String, NodeGrant>,
     /// The items `UnlockNextSlot` takes.
     pub unlockers: Vec<String>,
+}
+
+impl SuitContent {
+    /// The effects of the class rings' abilities (`01_<class>_branch_0N`).
+    pub fn ring_effects(&self) -> impl Iterator<Item = &str> {
+        let nodes = (self.grants.iter()).filter(|(node, _)| node.contains("_branch_"));
+        nodes.flat_map(|(_, grant)| grant.effects.iter().map(String::as_str))
+    }
 }
 
 /// [`SuitContent`] from `install`; what doesn't read is left out.
@@ -1037,22 +1046,28 @@ pub fn unlock_next_slot(
     let player = registry.player(session).ok_or(Refusal::NotUnlocker)?;
     let (account, entity) = (player.account, player.entity);
     let content = Arc::clone(registry.content());
+    let held = player.inventory.at_global(global);
+    let unlocks = held.is_some_and(|slot| content.suit.unlockers.contains(&slot.item.prefab));
     let in_cave = live_mut(registry, session).map(|live| live.suit.clone());
     let mut suit = in_cave.unwrap_or_else(|| Suit::load(store, account));
     if suit.reliquary_slots >= data.reliquary2.needs {
         return Ok(Vec::new());
     }
-    let player = registry.player_mut(session).ok_or(Refusal::NotUnlocker)?;
-    let held = player.inventory.at_global(global);
-    let unlocks = held.is_some_and(|slot| content.suit.unlockers.contains(&slot.item.prefab));
     let (Some((kind, at)), true) = (resolve_global(global), unlocks) else {
         return Err(Refusal::NotUnlocker);
     };
-    let update = (player.inventory.take(kind, at, 1)).map_err(|_| Refusal::NotUnlocker)?;
-    let quick = registry.quick_slots_of(session, &update);
-    registry.note_inventory(account, &update, quick);
     suit.reliquary_slots += 1;
-    suit.save(store, account);
+    let value = serde_json::to_value(&suit).map_err(|_| Refusal::NotStored)?;
+    let commit = |store: &mut Store, filled: &[ItemRow], emptied: &[(u32, u32)]| {
+        let extras = [(data.store_key.as_str(), &value)];
+        let stored = (store.profile()).set_extras_with_items(account, &extras, (filled, emptied));
+        stored.map_err(|error| GrantError::World(error.into()))
+    };
+    let taken = registry.take_items_with(store, account, (kind, at, 1), &[], commit);
+    let (HeldChange { update, .. }, ()) = taken.map_err(|error| {
+        tracing::warn!(%account, %error, "a suit slot's unlock was not stored");
+        Refusal::NotStored
+    })?;
     let slots = suit.reliquary_slots;
     if let Some(live) = live_mut(registry, session) {
         live.suit = suit;

@@ -2,6 +2,7 @@
 //! A stop is the store read without a last flush.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use libretrv_store::{AccountId, ItemRow, ObjectId, Store};
@@ -230,6 +231,64 @@ fn placed_object_is_stored_with_its_cost() {
         .place_held_object(&mut t.store, SessionId(1), &object, cell, (0, 0))
         .unwrap();
     assert!(t.store.items().load(alice).unwrap().is_empty());
+}
+
+/// A block out of the build bag and a fixture on a plot are stored with the item each took, by the
+/// next write of the bag.
+#[test]
+fn placed_block_and_fixture_are_stored_with_their_cost() {
+    let held = |slot, prefab: &str| ItemRow {
+        container: ContainerKind::Build.index(),
+        slot,
+        prefab: prefab.into(),
+        count: 1,
+        data: None,
+    };
+    let chest = "placeable/crafting/forge_interactive";
+    let item = |path: &str| libretrv_content::tables::ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..libretrv_content::tables::ItemDef::new(path)
+    };
+    let items = [STONE, "zq_chest", "zq_other"].map(item).to_vec();
+    let items = libretrv_content::tables::ItemCatalog::from_items(items);
+    let content = Arc::unwrap_or_clone(crate::common::content()).with_items(items);
+    let worlds = crate::common::plotted_worlds(&content.blocks);
+    let store = Store::open_in_memory().unwrap();
+    let mut t = Harness::with_factory(store, Arc::new(content), Box::new(worlds));
+    let alice = t.account("Alice");
+    let rows = [held(0, STONE), held(1, "zq_chest")];
+    t.store.items().write(alice, &rows, &[]).unwrap();
+    t.join(1, alice);
+    let bag = |t: &mut Harness, path: &str| {
+        let rows = t.store.items().load(alice).unwrap();
+        rows.iter().filter(|row| row.prefab == path).count()
+    };
+    let floor = crate::common::SURFACE + 1;
+
+    let at = BlockPos::new(30, floor, 30);
+    (t.registry)
+        .place_held_block(SessionId(1), at, crate::common::RED, STONE, None)
+        .unwrap();
+    t.buy(alice, "zq_other");
+    let hub = t.hub;
+    assert_eq!(bag(&mut t, STONE), 0);
+    assert_eq!(t.store.chunk_edits().load_all(hub).unwrap().len(), 1);
+
+    let plot = crate::common::EAST;
+    t.place(1, plot).unwrap();
+    let object = ObjectItem {
+        item: "zq_chest".into(),
+        spawn: chest.into(),
+    };
+    let cell = BlockPos::new(plot[0] + 3, floor, plot[1] + 11);
+    (t.registry)
+        .place_held_object(&mut t.store, SessionId(1), &object, cell, (0, 0))
+        .unwrap();
+    t.buy(alice, "zq_other");
+    assert_eq!(bag(&mut t, "zq_chest"), 0);
+    let build = t.store.cornerstones().latest(alice, 0).unwrap().unwrap();
+    assert!(build.fixtures.unwrap().to_string().contains(chest));
 }
 
 /// A player whose items the store refuses holds back the ground it changed, not another's.

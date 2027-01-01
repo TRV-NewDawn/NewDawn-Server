@@ -462,6 +462,9 @@ fn bound_modules_keep_upgrades() {
     let slots = ComponentView::parse_delta(0x35C, slots).unwrap().get(0, 5);
     assert_eq!(slots, Some(Val::Int(2)));
     assert_eq!(stored(&mut f, alice)["reliquary_slots"], 2);
+    let rows = f.store.items().load(alice).unwrap();
+    let expanders = rows.iter().filter(|row| row.prefab == EXPANDER);
+    assert_eq!(expanders.map(|row| row.count).sum::<u32>(), 1);
     let inventory = f.host.registry().inventory(SessionId(1)).unwrap();
     assert_eq!(inventory.count_of(EXPANDER), 1);
 
