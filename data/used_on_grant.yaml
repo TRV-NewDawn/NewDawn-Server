@@ -60,8 +60,7 @@ groups:
       - item/unlocker/welcome_back_cranny_mount_autoconsume
       - item/unlocker/welcome_back_cranny_pet_autoconsume
   - src: inferred
-    # Named auto: a class ring box (0xD4 item_lootbox_newrings_*, LootTable_Ring), whose base box trvd does not open either.
-    unserved: "the class rings' tables were the server's and are unknown: taken, nothing given"
+    # Named auto: a class ring box (LootTable_Ring), a craft's result: its ring, as its base box gives (data/lootboxes.yaml `classes`).
     items:
       - item/lootbox/newrings/crystal/crystal_2_adventurer_autoconsume
       - item/lootbox/newrings/crystal/crystal_2_bard_autoconsume

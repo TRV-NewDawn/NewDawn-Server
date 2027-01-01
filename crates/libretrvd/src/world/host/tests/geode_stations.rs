@@ -24,6 +24,9 @@ const FOREVER_HOME: (u64, &str) = (
     127,
     "placeable/crafting/geode/deconstructor_foreverhome_interactive",
 );
+const POLISHER: (u64, &str) = (140, "placeable/crafting/zq_polisher");
+const RING: &str = "loot/ring_physicaldamage";
+const RING_COST: &str = "item/currency/zq_knight";
 const WORKBENCH: (u64, &str) = (135, "placeable/crafting/geode/module_forge_interactive");
 const THUNDROS: (u64, &str) = (69, "npc/merchant_geode_reliquary");
 /// Where the stations stand, and the players beside them.
@@ -149,6 +152,8 @@ fn stations_fixture(held: &[ItemRow]) -> (Fixture, OutboxReader, OutboxReader) {
         item(COGWINE, "Geode", -1),
         item(INERT, "Currency", -1),
         item(TOKEN, "Currency", -1),
+        item(RING_COST, "Currency", -1),
+        libretrv_world::gear::generated_ring(17).unwrap(),
     ];
     items.extend(RELIQUARIES.map(|(path, ..)| item(path, "Geode", item_type::RELIQUARY)));
     items.sort_by(|a, b| a.path.cmp(&b.path));
@@ -173,7 +178,22 @@ fn stations_fixture(held: &[ItemRow]) -> (Fixture, OutboxReader, OutboxReader) {
         ];
         (format!("qubrik_common_level_0{n}"), cost)
     });
+    let branch = |n: u32| {
+        let node = libretrv_content::tables::TreeNode {
+            parent: "01_knight_root_01".into(),
+            cost: vec![material(RING_COST, 1)],
+        };
+        (format!("01_knight_branch_0{n}"), node)
+    };
+    let pair = UpgradeTree {
+        root: "01_knight_root_01".into(),
+        nodes: [1, 2].map(branch).into(),
+    };
+    for node in pair.nodes.keys() {
+        (content.suit.grants).insert(node.clone(), Default::default());
+    }
     content.upgrade_trees = UpgradeTrees::from_trees([
+        ("01_knight_root_01_upgrade_tree".into(), pair),
         (
             "vacuum_upgrade_tree".into(),
             UpgradeTree::chain("none", vacuum),
@@ -220,6 +240,7 @@ fn stations_fixture(held: &[ItemRow]) -> (Fixture, OutboxReader, OutboxReader) {
             upgrades(upgrade_station::FOREVER_HOME_FINDER),
         ),
         (WORKBENCH.1.into(), workbench),
+        (POLISHER.1.into(), upgrades(upgrade_station::UPGRADE_TREE)),
     ]);
     // The companions' crystal by level (deconstruct_geode's common rule: 200 to 1,000).
     let by_level = (0..5).map(|level| (level, vec![material(CRYSTAL, 200 * (level + 1))]));
@@ -249,7 +270,7 @@ fn stations_fixture(held: &[ItemRow]) -> (Fixture, OutboxReader, OutboxReader) {
         ..Recipe::default()
     }]);
     let entry = HubEntry::synthetic(None).unwrap();
-    let stations = [MODULE_FORGE, TRAINER, FOREVER_HOME, WORKBENCH].map(station_spawn);
+    let stations = [MODULE_FORGE, TRAINER, FOREVER_HOME, WORKBENCH, POLISHER].map(station_spawn);
     let entry = stations.into_iter().fold(entry, HubEntry::with_spawn);
     let entry = entry.with_spawn(thundros_spawn());
     let mut f =
@@ -544,4 +565,68 @@ fn hub_stations_serve() {
     let inventory = f.host.registry().inventory(alice).unwrap();
     let vision = inventory.count_in(VISION, &[ContainerKind::Discovery]);
     assert_eq!((vision, held(&f, CRYSTAL)), (1, 800));
+}
+
+/// The Ring Polisher unlocks one of a class ring's two abilities for its cost, once: the recorded
+/// `UpgradeItem (714, 8, node, station)`, answered with the node in the ring's 0x370. The knight
+/// wears it, kept over a new join. The fixture's class has the tenth block of the class slots.
+#[test]
+fn polisher_unlocks_one_ring_ability() {
+    use libretrv_world::ItemData;
+    use libretrv_world::inventory::GearData;
+
+    let gear = GearData {
+        rarity: 22,
+        level: 5,
+        form: 1,
+        // The fixture's player is new, a crystal ring is for high levels.
+        level_requirement: Some(-100),
+        tree: Some("01_knight_root_01_upgrade_tree".into()),
+        ..GearData::default()
+    };
+    let ring = ItemRow {
+        data: Some(serde_json::to_value(ItemData::Gear(gear)).unwrap()),
+        ..row(ContainerKind::Class, 56, RING, 1, &[])
+    };
+    let cost = row(ContainerKind::Currency, 0, RING_COST, 3, &[]);
+    let (mut f, mut to_alice, _to_bob) = stations_fixture(&[ring, cost]);
+    let alice = SessionId(1);
+    let ask = |n: u32, station: (u64, &str)| ModuleUpgrade {
+        slot: 756,
+        container: 8,
+        node: format!("01_knight_branch_0{n}"),
+        station: i64::try_from(station.0).unwrap(),
+    };
+    let unlocked = |f: &Fixture| {
+        let inventory = f.host.registry().inventory(alice).unwrap();
+        let slot = inventory.container(ContainerKind::Class).unwrap().get(56);
+        match &slot.unwrap().item.data {
+            ItemData::Gear(gear) => gear.nodes.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let t0 = Instant::now();
+    let elsewhere = ask(1, TRAINER);
+    upgrades::module_upgrade(&mut f.host, &mut f.store, alice, &elsewhere, t0);
+    assert!(unlocked(&f).is_empty());
+    for n in [2, 1] {
+        upgrades::module_upgrade(&mut f.host, &mut f.store, alice, &ask(n, POLISHER), t0);
+        f.host.think(
+            &mut f.store,
+            t0 + Duration::from_millis(131 * u64::from(4 - n)),
+        );
+        assert_eq!(unlocked(&f), ["01_knight_branch_02"]);
+        assert_eq!(held(&f, RING_COST), 2);
+    }
+    let told = drain(&mut to_alice);
+    assert_eq!(upgrade_slots(&told, 41)[0], Val::Int(756));
+    assert!(mastery_granted(&told).is_empty());
+    let worn = |f: &Fixture, class: &str| f.host.registry().ring_worn(alice, class);
+    assert_eq!(worn(&f, "knight"), ["01_knight_branch_02"]);
+    assert!(worn(&f, "bard").is_empty());
+
+    let account = f.host.members[&alice].account;
+    f.host.leave(&mut f.store, alice);
+    f.join(1, account, 43);
+    assert_eq!(unlocked(&f), ["01_knight_branch_02"]);
 }

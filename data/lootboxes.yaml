@@ -80,6 +80,28 @@ rings:
     # In S1, stellar_magic rings from a Stellar1 box were Stellar2 (15). The other stats are assumed
     # alike.
     Stellar: {src: capture, name: 16, rarity: 15, blueprint: "equipment/ring/ring_stellar{level}_{stat}.blueprint"}
+  # The class rings, by their box's path (crystal_2_knight, its _autoconsume craft result too): the class
+  # gives the stat, the first of its name the rarity at level 1. Each has one secondary and one of its
+  # class's pairs of abilities, 01_<class>_root_0N, all alike here. {quality} is none, _good or _great.
+  classes:
+    src: capture                # 346 rings of 18 classes: no other secondary; root 04 on mystic rings alone
+    boxes: item/lootbox/newrings/
+    secondaries: [5, 7, 9, 13]
+    stats:
+      Physical: [adventurer, candybarbarian, crimefighter, knight, lunarlancer, neonninja, shadowhunter, solarion,
+        spirittank]
+      Magic: [bard, chloromancer, dinotamer, dracolyte, faetrickster, gunslinger, icemage, piratelord, tombraiser]
+    words:
+      crystal:
+        rarity: 22
+        pairs: 3
+        name: $prefabs_loot_Ring_prestige_{class}_name_{n}
+        blueprint: 2021/equipment/rings/crystal_{class}{quality}.blueprint
+      mystic:
+        rarity: 27
+        pairs: 4
+        name: $prefabs_loot_Ring_prestige_mystic_{class}_name
+        blueprint: 2026/equipment/equipment_rings_mystic_{class}{quality}.blueprint
 
 # The piñatas, by their creature's first tag the rule names (npc/pinata_<x> 0xD4). A throw of one of
 # the tag's items bears it where the item's own world types allow (0x1DE WorldType: Home, Storage,

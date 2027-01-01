@@ -57,6 +57,11 @@ pub const PROGRESSION_WORN: u64 = u64::MAX;
 /// ([`crate::club_fixtures::effects_of`]; the exe's fixture source is unknown).
 pub const FIXTURE_WORN: u64 = u64::MAX - 1;
 
+/// The item id of a class ring's unlocked ability in what a player wears ([`Registry::wear`]): its
+/// path the node, whose effects it puts on as the class's own are
+/// ([`crate::geode::loadout::SuitContent`]).
+pub const RING_WORN: u64 = u64::MAX - 2;
+
 /// The source, section 0 f1, a 0x10E's finder cast with f20 true stores on its effects: -1, its
 /// caster (0x0C f0) the caster (`FUN_1407428b0` -> `FUN_1406c22a0`).
 pub(crate) const FINDER_CAST_SOURCE: i64 = -1;
@@ -3932,6 +3937,7 @@ impl Instance {
                 || (*item == PROGRESSION_WORN
                     && crate::progression::worn_grant(&content.progression, path).is_some())
                 || (*item == FIXTURE_WORN && content.prefabs.get(path).is_some())
+                || (*item == RING_WORN && content.suit.grants.contains_key(path))
         });
         let Some(player) = self.player_mut(session) else {
             return Vec::new();
@@ -4036,6 +4042,14 @@ impl Instance {
                         .collect()
                 }
                 _ if on.item == FIXTURE_WORN && ready(&on.path) => vec![(&*on.path, By::Class)],
+                _ if on.item == RING_WORN => {
+                    let grant = content.suit.grants.get(&on.path);
+                    let effects = grant.into_iter().flat_map(|grant| &grant.effects);
+                    (effects.map(String::as_str))
+                        .filter(|path| ready(path))
+                        .map(|effect| (effect, By::Class))
+                        .collect()
+                }
                 _ => continue,
             };
             for (effect, by) in effects {

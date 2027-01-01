@@ -18,7 +18,7 @@ use libretrv_content::tables::{
 use libretrv_store::{
     Aabb, AccountId, Actor, Store, StoreError, Wallet, World, WorldId, WorldKind,
 };
-use libretrv_world::abilities::{AbilityInput, CLASS_WORN, PickedBy, engine_begins};
+use libretrv_world::abilities::{AbilityInput, CLASS_WORN, PickedBy, RING_WORN, engine_begins};
 use libretrv_world::ability_entities::ShotHit;
 use libretrv_world::adventure::Decorations;
 use libretrv_world::adventure::pools::LandPools;
@@ -5150,6 +5150,8 @@ impl WorldHost {
         let gems = gems.into_iter().flatten();
         let gear = kept(Stripped::Equipment).then(|| self.registry.gear_worn(session));
         let gear = gear.into_iter().flatten();
+        let ring = kept(Stripped::Equipment).then(|| self.registry.ring_worn(session, &class));
+        let ring = ring.into_iter().flatten();
         let class = kept(Stripped::Class).then_some((CLASS_WORN, class));
         let eats = |path: &str| {
             abilities
@@ -5165,6 +5167,7 @@ impl WorldHost {
             .chain(class)
             .chain(self.progression_worn(session))
             .chain(self.fixture_worn(session))
+            .chain(ring.map(|node| (RING_WORN, node)))
             .collect()
     }
 

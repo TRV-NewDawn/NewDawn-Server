@@ -232,6 +232,57 @@ pub struct RingRule {
     pub stats: BTreeMap<String, i64>,
     /// Each rarity word's rings.
     pub rarities: BTreeMap<String, RingRarity>,
+    /// The class rings.
+    #[serde(default)]
+    pub classes: ClassRingRule,
+}
+
+/// The rings of a class, each from a box its path names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassRingRule {
+    /// The rule's source.
+    pub src: Source,
+    /// The folder of their boxes.
+    pub boxes: String,
+    /// The stats their one secondary is drawn from, alike.
+    pub secondaries: Vec<i64>,
+    /// The classes of each stat word of [`RingRule::stats`].
+    pub stats: BTreeMap<String, Vec<String>>,
+    /// The rings of each first word of a box's name.
+    pub words: BTreeMap<String, ClassRing>,
+}
+
+/// The class rings of one word.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassRing {
+    /// Their rarity at level 1.
+    pub rarity: i64,
+    /// How many of the class's pairs of abilities they are drawn from.
+    pub pairs: i64,
+    /// Their name key, `{class}` the class and `{n}` their quality's place, from 0.
+    pub name: String,
+    /// Their blueprint, `{quality}` their quality's ending.
+    pub blueprint: String,
+}
+
+impl ClassRingRule {
+    /// The rings, the class, the stat word and the rarity of the box at `path`.
+    fn named<'a>(&'a self, path: &'a str) -> Option<(&'a ClassRing, &'a str, &'a str, i64)> {
+        let name = (!self.boxes.is_empty()).then(|| path.strip_prefix(&self.boxes))??;
+        let (_, name) = name.split_once('/')?;
+        let name = name.strip_suffix("_autoconsume").unwrap_or(name);
+        let (word, class) = name.split_once('_')?;
+        let (level, class) = match class.split_once('_') {
+            Some((level, class)) => (level.parse::<i64>().ok()?, class),
+            None => (1, class),
+        };
+        let mut stats = self.stats.iter();
+        let (stat, _) = stats.find(|(_, classes)| classes.iter().any(|own| own == class))?;
+        let ring = self.words.get(word)?;
+        Some((ring, class, stat, ring.rarity + level - 1))
+    }
 }
 
 /// A rarity word's rings.
@@ -1013,7 +1064,47 @@ impl LootboxBook {
     /// potion) is not.
     #[must_use]
     pub fn ring_box(&self, prefabs: &Prefabs, def: &ItemDef) -> bool {
-        self.ring_named(prefabs, def).is_some()
+        self.data.rings.classes.named(&def.path).is_some()
+            || self.ring_named(prefabs, def).is_some()
+    }
+
+    /// The class ring a use of `def` gives ([`ClassRingRule`]), as [`LootboxBook::ring`].
+    fn class_ring(&self, content: &WorldContent, def: &ItemDef, seed: u64) -> Option<ItemStack> {
+        let rule = &self.data.rings;
+        let (ring, class, stat, rarity) = rule.classes.named(&def.path)?;
+        let item_type = *rule.stats.get(stat)?;
+        let path = crate::gear::generated_ring_path(item_type)?;
+        let item = content.items.get(&path)?;
+        let mut dice = Dice(seed);
+        let qualities: Vec<_> = (0..).zip(&rule.qualities).collect();
+        let (place, (quality, _)) = *pick(&mut dice, &qualities, |(_, (_, p))| *p)?;
+        let second = *dice.pick(&rule.classes.secondaries)?;
+        let pair = dice.below(ring.pairs) + 1;
+        let group = crate::gear::secondary_groups(crate::gear::GearKind::Ring, rarity)[0];
+        let kind = *group.iter().find(|kind| kind.stat == second)?;
+        let spec = crate::gear::PieceSpec {
+            rarity: Some(rarity),
+            level: Some(rule.level),
+            stats: vec![crate::gear::GivenStat { kind, amount: None }],
+            ..crate::gear::PieceSpec::default()
+        };
+        let tuning = &content.data.tuning().gear;
+        let mut made = crate::gear::make(item, &spec, &[], seed.rotate_left(17), tuning).ok()?;
+        let ending = match place {
+            0 => String::new(),
+            _ => format!("_{quality}"),
+        };
+        let blueprint = ring.blueprint.replace("{class}", class);
+        made.look = Some(Appearance {
+            blueprint: blueprint.replace("{quality}", &ending),
+            name_key: (ring.name.replace("{class}", class)).replace("{n}", &place.to_string()),
+            description_key: format!("$prefabs_loot_Ring_prestige_{class}_description"),
+            appearance_type: -1,
+            tags: Vec::new(),
+            prefab: String::new(),
+        });
+        made.tree = Some(format!("01_{class}_root_{pair:02}_upgrade_tree"));
+        Some(ItemStack::new(path, 1).with_data(ItemData::Gear(made)))
     }
 
     /// The rarity word, the stat word and the ring item type that the tag of an entity of
@@ -1032,12 +1123,11 @@ impl LootboxBook {
 
     /// The ring a use of `def` gives ([`RingRule`]), drawn and rolled from `seed`; `None` when it
     /// is no ring box ([`LootboxBook::ring_box`]).
-    pub(crate) fn ring(
-        &self,
-        content: &WorldContent,
-        def: &ItemDef,
-        seed: u64,
-    ) -> Option<ItemStack> {
+    #[must_use]
+    pub fn ring(&self, content: &WorldContent, def: &ItemDef, seed: u64) -> Option<ItemStack> {
+        if let Some(ring) = self.class_ring(content, def, seed) {
+            return Some(ring);
+        }
         let rule = &self.data.rings;
         let (word, stat, item_type) = self.ring_named(&content.prefabs, def)?;
         let rarity = word.rarity.unwrap_or_else(|| def.effective_rarity());

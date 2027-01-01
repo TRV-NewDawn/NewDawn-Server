@@ -254,6 +254,9 @@ pub(crate) fn whole_item(
         }
     }
     bodies.extend([equip, rolls]);
+    if let Some(gear) = gear.filter(|gear| gear.tree.is_some()) {
+        bodies.extend(class_ring(gear)?);
+    }
     if let Some(tag) = libretrv_world::gear::server_tag(def, data) {
         let mut tags = Body::new(0xd4)?;
         tags.set(1, Val::List(vec![Val::Str(tag.to_owned())]))?;
@@ -271,6 +274,24 @@ pub(crate) fn whole_item(
         id,
         components: components.collect(),
     })
+}
+
+/// A class ring's class (0xD4 field 1) and its tree and unlocked ability (0x370 fields 0 and 1).
+fn class_ring(gear: &GearData) -> Result<[Body; 2], BuildError> {
+    let texts = |texts: &[&str]| {
+        Val::List(
+            (texts.iter())
+                .map(|text| Val::Str((*text).to_owned()))
+                .collect(),
+        )
+    };
+    let mut class = Body::new(0xd4)?;
+    class.set(1, texts(&Vec::from_iter(gear.class())))?;
+    let mut abilities = Body::new(UPGRADABLE_COMPONENT)?;
+    abilities.set(0, Val::Str(gear.tree.clone().unwrap_or_default()))?;
+    let nodes: Vec<&str> = gear.nodes.iter().map(String::as_str).collect();
+    abilities.set(1, texts(&nodes))?;
+    Ok([class, abilities])
 }
 
 /// The `WORLD_LOCALIZED_NOTICE`s that give LibreTRV's own items their names and descriptions on
@@ -421,6 +442,12 @@ fn gear_overrides(
         let mut tags = Delta::new(0xd4)?;
         tags.set(1, Val::List(vec![Val::Str(tag.to_owned())]))?;
         out.push((0xd4, tags.encode()));
+    }
+    if gear.tree.is_some() {
+        let mut abilities = Delta::new(UPGRADABLE_COMPONENT)?;
+        let nodes = gear.nodes.iter().map(|node| Val::Str(node.clone()));
+        abilities.set(1, Val::List(nodes.collect()))?;
+        out.push((UPGRADABLE_COMPONENT, abilities.encode()));
     }
     Ok(out)
 }
@@ -1330,6 +1357,34 @@ mod tests {
         assert_eq!(container_wire(ContainerKind::PersonalChest6), 0x82e);
     }
 
+    /// A class ring's class and abilities go as the recorded one's.
+    #[test]
+    fn class_ring_names_its_abilities() {
+        let gear = GearData {
+            tree: Some("01_knight_root_02_upgrade_tree".into()),
+            ..GearData::default()
+        };
+        let [class, abilities] = class_ring(&gear).unwrap();
+        let same = |wire, ours: Body, recorded: &[u8], fields: &[_]| {
+            let ours = ours.encode();
+            let ours = ComponentView::parse(wire, &ours).unwrap();
+            let recorded = ComponentView::parse(wire, recorded).unwrap();
+            for &field in fields {
+                assert!(recorded.get(0, field).is_some());
+                assert_eq!(ours.get(0, field), recorded.get(0, field));
+            }
+        };
+        let recorded = [0x3e, 8, 0, 8, 0xbe, 1, 0x18, 0, 4, 6];
+        let recorded = [&recorded[..], b"knight", &[8, 0x1e]].concat();
+        same(0xd4, class, &recorded, &[1]);
+        let recorded = [
+            &[8, 30][..],
+            b"01_knight_root_02_upgrade_tree",
+            &[0xbe, 1, 8, 0, 8, 0xbe, 2, 0, 0, 8, 0x1e],
+        ];
+        same(0x370, abilities, &recorded.concat(), &[0, 1]);
+    }
+
     #[test]
     fn rolled_item_sends_overrides() {
         let gear = ItemData::Gear(GearData {
@@ -1366,6 +1421,7 @@ mod tests {
             effects: Some("particles/zq_aura.pkfx".into()),
             aura: Some("collections/aura/aura_zq".into()),
             base_rarity: None,
+            ..GearData::default()
         });
         let gem = ItemData::Gem(GemData {
             tier: 110,

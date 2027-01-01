@@ -497,9 +497,9 @@ fn station_left_keeps_skill() {
     assert_eq!(entity.component(0x7a).unwrap().get(0, 13), Some(skills(3)));
 }
 
-/// A forge's interaction is left to its window, and a Ring Polisher's is cancelled.
+/// A forge's interaction is left to its window, the Ring Polisher's too.
 #[test]
-fn forge_left_cancels_polisher() {
+fn forge_left_to_its_window() {
     use libretrv_content::tables::upgrade_station::{
         CHAOS_FORGE, COMPOST_DECONSTRUCTOR, DECONSTRUCTOR, UPGRADE_TREE,
     };
@@ -510,7 +510,7 @@ fn forge_left_cancels_polisher() {
         (DECONSTRUCTOR, true, false),
         (COMPOST_DECONSTRUCTOR, true, false),
         (DECONSTRUCTOR, false, true),
-        (UPGRADE_TREE, true, true),
+        (UPGRADE_TREE, true, false),
     ] {
         let upgrades = UpgradeStation {
             kind,

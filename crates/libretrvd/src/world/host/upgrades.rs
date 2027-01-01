@@ -1,5 +1,6 @@
-//! The hub upgrade stations' calls: `UpgradeItem` of four parameters at the Module Forge
-//! and the Companion Trainer (stations 6 and 5), and the `ResetUpgradeSlot` that follows.
+//! The hub upgrade stations' calls: `UpgradeItem` of four parameters at the Module Forge, the
+//! Companion Trainer and the Ring Polisher (stations 6, 5 and 10), and the `ResetUpgradeSlot` that
+//! follows.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -74,7 +75,9 @@ pub(crate) fn module_upgrade(
     let _ = store;
     let container = u32::try_from(request.container).ok();
     let container = container.and_then(ContainerKind::from_index);
-    if !container.is_some_and(|kind| stations::CONTAINERS.contains(&kind)) {
+    if request.container != stations::RING_UPGRADE
+        && !container.is_some_and(|kind| stations::CONTAINERS.contains(&kind))
+    {
         return Route::NotHandled;
     }
     let station = world.station_at(session, request.station);
@@ -157,7 +160,9 @@ fn answer(world: &mut WorldHost, store: &mut Store, session: SessionId, slot: i6
     );
     world.end_pass();
     world.pass = Some(super::ById::default());
-    for track in [Track::Trv, Track::Geode] {
+    // A ring's pays no mastery (recorded).
+    let tracks = [Track::Trv, Track::Geode].into_iter();
+    for track in tracks.filter(|_| done.what != Upgraded::Ring) {
         let grant = track
             .table(&content)
             .grant(source, done.level.into(), "", 1.0, slowdown);
@@ -169,6 +174,10 @@ fn answer(world: &mut WorldHost, store: &mut Store, session: SessionId, slot: i6
     world.deliver_to_mates(session, &shown, Delivery::Reliable);
     world.end_pass();
     world.upgrades.shown.insert(session, slot);
+    if done.what == Upgraded::Ring {
+        world.rewear(session);
+        return;
+    }
     let event = match done.what {
         Upgraded::Module => CaveEvent::ModuleUpgraded {
             module: done.prefab,
@@ -178,6 +187,7 @@ fn answer(world: &mut WorldHost, store: &mut Store, session: SessionId, slot: i6
             key: done.prefab,
             level: done.level,
         },
+        Upgraded::Ring => return,
     };
     world.upgrades.events.push((session, event));
 }

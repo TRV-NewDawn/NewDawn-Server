@@ -1541,6 +1541,25 @@ impl Registry {
             .collect()
     }
 
+    /// The abilities unlocked on the ring `session`'s player's active class `class` has bound, a
+    /// ring of that class.
+    #[must_use]
+    pub fn ring_worn(&self, session: SessionId, class: &str) -> Vec<String> {
+        let Some(player) = self.player(session) else {
+            return Vec::new();
+        };
+        let ring = self.bound_piece(
+            player.class,
+            &player.inventory,
+            &player.unbound,
+            slot_type::RING,
+        );
+        match ring.map(|ring| &ring.data) {
+            Some(ItemData::Gear(gear)) if gear.class() == Some(class) => gear.nodes.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// `class`'s piece bound at slot type `slot` in `inventory`.
     fn bound_piece<'a>(
         &self,

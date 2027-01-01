@@ -9,7 +9,10 @@ use libretrv_content::tables::{ItemDef, Material, UpgradeTree, item_type, upgrad
 use super::Refusal;
 use crate::events::{Outgoing, SessionId};
 use crate::geom::Position;
-use crate::inventory::{ContainerKind, Inventory, InventoryUpdate, ItemData, Upgrades, local_slot};
+use crate::inventory::{
+    ContainerKind, GearData, Inventory, InventoryUpdate, ItemData, Upgrades, local_slot,
+    resolve_global,
+};
 use crate::moves::inventory_events;
 use crate::registry::Registry;
 
@@ -42,12 +45,16 @@ pub const CONTAINERS: [ContainerKind; 3] = [
     ContainerKind::Modules,
 ];
 
-/// One `UpgradeItem` of a module or a companion.
+/// What the Ring Polisher's `UpgradeItem` has in the container's place, its slot a global one
+/// (seen `(714, 8, '01_faetrickster_branch_01', station)`).
+pub const RING_UPGRADE: i64 = 8;
+
+/// One `UpgradeItem` of a module, a companion or a class ring.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UpgradeAsk<'a> {
-    /// The slot, of the container's own numbering.
+    /// The slot, of the container's own numbering; a ring's global slot.
     pub slot: i64,
-    /// The container's registry index.
+    /// The container's registry index, or [`RING_UPGRADE`].
     pub container: i64,
     /// The node asked for.
     pub node: &'a str,
@@ -62,6 +69,8 @@ pub enum Upgraded {
     Module,
     /// A geode companion, at the Companion Trainer.
     Companion,
+    /// A class ring, at the Ring Polisher.
+    Ring,
 }
 
 /// A done upgrade, for its answer.
@@ -77,8 +86,11 @@ pub struct Done {
     pub events: Vec<Outgoing>,
 }
 
-/// What an item of `def` is, and the station kind that upgrades it; `None` for neither.
-fn upgraded(def: &ItemDef) -> Option<(Upgraded, i64)> {
+/// What an item of `def` is, and the station kind that upgrades it; `None` for none.
+fn upgraded(def: &ItemDef, ring: Option<&GearData>) -> Option<(Upgraded, i64)> {
+    if ring.is_some() {
+        return Some((Upgraded::Ring, upgrade_station::UPGRADE_TREE));
+    }
     match def.item_type {
         item_type::MODULE => Some((Upgraded::Module, upgrade_station::MODULE_UPGRADER)),
         item_type::GEODE_COMPANION => Some((Upgraded::Companion, upgrade_station::COMPANION_FORGE)),
@@ -96,6 +108,10 @@ pub fn upgrade(
         return Ok(None);
     };
     let content = Arc::clone(registry.content());
+    let ring = (ask.container == RING_UPGRADE)
+        .then(|| resolve_global(ask.slot))
+        .flatten()
+        .filter(|(kind, _)| [ContainerKind::Class, ContainerKind::Adventure].contains(kind));
     let at = u32::try_from(ask.container)
         .ok()
         .and_then(ContainerKind::from_index);
@@ -105,15 +121,19 @@ pub fn upgrade(
             let local = local_slot(kind, u32::try_from(ask.slot).ok()?)?;
             Some((kind, local))
         });
-    let (kind, local) = at.ok_or(Refusal::NotModule)?;
+    let (kind, local) = ring.or(at).ok_or(Refusal::NotModule)?;
     let held = (player.inventory.container(kind)).and_then(|container| container.get(local));
     let held = held.ok_or(Refusal::NotModule)?;
     let def = content
         .items
         .get(&held.item.prefab)
         .ok_or(Refusal::NotModule)?;
-    let (what, station_kind) = upgraded(def).ok_or(Refusal::NotModule)?;
-    let tree = def.upgrade_tree.as_deref();
+    let ring = match &held.item.data {
+        ItemData::Gear(gear) if gear.tree.is_some() => Some(gear),
+        _ => None,
+    };
+    let (what, station_kind) = upgraded(def, ring).ok_or(Refusal::NotModule)?;
+    let tree = ring.map_or(def.upgrade_tree.as_deref(), |gear| gear.tree.as_deref());
     let tree = tree.and_then(|tree| content.upgrade_trees.get(tree));
     let tree: &UpgradeTree = tree.ok_or(Refusal::NotModule)?;
     let reached = ask.station.filter(|(stands, kind)| {
@@ -122,17 +142,22 @@ pub fn upgrade(
     if reached.is_none() {
         return Ok(None);
     }
-    let held_nodes = held.item.data.upgrades();
-    if !tree.is_next(held_nodes, ask.node) {
+    let held_nodes = ring.map_or(held.item.data.upgrades(), |gear| &gear.nodes);
+    // A ring has one of its pair: none of the recorded ones had both.
+    if (ring.is_some() && !held_nodes.is_empty()) || !tree.is_next(held_nodes, ask.node) {
         return Err(Refusal::UpgradeNotNext);
     }
     let mut nodes = held_nodes.to_vec();
     nodes.push(ask.node.to_owned());
-    let (prefab, data) = (
-        held.item.prefab.clone(),
-        ItemData::Upgraded(Upgrades { nodes }),
-    );
-    let level = u32::try_from(data.upgrades().len()).unwrap_or(u32::MAX);
+    let level = u32::try_from(nodes.len()).unwrap_or(u32::MAX);
+    let data = match ring {
+        Some(gear) => ItemData::Gear(GearData {
+            nodes,
+            ..gear.clone()
+        }),
+        None => ItemData::Upgraded(Upgrades { nodes }),
+    };
+    let prefab = held.item.prefab.clone();
     let mut tried = player.inventory.clone();
     let mut update = pay(&mut tried, &tree.nodes[ask.node].cost, &content)?;
     let replaced = tried.replace_data(kind, local, data);

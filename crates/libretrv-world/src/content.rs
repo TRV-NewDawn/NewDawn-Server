@@ -719,12 +719,14 @@ impl WorldContent {
         let recipes = RecipeBook::load(install)?;
         let progression = ProgressionSystems::load(install)?;
         let claims = Claims::load(install)?;
+        let suit = crate::geode::loadout::read_suit(install);
         let roots = world_prefabs(&data, &catalog, &recipes, &progression, &fishing);
         let forms = crate::conveyance_forms::ConveyanceForms::builtin();
         let roots = roots
             .into_iter()
             .chain(paragon_prefabs(&class_gear, &claims, &catalog))
             .chain(effects)
+            .chain(suit.ring_effects().map(str::to_owned))
             .chain(forms.roots())
             .chain(crate::subclass::unnamed_heals());
         let (mut abilities, mut prefabs) = AbilityUses::load(install, &catalog, roots)?;
@@ -951,7 +953,7 @@ impl WorldContent {
             thruster: crate::geode::ncharge::read_thruster(install),
             omni: crate::geode::gather::read_omni(install),
             timed_unlockers: crate::geode::timed_loot::read_unlockers(install),
-            suit: crate::geode::loadout::read_suit(install),
+            suit,
         };
         content.badges = BadgeTable::load(install, &content.items)?;
         for (group, rank, id) in content.badges.unknown_rewards() {

@@ -134,6 +134,23 @@ pub struct GearData {
     /// `rarity` there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_rarity: Option<i64>,
+    /// A class ring's upgrade tree, 0x370 field 0, a pair of its class's abilities; `None` for any
+    /// other piece.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The node unlocked on it at the Ring Polisher, 0x370 field 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
+}
+
+impl GearData {
+    /// The class of a class ring, by its tree's name (`01_knight_root_02_upgrade_tree`), which
+    /// its 0xD4 field 1 names.
+    #[must_use]
+    pub fn class(&self) -> Option<&str> {
+        let (_, class) = self.tree.as_deref()?.split_once('_')?;
+        Some(class.split_once("_root_")?.0)
+    }
 }
 
 /// The value a level added to a roll of gear stored before the official form: a tenth of its
