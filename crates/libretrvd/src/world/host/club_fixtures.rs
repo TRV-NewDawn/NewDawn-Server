@@ -629,13 +629,15 @@ impl WorldHost {
             warn!("a fixture's blueprint was not read; the request is refused");
             return Err(FixtureRefusal::InternalError);
         }
-        if let (None, Some(stamped)) = (&unstamp, &stamp) {
-            let plan = self.fixture_stamp_plan(stamped, blueprints);
-            let plan = plan.ok_or(FixtureRefusal::BadSite)?;
-            let blocks = plan.cells.iter().map(|cell| cell.pos);
-            let objects = plan.objects.iter().map(|object| object.cell);
-            let cells: Vec<_> = blocks.chain(objects).collect();
-            if !self.registry.fixture_fits(session, &cells) {
+        if let Some(stamped) = &stamp {
+            let cells = |stamp: &Stamp| {
+                let (blueprint, _) = blueprints.get(&stamp.blueprint)?;
+                stamp::taken_cells(blueprint, stamp.at, turn_of(stamp.turns))
+            };
+            let gone: HashSet<_> = unstamp.iter().filter_map(cells).flatten().collect();
+            let mut new = cells(stamped).ok_or(FixtureRefusal::BadSite)?;
+            new.retain(|cell| !gone.contains(cell));
+            if !(self.registry).fixture_fits(session, &new, unstamp.is_some()) {
                 return Err(FixtureRefusal::BadSite);
             }
         }
@@ -647,6 +649,11 @@ impl WorldHost {
             return Err(FixtureRefusal::InternalError);
         }
         info!(account = %account, %club, ?request, "a club fixture request done");
+        if rally && unstamp.is_some() {
+            // Its points stand where the next tier has walls.
+            let cleared = self.registry.clear_rally(world);
+            self.route(cleared, None);
+        }
         if let Some(gone) = &unstamp {
             self.unstamp_fixture(store, world, gone, blueprints);
         }

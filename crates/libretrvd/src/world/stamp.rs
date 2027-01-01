@@ -220,6 +220,22 @@ pub(crate) fn plan_stamp(
     Ok(plan)
 }
 
+/// The cells `blueprint` takes with its model origin at `origin`, turned by `rotation`: those of its blocks
+/// and of the objects on it. `None` outside the coordinate range.
+pub(crate) fn taken_cells(
+    blueprint: &Blueprint,
+    origin: [i32; 3],
+    rotation: QuarterTurn,
+) -> Option<Vec<BlockPos>> {
+    let voxels = (blueprint.voxels.iter()).filter(|it| !MARKER_KINDS.contains(&it.block_type));
+    let cells = voxels.map(|voxel| {
+        let [x, y, z] = rotation.apply(voxel.pos.map(i64::from));
+        let [ox, oy, oz] = origin.map(i64::from);
+        BlockPos::from_i64(ox + x, oy + y, oz + z)
+    });
+    cells.collect()
+}
+
 /// The box `blueprint`'s voxels fill once turned by `rotation`, relative to its model origin
 /// (minimum and maximum, inclusive); `None` without voxels.
 pub(crate) fn turned_extent(

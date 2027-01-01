@@ -67,7 +67,7 @@ pub enum FixtureChange {
         cap: Option<i64>,
     },
     /// Sets the fixture of its slot: bought, placed, removed or upgraded. Fails when the slot holds
-    /// another fixture; a later paid-until time stored meanwhile stays.
+    /// another fixture; a later paid-until time stored meanwhile stays, unless it's taken up.
     Fixture(FixtureRow),
     /// The fixture of `slot` paid to `until`; fails when it was paid that far already.
     Paid {
@@ -193,13 +193,14 @@ pub(crate) fn apply(
         }
         FixtureChange::Fixture(row) => {
             let place = row.place.as_ref();
-            // A slot keeps its fixture, and a payment made meanwhile stays.
+            // A slot keeps its fixture, and one that stands a payment made meanwhile.
             let changed = tx.execute(
                 "INSERT INTO club_fixtures (club_id, slot, prefab, tier, paid_until, place_kind,
                      place_index, x, y, z, turns, placed_by)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT (club_id, slot) DO UPDATE SET tier = excluded.tier,
-                     paid_until = max(paid_until, excluded.paid_until),
+                     paid_until = CASE WHEN excluded.place_kind IS NULL THEN excluded.paid_until
+                         ELSE max(paid_until, excluded.paid_until) END,
                      place_kind = excluded.place_kind, place_index = excluded.place_index,
                      x = excluded.x, y = excluded.y, z = excluded.z, turns = excluded.turns,
                      placed_by = excluded.placed_by

@@ -1359,15 +1359,25 @@ fn bought_fixture_buffs_members() {
         },
         flags: 0,
     };
-    let blueprint = Blueprint {
-        version: 5,
-        origin: Some([0, 0, 0]),
-        bounds: None,
-        voxels: vec![anvil],
-        entities: Vec::<BlueprintEntity>::new(),
+    let taller = Voxel {
+        pos: [0, 1, 0],
+        ..anvil
     };
-    let name = "fixtures/fixture_armor_01".to_owned();
-    blueprints.insert(name, Arc::new(blueprint), HashSet::new());
+    let buildings = [
+        ("fixtures/fixture_armor_01", vec![anvil]),
+        ("fixtures/fixture_armor_02", vec![anvil, taller]),
+        ("fixtures/fixture_vault_01", vec![anvil]),
+    ];
+    for (name, voxels) in buildings {
+        let blueprint = Blueprint {
+            version: 5,
+            origin: Some([0, 0, 0]),
+            bounds: None,
+            voxels,
+            entities: Vec::<BlueprintEntity>::new(),
+        };
+        blueprints.insert(name.to_owned(), Arc::new(blueprint), HashSet::new());
+    }
     drain(&mut to_master);
     let place = FixtureEvent::Place {
         kind: kind::COMBAT,
@@ -1418,6 +1428,56 @@ fn bought_fixture_buffs_members() {
 
     // The Master, whose primary club it is: the armor's T1 buff, 2.5 % less damage taken.
     assert!((damage_taken(&f) - before + 0.025).abs() < 1e-6);
+
+    // Taken up it gives nothing, and what was paid is gone: set down again, it costs the rent again.
+    let asked = |f: &mut Fixture, event: FixtureEvent| {
+        (f.host).club_fixture_event(&mut f.store, SessionId(MASTER), 9, event, &blueprints);
+        vault(&clubs)
+    };
+    let (kind, index) = (kind::COMBAT, 0);
+    assert_eq!(asked(&mut f, FixtureEvent::Remove { kind, index }), 482);
+    assert!((damage_taken(&f) - before).abs() < 1e-6);
+    assert_eq!(asked(&mut f, place), 482 - 68);
+
+    // Its next tier is taller. The Union stands there, so it's not built, and nothing is paid.
+    let armor = |f: &mut Fixture| {
+        let stored = f.store.clubs().live().unwrap();
+        let of_club = stored.iter().find(|record| record.club.id == club).unwrap();
+        let rows = of_club.fixtures.fixtures.clone();
+        rows.into_iter().find(|row| row.slot == 2).unwrap()
+    };
+    let more = ClubChange::Fixture(FixtureChange::Clubits {
+        club,
+        delta: 1_586,
+        cap: None,
+    });
+    let changes = vec![more];
+    (f.store.clubs())
+        .write(Actor::server(), None, &changes)
+        .unwrap();
+    let plan = Plan {
+        changes,
+        ..Plan::default()
+    };
+    clubs.write().unwrap().apply(&plan);
+    let [x, y, z] = armor(&mut f).place.expect("it stands").at;
+    let union = FixtureEvent::Place {
+        kind: 0,
+        index: 0,
+        slot: 1,
+        site: FixtureSite::At([x, y + 1, z], 0),
+    };
+    assert_eq!(asked(&mut f, union), 2_000);
+    assert_eq!(asked(&mut f, FixtureEvent::LevelUp { slot: 2 }), 2_000);
+    assert_eq!(armor(&mut f).tier, 0);
+    asked(&mut f, FixtureEvent::Remove { kind: 0, index: 0 });
+    assert_eq!(
+        asked(&mut f, FixtureEvent::LevelUp { slot: 2 }),
+        2_000 - 1_540
+    );
+    let built = armor(&mut f);
+    assert_eq!((built.tier, built.paid_until), (1, end));
+    assert!((damage_taken(&f) - before + 0.05).abs() < 1e-6);
 }
 
 /// The heroes of [`hero_content`]: three the Rally draws and one only a Repose of Heroes does,
@@ -1549,6 +1609,133 @@ fn fixture_goes_where_chosen_and_stays_whole() {
     let word = 0x09_0909 | 1 << 27 | marks;
     assert_eq!(cell.data, word, "its own colour and turn");
     assert!(!asked(&mut f, 1, site) && placed(1).is_none());
+
+    // What was dug out of it before that was barred is back when its world is loaded.
+    let gone = [libretrv_world::BlockChange {
+        pos: BlockPos::new(x + 3, y, z),
+        block: Block::Air,
+    }];
+    let server = Actor::server();
+    (f.host
+        .registry
+        .admin_stamp(&mut f.store, server, world, &gone, None))
+    .unwrap();
+    f.host.mend_fixtures(club, world, &blueprints);
+    let instance = f.host.registry().instance(world).unwrap();
+    let cell = instance.cell_at(BlockPos::new(x + 3, y, z), true).unwrap();
+    assert_eq!(cell.data, word);
+}
+
+/// Each thing done with a club's fixtures asks for its own right: the Captain's rank has none of them, is
+/// refused, may once it's given the right, online and in the club's world, and no more once it's taken. Who
+/// isn't of the club is refused them all.
+#[test]
+fn each_fixture_request_asks_for_its_right() {
+    use libretrv_content::blueprint::{Colour, Voxel};
+    use libretrv_store::{ClubChange, FixtureChange};
+    use libretrv_world::club_fixtures::{FixtureRefusal, Request, plan};
+    use libretrv_world::clubs::Plan;
+
+    use crate::world::host::FixtureBlueprints;
+    use crate::world::net_event::{FixtureEvent, FixtureSite};
+
+    let (mut f, [master, captain, _], club, world, _) = clubs_fixture();
+    let visitor = f.account("Zqvisitor");
+    join_in(&mut f, world, MEMBER, captain);
+    join_in(&mut f, world, VISITOR, visitor);
+    let clubs = Arc::clone(f.host.clubs.as_ref().unwrap());
+    let funded = vec![ClubChange::Fixture(FixtureChange::Clubits {
+        club,
+        delta: 1_000,
+        cap: None,
+    })];
+    (f.store.clubs())
+        .write(Actor::server(), None, &funded)
+        .unwrap();
+    clubs.write().unwrap().apply(&Plan {
+        changes: funded,
+        ..Plan::default()
+    });
+    let mut blueprints = FixtureBlueprints::default();
+    for name in ["fixtures/fixture_vault_01", "fixtures/fixture_vault_02"] {
+        let blueprint = Blueprint {
+            version: 5,
+            origin: Some([0, 0, 0]),
+            bounds: None,
+            voxels: vec![Voxel {
+                pos: [0, 0, 0],
+                block_type: 21,
+                colour: Colour { r: 9, g: 9, b: 9 },
+                flags: 0,
+            }],
+            entities: Vec::new(),
+        };
+        let none = std::collections::HashSet::new();
+        blueprints.insert(name.to_owned(), Arc::new(blueprint), none);
+    }
+    let held = || clubs.read().unwrap().club(club).unwrap().fixtures.clone();
+    let give = |f: &mut Fixture, permission: Permission, on: bool| {
+        let command = Command::SetRankPermission {
+            club,
+            rank: 4,
+            permission: permission.id(),
+            on,
+        };
+        ask(f, master, command);
+    };
+    let (kind, index, slot) = (0, 0, 1);
+    let place = FixtureEvent::Place {
+        kind,
+        index,
+        slot,
+        site: FixtureSite::Ahead,
+    };
+    let steps = [
+        (Permission::FixtureAddRemove, place),
+        (
+            Permission::FixturePurchaseUpgrade,
+            FixtureEvent::LevelUp { slot },
+        ),
+        (
+            Permission::FixtureAddRemove,
+            FixtureEvent::Remove { kind, index },
+        ),
+    ];
+    for (right, event) in steps {
+        let before = held();
+        for session in [VISITOR, MEMBER] {
+            (f.host).club_fixture_event(&mut f.store, SessionId(session), 9, event, &blueprints);
+            assert_eq!(held(), before, "{event:?} without {right:?}");
+        }
+        give(&mut f, right, true);
+        (f.host).club_fixture_event(&mut f.store, SessionId(MEMBER), 9, event, &blueprints);
+        assert_ne!(held(), before, "{event:?} with {right:?}");
+        give(&mut f, right, false);
+    }
+    // Those that need more around them, by the plan alone.
+    let armor = "placeable/fixture/armor".to_owned();
+    let asked = [
+        (
+            Permission::FixturePurchaseUpgrade,
+            Request::Buy { prefab: armor },
+        ),
+        (
+            Permission::FixturePurchaseUpgrade,
+            Request::Pay { kind, index },
+        ),
+        (Permission::FixtureInteract, Request::Stand),
+    ];
+    for (right, request) in asked {
+        for (on, by) in [(false, visitor), (false, captain), (true, captain)] {
+            give(&mut f, right, on);
+            let refused = plan(&clubs.read().unwrap(), club, by, &request, 0).err();
+            let for_rank = refused == Some(FixtureRefusal::InsufficientPrivilege);
+            assert_eq!(
+                for_rank, !on,
+                "{request:?} with {right:?} {on}: {refused:?}"
+            );
+        }
+    }
 }
 
 /// A club's Rally of Heroes, placed: three points where its blueprint has them. A Member's use is refused (its rank lacks ControlNPC). The Master's

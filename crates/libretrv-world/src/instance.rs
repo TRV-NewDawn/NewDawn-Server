@@ -2777,28 +2777,38 @@ impl Instance {
     }
 
     /// Gives those of `cells` that the world's edits still hold the data words that
-    /// [`Instance::apply_stamp`] would have; how many had others.
-    pub(crate) fn word_stamped(
+    /// [`Instance::apply_stamp`] would have, and stamps those where nothing stands; how many it changed.
+    pub(crate) fn mend_stamped(
         &mut self,
         cells: &[BlockChange],
         words: &BTreeMap<BlockPos, u32>,
     ) -> usize {
         let mut changed = 0;
+        let mut gone = Vec::new();
         for cell in cells {
             let wanted = words.get(&cell.pos).copied();
-            let holds = self.edits.get(cell.pos) == Some(cell.block);
-            if holds && wanted.is_some() && self.edits.word(cell.pos) != wanted {
-                changed += usize::from(self.edits.set_word(cell.pos, wanted));
+            match self.edits.get(cell.pos) {
+                Some(block) if block == cell.block => {
+                    if wanted.is_some() && self.edits.word(cell.pos) != wanted {
+                        changed += usize::from(self.edits.set_word(cell.pos, wanted));
+                    }
+                }
+                Some(block) if !block.is_air() => {}
+                _ => gone.push(*cell),
             }
+        }
+        if !gone.is_empty() {
+            let check = self.check_stamp(&gone, true);
+            changed += self.apply_stamp(check, words).0.len();
         }
         changed
     }
 
-    /// Whether `editor` may set a club's fixture down on `cells`, as the client's own check of a
-    /// blueprint has it (`FUN_14062d0d0`): it may build on each, none is another fixture's or too hard
-    /// for anything, and nobody stands there. The client has it go over what members placed, trvd
-    /// doesn't.
-    pub(crate) fn fixture_fits(&self, editor: AccountId, cells: &[BlockPos]) -> bool {
+    /// Whether a club's fixture may stand on `cells`, as the client's own check of a blueprint has it
+    /// (`FUN_14062d0d0`): `editor` may build on each, none is another fixture's or too hard for anything,
+    /// and nobody stands there. An upgrade has no `editor`, and the cells of the building that gives way
+    /// aren't among its own. The client has it go over what members placed, trvd doesn't.
+    pub(crate) fn fixture_fits(&self, editor: Option<AccountId>, cells: &[BlockPos]) -> bool {
         /// The power the client takes blocks away with for a blueprint.
         const POWER: u32 = 900;
         let cells: HashSet<BlockPos> = cells.iter().copied().collect();
@@ -2815,6 +2825,10 @@ impl Instance {
             return false;
         }
         let (rules, open) = (self.rules(), self.is_open());
+        let may = |pos| match editor {
+            Some(editor) => guard::authorize_block(&rules, editor, pos, EditCause::Place).is_ok(),
+            None => guard::authorize_stamp(&rules, pos).is_ok(),
+        };
         cells.iter().all(|&pos| {
             let shown = self.cell_at(pos, open);
             let barred = shown.is_some_and(|cell| {
@@ -2822,9 +2836,7 @@ impl Instance {
                 let hard = hardness >= POWER && !block_kinds::liquid(cell.kind);
                 cell.data & PROTECTED_CELL_BIT != 0 || cell.is_solid() && hard
             });
-            !barred
-                && !self.object_cells.contains_key(&pos)
-                && guard::authorize_block(&rules, editor, pos, EditCause::Place).is_ok()
+            !barred && !self.object_cells.contains_key(&pos) && may(pos)
         })
     }
 

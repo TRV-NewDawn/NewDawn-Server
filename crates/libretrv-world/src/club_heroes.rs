@@ -349,19 +349,36 @@ impl Registry {
         let _ = self.raise(world);
     }
 
+    /// Takes the points and heroes of `world`'s Rally away, whose building goes or gives way to the next
+    /// tier's; [`Registry::move_rally`] raises them again.
+    pub fn clear_rally(&mut self, world: WorldId) -> Vec<Outgoing> {
+        let Some(rally) = self.rallies.get_mut(&world) else {
+            return Vec::new();
+        };
+        let (heroes, points) = (
+            std::mem::take(&mut rally.heroes),
+            std::mem::take(&mut rally.points),
+        );
+        let mut events = Vec::new();
+        if let Some(instance) = self.instance_mut(world) {
+            for id in heroes.into_values().chain(points.into_values()) {
+                events.extend(
+                    instance
+                        .take_object(id)
+                        .into_iter()
+                        .flat_map(|(_, told)| told),
+                );
+            }
+        }
+        events
+    }
+
     /// Moves `world`'s Rally to where its club's fixtures put it now, after its Rally of Heroes
     /// fixture was placed, taken up or upgraded: its points and heroes taken away and
     /// raised again there, every point's row in the change. `None` for a world with no Rally.
     pub fn move_rally(&mut self, world: WorldId) -> Option<RallyChange> {
-        let old = self.rallies.remove(&world)?;
-        let mut change = RallyChange::new(old.club, world);
-        if let Some(instance) = self.instance_mut(world) {
-            for id in old.heroes.values().chain(old.points.values()) {
-                if let Some((_, events)) = instance.take_object(*id) {
-                    change.events.extend(events);
-                }
-            }
-        }
+        let mut change = RallyChange::new(self.rallies.get(&world)?.club, world);
+        change.events.extend(self.clear_rally(world));
         change.events.extend(self.raise(world));
         change.slots = (0..MAX_POINTS)
             .filter_map(|slot| u8::try_from(slot).ok())

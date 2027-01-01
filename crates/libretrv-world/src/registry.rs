@@ -7503,21 +7503,23 @@ impl Registry {
     }
 
     /// Gives the `blocks` of a fixture that stands in `world` the data words that
-    /// [`Registry::stamp_fixture`] does, where they have others: fixtures were once stamped like
-    /// any blueprint. How many had.
+    /// [`Registry::stamp_fixture`] does, and puts back those that are gone: fixtures were once stamped
+    /// like any blueprint, and dug apart. How many it changed.
     pub fn mend_fixture(&mut self, world: WorldId, blocks: &[(BlockChange, u32)]) -> usize {
         let (cells, words) = fixture_cells(blocks);
         let instance = self.instances.get_mut(&world);
-        instance.map_or(0, |instance| instance.word_stamped(&cells, &words))
+        instance.map_or(0, |instance| instance.mend_stamped(&cells, &words))
     }
 
-    /// Whether `session`'s player may set a club's fixture down on `cells` of its world
-    /// (`Instance::fixture_fits`).
+    /// Whether a club's fixture may stand on `cells` of the world of `session`'s player, who sets it down
+    /// there, or has one grow into them (`grows`; `Instance::fixture_fits`).
     #[must_use]
-    pub fn fixture_fits(&self, session: SessionId, cells: &[BlockPos]) -> bool {
+    pub fn fixture_fits(&self, session: SessionId, cells: &[BlockPos], grows: bool) -> bool {
         self.located(session).is_ok_and(|(_, instance)| {
             let player = instance.player(session);
-            player.is_some_and(|player| instance.fixture_fits(player.account, cells))
+            player.is_some_and(|player| {
+                instance.fixture_fits((!grows).then_some(player.account), cells)
+            })
         })
     }
 
