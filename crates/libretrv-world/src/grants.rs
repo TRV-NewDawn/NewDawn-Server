@@ -32,22 +32,14 @@ pub struct HeldChange {
 }
 
 /// What [`Registry::grant_items_with`] gives: the item it first takes one of, the stacks, what it
-/// puts in an empty slot of its own, and the room it makes first.
+/// puts in an empty slot of its own, and the size the bag and the geode bag grow to first (a bag
+/// expansion, [`Registry::expanded_bags`]).
 pub type Given<'a> = (
     Option<EntityId>,
     &'a [ItemStack],
     &'a [(ContainerKind, usize, ItemStack)],
-    Room<'a>,
+    Option<usize>,
 );
-
-/// The room a grant makes for a player's items.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Room<'a> {
-    /// The size the bag and the geode bag grow to (a bag expansion, [`Registry::expanded_bags`]).
-    pub bags: Option<usize>,
-    /// The personal chests that open ([`Registry::open_chests`]).
-    pub chests: &'a [ContainerKind],
-}
 
 /// When a change of an account's items reaches the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,7 +189,7 @@ impl Registry {
         starter: &[(ContainerKind, usize, ItemStack)],
     ) -> Result<HeldChange, GrantError> {
         let done = |_: &mut Store, _: &[ItemRow], _: &[(u32, u32)]| Ok(());
-        let given = (None, stacks, &[][..], Room::default());
+        let given = (None, stacks, &[][..], None);
         let (change, ()) =
             self.grant_given(store, account, given, starter, Saved::AtFlush, done)?;
         Ok(change)
@@ -225,7 +217,7 @@ impl Registry {
         &mut self,
         store: &mut Store,
         account: AccountId,
-        (spent, stacks, placed, room): Given<'_>,
+        (spent, stacks, placed, bags): Given<'_>,
         starter: &[(ContainerKind, usize, ItemStack)],
         saved: Saved,
         commit: impl FnOnce(&mut Store, &[ItemRow], &[(u32, u32)]) -> Result<T, GrantError>,
@@ -241,12 +233,9 @@ impl Registry {
                 ContainerKind::Build,
                 ContainerKind::Geode,
             ] {
-                if let Some(size) = room.bags {
+                if let Some(size) = bags {
                     update.merge(inventory.grow(kind, size));
                 }
-            }
-            for chest in room.chests {
-                update.merge(inventory.open_chest(*chest));
             }
             if let Some(spent) = spent {
                 let held = inventory.usable(spent).map(|(kind, at, _)| (kind, at));

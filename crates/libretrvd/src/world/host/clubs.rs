@@ -56,7 +56,6 @@ impl HeldCard {
             kept,
             patched: Vec::new(),
             trashed: Vec::new(),
-            opened: false,
         }
     }
 }
@@ -246,7 +245,6 @@ impl WorldHost {
             kept: Vec::new(),
             patched: Vec::new(),
             trashed: Vec::new(),
-            opened: false,
         }
     }
 

@@ -19,12 +19,12 @@ use libretrv_store::{
     AccountId, CLASS_COLLECTION, ClaimRow, ClaimWrite, CollectionEntry, Currency, Purchase,
     RECIPE_COLLECTION, Store, StoreError, Timed, Wallet,
 };
-use libretrv_world::inventory::{ContainerKind, InventoryUpdate};
+use libretrv_world::inventory::InventoryUpdate;
 use libretrv_world::market::BOUGHT_SLOTS_KEY;
 use libretrv_world::new_start;
 use libretrv_world::stats::Granted;
 use libretrv_world::{
-    EntityId, GrantError, InventoryRefusal, ItemStack, Room, SessionId, WorldError, WorldEvent,
+    EntityId, GrantError, InventoryRefusal, ItemStack, SessionId, WorldError, WorldEvent,
 };
 use tracing::{debug, error, warn};
 
@@ -35,8 +35,7 @@ use super::{BagCause, ClassSwitch, Delivery, WorldHost};
 use crate::protocol;
 use crate::world::content::{
     Catalog, Cost, GRANT_AUCTION_SLOT, GRANT_EXPANSION, GRANT_ITEM, GRANT_ITEM_LIMIT_EXPANSION,
-    GRANT_PLAYER_CLASS, GRANT_RECIPE, GRANT_UNLOCK, Product, PurchaseRefusal, chest_unlocked,
-    granted_collectable,
+    GRANT_PLAYER_CLASS, GRANT_RECIPE, Product, PurchaseRefusal, granted_collectable,
 };
 
 /// The reset kind of a day (`FUN_140758d60`: 1, daily; [`libretrv_world::crafting::next_reset`]).
@@ -227,7 +226,6 @@ impl WorldHost {
             .map(|(kind, key)| (*kind, key.as_str()))
             .collect();
         let (mut expansions, mut slots) = (0_u32, 0_u32);
-        let mut chests = Vec::new();
         let mut limits = BTreeMap::<&str, u32>::new();
         for (kind, target, count) in &product.grants {
             let recipe = content.recipes.get(target);
@@ -237,7 +235,6 @@ impl WorldHost {
                 GRANT_ITEM => *items.entry(target).or_default() += count,
                 GRANT_RECIPE if lacked.is_some() => unlocks.push(entry(RECIPE_COLLECTION, target)),
                 GRANT_EXPANSION => expansions = expansions.saturating_add(*count),
-                GRANT_UNLOCK => chests.extend(chest_unlocked(target)),
                 GRANT_AUCTION_SLOT => slots = slots.saturating_add(*count),
                 GRANT_ITEM_LIMIT_EXPANSION => *limits.entry(target).or_default() += count,
                 GRANT_PLAYER_CLASS if !owned.contains(&class) => {
@@ -279,26 +276,6 @@ impl WorldHost {
         let bags = bags.map_err(|_| Refused(NotAllowed))?;
         let bag_mark = bags.map(|size| serde_json::json!(size));
         let bag_marks = bag_mark.iter().map(|size| (new_start::BAG_SLOTS_KEY, size));
-        // The personal chests that open, kept with the purchase. They are sold one after the other.
-        let mut open = (!chests.is_empty())
-            .then(|| self.registry.open_chests(store, account))
-            .transpose()
-            .map_err(|_| Refused(NotAllowed))?
-            .unwrap_or_default();
-        chests.retain(|at| !open[*at]);
-        let in_turn = |at: &usize| open[..*at].iter().all(|open| *open);
-        if matches!(cost, Cost::Paid(..)) && !chests.iter().all(in_turn) {
-            return Err(Refused(PurchaseRefusal::ProductNotPurchasable));
-        }
-        for at in &chests {
-            open[*at] = true;
-        }
-        let chest_mark =
-            (!chests.is_empty()).then(|| serde_json::json!(new_start::chests_beside_free(open)));
-        let chest_marks = chest_mark.iter().map(|kept| (new_start::CHESTS_KEY, kept));
-        let chests: Vec<ContainerKind> = (chests.into_iter())
-            .map(|at| ContainerKind::PERSONAL_CHESTS[at])
-            .collect();
         // Listing slots bought, their total kept with the purchase; none past the client's 36.
         let slot_total = (slots > 0)
             .then(|| {
@@ -320,7 +297,6 @@ impl WorldHost {
         let limit_marks = limit_mark.iter().map(|kept| (carry::EXPANSIONS_KEY, kept));
         let marks: Vec<(&str, &serde_json::Value)> = (marks.iter().copied())
             .chain(bag_marks)
-            .chain(chest_marks)
             .chain(slot_marks)
             .chain(limit_marks)
             .chain(doubled_marks.map(|(key, value)| (*key, value)))
@@ -344,7 +320,6 @@ impl WorldHost {
             && product.set.is_none()
             && unlocks.is_empty()
             && bags.is_none()
-            && chests.is_empty()
             && slot_total.is_none()
             && expanded.is_none()
             // Battle Block bought is a mark alone (`battle_block`).
@@ -411,8 +386,7 @@ impl WorldHost {
             let wallet = store.wallets().buy(account, &product.id, price, &purchase);
             wallet.map_err(|error| GrantError::World(WorldError::Store(error)))
         };
-        let chests = &chests[..];
-        let stacks = (spent, &stacks[..], &weapons[..], Room { bags, chests });
+        let stacks = (spent, &stacks[..], &weapons[..], bags);
         let granted = self
             .registry
             .grant_items_with(store, account, stacks, &starter, commit);

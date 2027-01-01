@@ -657,9 +657,6 @@ fn container_delta_with(
         delta.map_count(0, CLASS_COUNT as u64)?;
         return Ok(Some(delta));
     }
-    if change.opened {
-        delta.set_in(0, 1, Val::Bool(true))?;
-    }
     let count = change.size as u64;
     for (at, slot) in &change.slots {
         let value = value_of(at, slot)?;

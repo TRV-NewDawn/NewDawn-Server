@@ -13,7 +13,7 @@ use std::sync::Arc;
 use libretrv_store::{ItemRow, Store, WorldKind};
 use libretrv_world::adventures::Adventurer;
 use libretrv_world::golden_thread::{PlayedBefore, ThreadData};
-use libretrv_world::{GrantError, Room, SessionId};
+use libretrv_world::{GrantError, SessionId};
 use tracing::{debug, info, warn};
 
 use super::adventures::ADVENTURES_KEY;
@@ -195,7 +195,7 @@ impl WorldHost {
             stored.map_err(|error| GrantError::World(error.into()))
         };
         let starter = self.entry.starter_items();
-        let given = (None, &gear[..], &[][..], Room::default());
+        let given = (None, &gear[..], &[][..], None);
         let given = self.moved_by(BagCause::Moved, |host| {
             (host.registry).grant_items_with(store, account, given, &starter, commit)
         });

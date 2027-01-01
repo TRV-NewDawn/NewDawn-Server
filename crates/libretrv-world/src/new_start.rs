@@ -19,27 +19,6 @@ pub const START_KEY: &str = "start";
 /// ([`NewStart::expanded`]); without it the bags are [`NewStart::bag`].
 pub const BAG_SLOTS_KEY: &str = "bag_slots";
 
-/// The key of `profile_meta`'s extra holding the personal chests an account has beside the free
-/// ones, by number (1 to 6) ([`crate::Registry::open_chests`]).
-pub const CHESTS_KEY: &str = "personal_chests";
-
-/// Which personal chests, in [`ContainerKind::PERSONAL_CHESTS`] order, are open to an account
-/// that has those numbered in `more` beside the free ones.
-#[must_use]
-pub fn chests_with(more: &[usize]) -> [bool; 6] {
-    let free = NewStart::builtin().chests_open;
-    std::array::from_fn(|at| free[at] || more.contains(&(at + 1)))
-}
-
-/// The numbers of the chests of `open` that aren't free, what [`CHESTS_KEY`] holds.
-#[must_use]
-pub fn chests_beside_free(open: [bool; 6]) -> Vec<usize> {
-    let free = NewStart::builtin().chests_open;
-    (1..=open.len())
-        .filter(|number| open[number - 1] && !free[number - 1])
-        .collect()
-}
-
 /// The version of the start `account` was made under, from its marker; `None` for an account
 /// made before the start (or before its first load).
 pub fn start_of(store: &mut Store, account: AccountId) -> Result<Option<String>, StoreError> {
@@ -70,8 +49,7 @@ pub struct NewStart {
     pub step: usize,
     /// The most slots they get.
     pub max: usize,
-    /// Whether each personal chest, in [`ContainerKind::PERSONAL_CHESTS`] order, is free. It holds
-    /// for the accounts not on the start too ([`chests_with`]).
+    /// Whether each personal chest, in [`ContainerKind::PERSONAL_CHESTS`] order, is open.
     pub chests_open: [bool; 6],
     /// What the account holds at its fresh seed, each stack in its slot.
     pub starter: Vec<(ContainerKind, usize, ItemStack)>,
@@ -238,7 +216,9 @@ impl NewStart {
     }
 
     /// `layout` as an account of the start whose bags hold `bag` slots has it. The bag, the
-    /// build bag and the geode bag have `bag` slots. The other containers are as they were.
+    /// build bag and the geode bag have `bag` slots. Each personal chest
+    /// is open or not as [`NewStart::chests_open`] says, and the other containers are as they
+    /// were.
     #[must_use]
     pub fn lay_out(&self, mut layout: Inventory, bag: usize) -> Inventory {
         let sizes = [
@@ -251,6 +231,14 @@ impl NewStart {
             let mut sized = Container::new(kind, size);
             sized.set_open(open);
             layout = layout.with(sized);
+        }
+        for (kind, open) in ContainerKind::PERSONAL_CHESTS
+            .into_iter()
+            .zip(self.chests_open)
+        {
+            if let Some(chest) = layout.container_mut(kind) {
+                chest.set_open(open);
+            }
         }
         layout
     }
@@ -281,6 +269,13 @@ impl NewStart {
 mod tests {
     use super::*;
 
+    /// New Dawn's choice, whatever the official game or LibreTRV charges: no page of the personal chest
+    /// costs anything.
+    #[test]
+    fn every_chest_page_is_free() {
+        assert_eq!(NewStart::builtin().chests_open, [true; 6]);
+    }
+
     #[test]
     fn builtin_start_matches_capture() {
         let start = NewStart::builtin();
@@ -301,7 +296,5 @@ mod tests {
         assert_eq!(start.expanded(45, 1), Some(50));
         assert_eq!(start.expanded(148, 1), Some(150));
         assert_eq!(start.expanded(150, 1), None);
-        assert_eq!(chests_with(&[5]), [true, true, false, false, true, false]);
-        assert_eq!(chests_beside_free(chests_with(&[5])), [5]);
     }
 }
