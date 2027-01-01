@@ -2531,8 +2531,9 @@ fn terraformer_changes_zone() {
 /// stays away, or a club would have it without end for nothing.
 #[test]
 fn zone_reset_by_who_may_build() {
+    use libretrv_world::BlockChange;
     use libretrv_world::terraform::TerraformRefusal::{
-        NoPermission, NoZonePermission, NotTerraformable,
+        BlockedByFixture, NoPermission, NoZonePermission, NotTerraformable,
     };
     use libretrv_world::zones::Hex;
 
@@ -2604,6 +2605,17 @@ fn zone_reset_by_who_may_build() {
     let origin = [at.x, at.z].map(|v| v.div_euclid(16) * 16);
     let mut origins = shown.map(|column| [column.x.unwrap_or(0), column.z.unwrap_or(0)]);
     assert!(origins.any(|it| it == origin), "the others see it too");
+
+    // The corner of a fixture that stands in the next zone.
+    let block = Block::Palette(
+        (f.host.registry().content().blocks).ids_of_path(tables::PLACEHOLDER_BLOCKS[3])[0],
+    );
+    let corner = [(BlockChange { pos: at, block }, 0)];
+    let stamped = (f.host.registry).stamp_fixture(&mut f.store, world, &corner, "a fixture");
+    assert_eq!(stamped.unwrap().changed, 1);
+    assert_eq!(reset(&mut f, MASTER, club), Err(BlockedByFixture));
+    assert!(solid(&f, world, at));
+
     f.host.leave(&mut f.store, SessionId(MASTER));
     join_in(&mut f, vault, MASTER, master);
     assert_eq!(reset(&mut f, MASTER, club), Err(NotTerraformable));

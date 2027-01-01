@@ -11,7 +11,7 @@ use super::Instance;
 use crate::adventure::ORE_KIND;
 use crate::club_world::{ClubTemplate, ClubZone};
 use crate::clubs::SharedClubs;
-use crate::columns::block_cell;
+use crate::columns::{PROTECTED_CELL_BIT, block_cell};
 use crate::error::WorldError;
 use crate::events::{Outgoing, SessionId};
 use crate::geom::BlockPos;
@@ -47,8 +47,8 @@ impl Instance {
     }
 
     /// Whether a club fixture stands in the zone of `area`: a fixture object ([`is_fixture`]), or
-    /// a fixture its club placed (a stamped blueprint) whose origin's column is the
-    /// zone's (the origin stands for the blueprint).
+    /// one its club placed (a stamped blueprint) whose origin or any block is in the zone: it may stand
+    /// over the border of two.
     pub(crate) fn fixture_in(&self, area: &Area) -> bool {
         if self
             .objects_where(area)
@@ -63,9 +63,15 @@ impl Instance {
         let Some(found) = book.club(club) else {
             return false;
         };
-        (found.fixtures.owned.values())
-            .filter_map(|owned| owned.place)
-            .any(|place| area.holds(&world.zones, place.at[0], place.at[2]))
+        let mut places = (found.fixtures.owned.values()).filter_map(|owned| owned.place);
+        let kept = |pos: &BlockPos| {
+            let word = self.edits.word(*pos);
+            word.is_some_and(|word| word & PROTECTED_CELL_BIT != 0)
+                && area.holds(&world.zones, pos.x, pos.z)
+        };
+        places.any(|place| area.holds(&world.zones, place.at[0], place.at[2]))
+            || (area.columns.iter())
+                .any(|&origin| self.edits.positions_in_column(origin).iter().any(kept))
     }
 
     /// The placed objects in the zone of `area`.
