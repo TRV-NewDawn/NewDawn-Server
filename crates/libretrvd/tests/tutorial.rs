@@ -220,7 +220,7 @@ async fn a_yes_to_played_before_leads_to_the_hub() {
     let text = |text: Option<Secret<String>>| text.unwrap().expose().clone();
     let question = text(invite.unknown_3);
     assert!(
-        question.starts_with("Have you played Trove before?"),
+        question.starts_with("Have you played this game before?"),
         "{question}"
     );
     let join = [Param::text(text(invite.inviter_name))];

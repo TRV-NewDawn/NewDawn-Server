@@ -41,8 +41,8 @@ tutorial_done: golden_thread_adventureworld_hub
 # `question` over Yes and No. One older than January 2027 says "You were invited to join {name}!" over JOIN and STAY,
 # and `name` makes a sentence of that. `told` is the chat line after a yes.
 skip:
-  name: the Hub! Have you played Trove before? Then skip the tutorial
-  question: Have you played Trove before? Yes takes you to the Hub with all that the tutorial gives.
+  name: the Hub! Have you played this game before? Then skip the tutorial
+  question: Have you played this game before? Yes takes you to the Hub with all that the tutorial gives.
   told: "You skipped the tutorial and have all it gives: the horse, the minecart, the fishing pole, some gear, Origin
     Portal Potions and badges. Qubesly in the Hub has quests for you."
 
