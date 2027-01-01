@@ -3360,6 +3360,20 @@ fn player_bullet_names_owner() {
         ..shot
     });
     assert_eq!(low.field(7).unwrap().value, RawValue::Varint(12_345));
+    // A skin's model goes as 0x4A, its scale only when the skin gives one.
+    for (scale, fields) in [(Some(0.05), vec![0, 1]), (None, vec![0])] {
+        let model = Some(super::abilities::Model {
+            blueprint: "zq_ball",
+            scale,
+        });
+        let spawn = round_trip(&bullet_spawn_of(&BulletSpawn { model, ..shot }));
+        let run = spawn.field(1).unwrap().value.as_bytes().unwrap().to_vec();
+        let overrides = UpdateView::parse(&run).unwrap();
+        let shown = overrides.component(0x4a).unwrap();
+        assert_eq!(shown.fields(0), fields);
+        assert_eq!(shown.field(0), Some(Val::Str("zq_ball".into())));
+        assert_eq!(shown.field(1), scale.map(Val::F32));
+    }
 }
 
 #[test]

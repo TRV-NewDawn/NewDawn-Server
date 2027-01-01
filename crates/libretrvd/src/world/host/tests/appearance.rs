@@ -403,3 +403,78 @@ fn costume_swaps_skin_and_saves() {
     let profile = f.host.player_profile(&mut f.store, SessionId(1)).unwrap();
     assert!(profile.costumes.is_empty());
 }
+
+/// A shot shows the model of the costume its player wears and owns, a secondary skin's before the
+/// costume's, and another player's none.
+#[test]
+fn worn_skins_replace_models() {
+    use crate::world::classes::CLASS_NUMBERS;
+    use crate::world::content::{Costumes, PlayerBuilder, SYNTHETIC_MARK};
+    use libretrv_content::tables::{ModelOverride, SecondarySkin, Skin, collection_type};
+
+    const SHOT: &str = "abilities/zq/shot";
+    const BOMB: &str = "abilities/zq/bomb";
+    let over = |prefab: &str, blueprint: &str| ModelOverride {
+        prefab: prefab.into(),
+        blueprint: blueprint.into(),
+        scale: Some(0.5),
+    };
+    let class = {
+        let mut f = Fixture::new();
+        let alice = f.account("Alice");
+        let _alice = f.join(1, alice, 41);
+        let profile = f.host.player_profile(&mut f.store, SessionId(1)).unwrap();
+        profile.active_class
+    };
+    let (_, stem) = (CLASS_NUMBERS.iter())
+        .find(|(number, _)| *number == class)
+        .unwrap();
+    let costume = format!("{SYNTHETIC_MARK}_{stem}_costume");
+    let synthetic = PlayerBuilder::synthetic();
+    let held = synthetic.costumes();
+    let mut skins: BTreeMap<String, Skin> = (held.skin_names())
+        .map(|name| (name.to_owned(), held.skin(name).unwrap().clone()))
+        .collect();
+    skins.get_mut(&costume).unwrap().model_overrides =
+        vec![over(SHOT, "zq_costume_shot"), over(BOMB, "zq_costume_bomb")];
+    let bomb = SecondarySkin {
+        model_overrides: vec![over(BOMB, "zq_secondary_bomb")],
+        ..SecondarySkin::default()
+    };
+    let costumes = Costumes::from_parts(skins, [("zq_bomb".into(), bomb)].into(), BTreeMap::new());
+    let players = synthetic.with_costumes(costumes);
+    let entry = Arc::new(HubEntry::synthetic_with(players, None).unwrap());
+    let mut f = Fixture::with_hub_entry(entry, None, FIRST_ID);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let _alice = f.join(1, alice, 41);
+    let _bob = f.join(2, bob, 42);
+    let shown = |f: &Fixture, player: u64, prefab: &str| {
+        let model = f.host.model_override(EntityId(player), prefab);
+        model.map(|model| (model.blueprint.to_owned(), model.scale))
+    };
+    let is = |blueprint: &str| Some((blueprint.to_owned(), Some(0.5)));
+    assert_eq!(shown(&f, 41, SHOT), None);
+
+    let member = f.host.members.get_mut(&SessionId(1)).unwrap();
+    member.costumes.insert(class, costume.clone());
+    member.secondary.insert(class, vec!["zq_bomb".into()]);
+    assert_eq!(shown(&f, 41, SHOT), None, "a costume she does not own");
+    assert_eq!(shown(&f, 41, BOMB), None, "a skin she does not own");
+
+    let member = f.host.members.get_mut(&SessionId(1)).unwrap();
+    let keys = &mut member.collected.keys;
+    keys.entry(collection_type::SKIN)
+        .or_default()
+        .insert(costume);
+    assert_eq!(shown(&f, 41, SHOT), is("zq_costume_shot"));
+    assert_eq!(shown(&f, 41, BOMB), is("zq_costume_bomb"));
+    let member = f.host.members.get_mut(&SessionId(1)).unwrap();
+    let keys = &mut member.collected.keys;
+    keys.entry(collection_type::SECONDARY_SKIN)
+        .or_default()
+        .insert("zq_bomb".into());
+    assert_eq!(shown(&f, 41, BOMB), is("zq_secondary_bomb"));
+    assert_eq!(shown(&f, 41, "abilities/zq/other"), None);
+    assert_eq!(shown(&f, 42, SHOT), None);
+    assert_eq!(shown(&f, 99, SHOT), None, "no player");
+}

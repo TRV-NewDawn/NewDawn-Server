@@ -1342,7 +1342,8 @@ impl PlayerBuilder {
 
     /// Whether `key` is a skin of kind `kind` that `profile`'s classes give
     /// ([`PlayerBuilder::class_skin`]).
-    fn class_skin_of(&self, profile: &PlayerProfile, kind: i64, key: &str) -> bool {
+    #[must_use]
+    pub fn class_skin_of(&self, profile: &PlayerProfile, kind: i64, key: &str) -> bool {
         kind == tables::collection_type::SKIN && self.class_skin(profile, key)
     }
 

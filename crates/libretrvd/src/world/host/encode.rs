@@ -9,7 +9,7 @@ use libretrv_codec::{RawMessage, revamp};
 use libretrv_content::tables::{
     Category, EffectClock, EffectDetail, FamiliarForm, FuelDef, GRAPPLE_ATTACH_COMPONENT,
     INTERACTION_REQUIREMENT_COMPONENT, NO_RIDE_COMPONENT, POLYMORPH_COMPONENT, RESIZE_COMPONENT,
-    SLOT_SWAP_COMPONENT, slot_type,
+    SLOT_SWAP_COMPONENT, collection_type, slot_type,
 };
 use libretrv_entity::{Body, UpdateBuilder, Val};
 use libretrv_world::ability_entities::{AbilityEntityView, BirthEffect, MinionView};
@@ -2934,11 +2934,36 @@ impl WorldHost {
 
     /// The model `owner`'s skin puts in place of the one the prefab `prefab` shows, when one does
     /// ([`crate::world::content::PlayerBuilder::model_override`]).
-    fn model_override(&self, owner: EntityId, prefab: &str) -> Option<protocol::Model<'_>> {
-        let owner = self.view_of(owner)?;
-        let class = self.classes.wire(owner.class)?;
-        let profile = self.shown_profile(&owner, class);
-        let found = self.entry.players().model_override(&profile, prefab)?;
+    pub(super) fn model_override(
+        &self,
+        owner: EntityId,
+        prefab: &str,
+    ) -> Option<protocol::Model<'_>> {
+        let session = self.session_of_entity(owner)?;
+        let member = self.members.get(&session)?;
+        let class = self.classes.wire(self.view_of(owner)?.class)?;
+        let players = self.entry.players();
+        // Asked for each shot and each who sees it: the skins alone, not the whole shown profile.
+        let worn = PlayerProfile::new(String::new(), class, [0.0; 3])
+            .with_progress(self.wire_progress(session));
+        let owns = |kind, name: &String| {
+            players.owns_of(&member.collected, kind, name)
+                || players.class_skin_of(&worn, kind, name)
+        };
+        let costume = (member.costumes.get(&class))
+            .filter(|name| owns(collection_type::SKIN, name))
+            .map(|name| (class, name.clone()));
+        let secondary = member.secondary.get(&class).map(|names| {
+            let owned = names
+                .iter()
+                .filter(|name| owns(collection_type::SECONDARY_SKIN, name));
+            (class, owned.cloned().collect())
+        });
+        let worn = worn.clone().with_costumes(
+            costume.into_iter().collect(),
+            secondary.into_iter().collect(),
+        );
+        let found = players.model_override(&worn, prefab)?;
         Some(protocol::Model {
             blueprint: &found.blueprint,
             scale: found.scale,
