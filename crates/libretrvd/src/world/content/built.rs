@@ -3157,11 +3157,8 @@ impl PlayerBuilder {
                         ..part.clone()
                     })
                     .collect();
-                let mut key = rig.keys().next_back().map_or(0, |key| key + 1);
-                for part in head {
-                    rig.insert(key, part);
-                    key += 1;
-                }
+                let next = rig.keys().next_back().map_or(0, |key| key + 1);
+                rig.extend((next..).zip(head));
             }
             look = Look {
                 skeleton: form.skeleton.clone(),
