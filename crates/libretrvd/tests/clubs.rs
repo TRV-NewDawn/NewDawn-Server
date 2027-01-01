@@ -811,7 +811,7 @@ async fn club_world_entered_from_window() {
         )
     };
     let refusals = [
-        (vault_world, libretrvd::protocol::WORLD_NOT_FOUND),
+        (vault_world, libretrvd::protocol::WORLD_ACCESS_DENIED),
         (closed_world, libretrvd::protocol::WORLD_BLOCKED),
     ];
     for (to, code) in refusals {

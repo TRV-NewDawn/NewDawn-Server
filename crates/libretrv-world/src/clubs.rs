@@ -3181,6 +3181,75 @@ mod tests {
         assert_eq!(logged, [(7, a.0, 0), (9, a.0, b.0)]);
     }
 
+    /// Each right over people lets a rank do what it says and nothing else, from the moment it has it.
+    #[test]
+    fn each_right_over_people_is_one_thing() {
+        let mut store = Store::open_in_memory().unwrap();
+        let operator = Actor::Admin { uid: 1, pid: 1 };
+        let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
+        let [a, b, c, d] = ["zq-a", "zq-b", "zq-c", "zq-d"].map(&mut allow);
+        let mut book = Book::new(Data::builtin().clubs().clone());
+        let (store, book) = (&mut store, &mut book);
+        ask(store, book, a, create("Zq Crew")).unwrap();
+        let club = book.clubs_of(a)[0];
+        // B an Enforcer, C a Captain below it, D a stranger.
+        for (account, to) in [(b, 5), (c, 4)] {
+            ask(store, book, a, invite(club, account)).unwrap();
+            ask(store, book, account, Command::Accept { club }).unwrap();
+            ask(store, book, a, rank(club, account, to, RankWay::Promote)).unwrap();
+        }
+        let none = Command::RankPermissions {
+            club,
+            rank: 5,
+            permissions: Vec::new(),
+            way: ListWay::Clear,
+        };
+        ask(store, book, a, none).unwrap();
+        let text = "Friday".to_owned();
+        let deeds = [
+            (Permission::Invite, invite(club, d)),
+            (Permission::Kick, Command::Kick { club, target: c }),
+            (Permission::Demote, rank(club, c, 3, RankWay::Demote)),
+            (Permission::EditMotd, Command::SetMotd { club, text }),
+            (Permission::Blocklist, Command::Block { club, target: d }),
+            (
+                Permission::EditPermissions,
+                Command::SetRankPermission {
+                    club,
+                    rank: 3,
+                    permission: 2,
+                    on: false,
+                },
+            ),
+        ];
+        let may = |book: &Book| -> Vec<Permission> {
+            let asked = deeds
+                .iter()
+                .filter(|(_, deed)| book.plan(b, deed.clone(), 1_000).is_ok());
+            asked.map(|(right, _)| *right).collect()
+        };
+        assert_eq!(may(book), []);
+        for (right, _) in &deeds {
+            let permission = right.id();
+            let grid = |on| Command::SetRankPermission {
+                club,
+                rank: 5,
+                permission,
+                on,
+            };
+            ask(store, book, a, grid(true)).unwrap();
+            assert_eq!(may(book), [*right]);
+            ask(store, book, a, grid(false)).unwrap();
+        }
+        // Another rank takes them away as well.
+        let all = Command::ResetRankPermissions { club, rank: 7 };
+        ask(store, book, a, all).unwrap();
+        ask(store, book, a, rank(club, b, 7, RankWay::Promote)).unwrap();
+        assert_eq!(may(book).len(), deeds.len());
+        ask(store, book, a, rank(club, b, 3, RankWay::Demote)).unwrap();
+        assert_eq!(may(book), []);
+    }
+
     /// An invite takes no place of the five clubs, and who doesn't want to be asked isn't.
     #[test]
     fn an_invite_is_no_club_yet() {
