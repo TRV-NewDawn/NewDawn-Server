@@ -898,25 +898,25 @@ impl WorldHost {
     /// The fixture buffs `account`'s primary club gives its player in `world` now
     /// ([`fixtures::buffs_of`]); none without a club book.
     pub(super) fn club_buffs_for(&self, account: AccountId, world: WorldId) -> Vec<Modifier> {
-        let (Some(book), Some(instance)) = (&self.clubs, self.registry.instance(world)) else {
+        let Some(book) = &self.clubs else {
             return Vec::new();
         };
-        let place = (instance.kind(), self.registry.pvp_state(world));
+        let pvp = self.registry.pvp_state(world);
         let now = self.registry.wall_ms(Instant::now());
         let book = book.read().unwrap_or_else(PoisonError::into_inner);
-        fixtures::buffs_of(&book, account, place, now)
+        fixtures::buffs_of(&book, account, pvp, now)
     }
 
     /// The fixture effects beyond buffs `account` wears in `world` now
     /// ([`fixtures::effects_of`]).
     pub(super) fn club_worn_for(&self, account: AccountId, world: WorldId) -> Vec<String> {
-        let (Some(book), Some(instance)) = (&self.clubs, self.registry.instance(world)) else {
+        let Some(book) = &self.clubs else {
             return Vec::new();
         };
-        let place = (instance.kind(), self.registry.pvp_state(world));
+        let pvp = self.registry.pvp_state(world);
         let now = self.registry.wall_ms(Instant::now());
         let book = book.read().unwrap_or_else(PoisonError::into_inner);
-        fixtures::effects_of(&book, account, place, now)
+        fixtures::effects_of(&book, account, pvp, now)
     }
 
     /// What `session`'s player wears of its club's fixtures ([`WorldHost::club_worn_for`], as

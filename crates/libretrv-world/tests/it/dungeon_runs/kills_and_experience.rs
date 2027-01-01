@@ -327,21 +327,25 @@ fn drowned_boss_drops_gem_box() {
 #[test]
 fn tuesday_kill_rolls_day_table() {
     use libretrv_content::tables::{ItemCatalog, ItemDef, LootSpec, Prefab, Prefabs};
+    use libretrv_store::{Actor, ClubChange, FixtureChange, FixturePlace, FixtureRow, NewClub};
+    use libretrv_world::clubs::Book;
     use libretrv_world::loot_tags::LootTags;
     use libretrv_world::{Act, Bonuses};
     const SHARD: &str = "item/crafting/radiantshard";
     const PLUMED: &str = "item/lootbox/event/november2023";
+    const TALISMAN: &str = "item/crafting/talisman_corgi";
     // Monday 2026-11-23, 12:00 UTC, and the Tuesday after.
     const MONDAY: i64 = 1_795_435_200_000;
     const TUESDAY: i64 = MONDAY + 86_400_000;
     let rows = "zq_day: [{items: {item/crafting/radiantshard: [1, 1]}}]\n\
-                zq_event: [{items: {item/lootbox/event/november2023: [1, 1]}}]";
+                zq_event: [{items: {item/lootbox/event/november2023: [1, 1]}}]\n\
+                LootTable_Fixture_Stable: [{items: {item/crafting/talisman_corgi: [1, 1]}}]";
     let tables = LootTags::parse(rows).unwrap();
     let event = tables.rolls("zq_event").to_vec();
     // A mob that always deals one piece.
     let prefab = Prefab {
         path: "npc/zq_digger".into(),
-        tags: vec!["zq_day".into()],
+        tags: vec!["zq_day".into(), "raredrop".into()],
         loot: Some(LootSpec {
             count: 1.0,
             floor: 0,
@@ -358,7 +362,7 @@ fn tuesday_kill_rolls_day_table() {
     let shots = content_for_shots(1.0, 3.0);
     let prefabs = shots.prefabs.iter().cloned().chain([prefab.clone()]);
     let items = (shots.items.items.iter().cloned())
-        .chain([SHARD, PLUMED].map(stack))
+        .chain([SHARD, PLUMED, TALISMAN].map(stack))
         .collect();
     let mut content = (*shots)
         .clone()
@@ -370,7 +374,8 @@ fn tuesday_kill_rolls_day_table() {
     let mut t = harness_of(Store::open_in_memory().unwrap(), Arc::new(content), kits);
     let zone = ZoneLevel::new(8).unwrap();
     let world = t.registry.fixed_tier_world(&mut t.store, zone).unwrap();
-    let seed = PlayerSeed::new(t.account("Alice"));
+    let creator = t.account("Alice");
+    let seed = PlayerSeed::new(creator);
     let joined = t.registry.join(&mut t.store, world, SessionId(1), seed);
     let alice = joined_entity(&joined.unwrap(), 1);
     let mut now = Instant::now();
@@ -403,7 +408,12 @@ fn tuesday_kill_rolls_day_table() {
                 _ => None,
             })
             .sum();
-        (got.get(SHARD).copied(), got.get(PLUMED).copied(), dealt)
+        let talismans = got.get(TALISMAN).copied();
+        (
+            got.get(SHARD).copied(),
+            got.get(PLUMED).copied().or(talismans),
+            dealt,
+        )
     };
     assert_eq!(kill(&mut t, now, MONDAY), (Some(1), None, 1));
     now += Duration::from_secs(1);
@@ -418,6 +428,45 @@ fn tuesday_kill_rolls_day_table() {
     t.registry.set_holiday_loot(event);
     now += Duration::from_secs(1);
     assert_eq!(kill(&mut t, now, MONDAY), (Some(1), Some(1), 1));
+
+    // Her primary club's Mount Menagerie adds a talisman while its rent is paid, and nothing after.
+    t.registry.set_holiday_loot(Vec::new());
+    let club = NewClub {
+        name: "Zq".into(),
+        kind: 0,
+        creator,
+        primary: true,
+        position: 0,
+        joined_at: 1_000,
+        template: 1,
+    };
+    let club = (t.store.clubs()).create(Actor::server(), &club).unwrap();
+    let club = club.club.id;
+    let stable = FixtureRow {
+        club,
+        slot: 2,
+        prefab: "placeable/fixture/stable".into(),
+        tier: 0,
+        paid_until: TUESDAY,
+        place: Some(FixturePlace {
+            kind: 2,
+            index: 0,
+            at: [0; 3],
+            turns: 0,
+            by: creator,
+        }),
+    };
+    let placed = [ClubChange::Fixture(FixtureChange::Fixture(stable))];
+    (t.store.clubs())
+        .write(Actor::server(), None, &placed)
+        .unwrap();
+    let data = t.registry.content().data.clubs().clone();
+    let book = Book::load(&mut t.store, data).unwrap();
+    (t.registry).share_clubs(Arc::new(std::sync::RwLock::new(book)));
+    now += Duration::from_secs(1);
+    assert_eq!(kill(&mut t, now, MONDAY), (Some(1), Some(1), 1));
+    now += Duration::from_secs(1);
+    assert_eq!(kill(&mut t, now, TUESDAY).1, None);
 }
 
 /// Experience by tier in a zone level 12 world, with Alice's class at level 22, which counts zone

@@ -496,65 +496,40 @@ fn owned_of(row: FixtureRow) -> Owned {
     }
 }
 
-/// The world types the buffs never reach (inst `effects/club_dmg_autoremove`'s refusal).
-pub const NO_BUFF_WORLDS: [i64; 3] = [10, 12, 17];
-
-/// The buffs `account`'s primary club gives it at `now` in a world of `kind`, PvP on or
-/// off. PvP takes them away, after the wiki's "outside Battle Arenas".
+/// The buffs `account`'s primary club gives it at `now`, in any world: recordings show them in the hub, the Geode hub, a
+/// cave, a gem world and the Shadow Tower's. PvP takes them away, after the wiki's "outside Battle Arenas".
 #[must_use]
-pub fn buffs_of(
-    book: &Book,
-    account: AccountId,
-    (kind, pvp): (libretrv_store::WorldKind, bool),
-    now: i64,
-) -> Vec<Modifier> {
-    if pvp || NO_BUFF_WORLDS.contains(&crate::converters::world_type(kind)) {
-        return Vec::new();
-    }
-    let primary = book
-        .badge(account)
-        .primary
-        .and_then(|(club, _)| book.club(club));
-    primary
-        .map(|club| club.fixtures.buffs(now))
-        .unwrap_or_default()
+pub fn buffs_of(book: &Book, account: AccountId, pvp: bool, now: i64) -> Vec<Modifier> {
+    let club = giving(book, account, pvp);
+    club.map_or_else(Vec::new, |club| club.fixtures.buffs(now))
 }
 
-/// The effects `account`'s primary club's active fixtures put on it at `now` beyond their buffs, in
-/// a world of `kind`, PvP on or off: where [`buffs_of`] gives buffs.
+/// The effects `account`'s primary club's active fixtures put on it at `now` beyond their buffs, where [`buffs_of`]
+/// gives buffs.
 #[must_use]
-pub fn effects_of(
-    book: &Book,
-    account: AccountId,
-    (kind, pvp): (libretrv_store::WorldKind, bool),
-    now: i64,
-) -> Vec<String> {
-    if pvp || NO_BUFF_WORLDS.contains(&crate::converters::world_type(kind)) {
-        return Vec::new();
-    }
-    let primary = book.badge(account).primary;
-    let club = primary.and_then(|(club, _)| book.club(club));
-    club.map(|club| club.fixtures.effects(now))
-        .unwrap_or_default()
+pub fn effects_of(book: &Book, account: AccountId, pvp: bool, now: i64) -> Vec<String> {
+    let club = giving(book, account, pvp);
+    club.map_or_else(Vec::new, |club| club.fixtures.effects(now))
+}
+
+/// The club whose fixtures serve `account`, with PvP on or off.
+fn giving(book: &Book, account: AccountId, pvp: bool) -> Option<&Club> {
+    let (club, _) = book.badge(account).primary.filter(|_| !pvp)?;
+    book.club(club)
 }
 
 /// The tables `account`'s primary club's active fixtures add at `now` to its loot from a source
-/// tagged `tags`, in a world of `kind`, PvP on or off: where [`buffs_of`] gives buffs.
+/// tagged `tags`, where [`buffs_of`] gives buffs.
 #[must_use]
 pub fn loot_tables_of(
     book: &Book,
     account: AccountId,
-    (kind, pvp): (libretrv_store::WorldKind, bool),
+    pvp: bool,
     now: i64,
     tags: &[String],
 ) -> Vec<String> {
-    if pvp || NO_BUFF_WORLDS.contains(&crate::converters::world_type(kind)) {
-        return Vec::new();
-    }
-    let primary = book.badge(account).primary;
-    let club = primary.and_then(|(club, _)| book.club(club));
-    club.map(|club| club.fixtures.loot_tables(now, tags))
-        .unwrap_or_default()
+    let club = giving(book, account, pvp);
+    club.map_or_else(Vec::new, |club| club.fixtures.loot_tables(now, tags))
 }
 
 /// The club's level as the client counts it, the record's f16: the `club/levels` row it holds,

@@ -39,9 +39,9 @@ stand: [100, 200, 300]
 # catalogs; wiki "not available"). `stats` per tier. `effects` per tier is the effect beyond stats
 # its members wear (the flask's consume listener, `abilities/fixture/flask_effect_N`: a charge back
 # on 1, 2 or 3 % of drinks, inst). `upkeep` is the generators' {types, factors}. The fixtures
-# without stats act elsewhere or not yet. The dormitory and the Rally act through the heroes, the
-# market through the stand and its merchants (data/merchants.yaml). The spotlight's beams and the
-# stable's leashes act as switches (not built).
+# without stats act elsewhere. The dormitory and the Rally act through the heroes, the market through
+# the stand and its merchants (data/merchants.yaml), the spotlight through its switch, too. The
+# stable's leash blocks hold nothing (not built).
 fixtures:
   - {prefab: placeable/fixture/vault, kind: 0, level: 1, costs: [0, 1000, 5000], rents: [0, 0, 0], blueprint: fixtures/fixture_vault, sold: false}
   - {prefab: placeable/fixture/adventure, kind: 0, level: 1, costs: [0, 2500, 10000], rents: [0, 0, 0], blueprint: fixtures/fixture_adventure, sold: false}

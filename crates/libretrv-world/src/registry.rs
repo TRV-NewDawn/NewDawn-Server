@@ -4765,13 +4765,13 @@ impl Registry {
                 .map(|(instance, entity)| instance.modifier_tables(entity, fell.tags))
                 .unwrap_or_default();
             if let Some((account, book)) = account.zip(self.clubs.as_ref()) {
-                let place = (kind, self.pvp_state(world));
+                let pvp = self.pvp_state(world);
                 let book = book
                     .read()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 let now = self.wall_ms(now);
                 let tables =
-                    crate::club_fixtures::loot_tables_of(&book, account, place, now, fell.tags);
+                    crate::club_fixtures::loot_tables_of(&book, account, pvp, now, fell.tags);
                 added.extend(tables);
             }
             let modified = tables.roll(&added, at_level, seed.rotate_left(53), &content);
