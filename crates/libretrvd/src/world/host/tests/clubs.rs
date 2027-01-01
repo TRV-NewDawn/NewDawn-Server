@@ -1297,8 +1297,9 @@ fn bought_fixture_buffs_members() {
     use crate::world::host::FixtureBlueprints;
     use crate::world::net_event::{FixtureEvent, FixtureSite};
 
-    let (mut f, [master, ..], club, world, _) = clubs_fixture();
+    let (mut f, [master, member, _], club, world, _) = clubs_fixture();
     let mut to_master = join_in(&mut f, world, MASTER, master);
+    join_in(&mut f, world, MEMBER, member);
     let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
     f.host.set_club_posts(posts);
     // A club of level 1 (part D's f16), 1,000 Clubits in its vault.
@@ -1329,13 +1330,11 @@ fn bought_fixture_buffs_members() {
     let vault = |clubs: &libretrv_world::clubs::SharedClubs| {
         clubs.read().unwrap().club(club).unwrap().fixtures.clubits
     };
-    let damage_taken = |f: &Fixture| {
-        f.host
-            .registry()
-            .stats(SessionId(MASTER))
-            .unwrap()
-            .value(11)
+    let taken_by = |f: &Fixture, session: u64| {
+        let stats = f.host.registry().stats(SessionId(session));
+        stats.unwrap().value(11)
     };
+    let damage_taken = |f: &Fixture| taken_by(f, MASTER);
     let before = damage_taken(&f);
 
     // The combat fixture merchant's armor: into the first free slot, after the Rally of Heroes
@@ -1478,6 +1477,14 @@ fn bought_fixture_buffs_members() {
     let built = armor(&mut f);
     assert_eq!((built.tier, built.paid_until), (1, end));
     assert!((damage_taken(&f) - before + 0.05).abs() < 1e-6);
+
+    // Who is kicked while online has it no more.
+    assert!((taken_by(&f, MEMBER) - before + 0.05).abs() < 1e-6);
+    let target = member;
+    ask(&mut f, master, Command::Kick { club, target });
+    let badge = f.host.club_badge(member);
+    f.host.club_badge_changed(member, &badge);
+    assert!((taken_by(&f, MEMBER) - before).abs() < 1e-6);
 }
 
 /// The heroes of [`hero_content`]: three the Rally draws and one only a Repose of Heroes does,

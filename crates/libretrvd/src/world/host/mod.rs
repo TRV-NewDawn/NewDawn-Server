@@ -3510,8 +3510,8 @@ impl WorldHost {
     }
 
     /// Sends the change of `account`'s 0x188 to `badge` (`crate::clubs`): the account's own client
-    /// gets every field and the players who see it get f0 and f1, and its `clubMembership`
-    /// objectives move to its count of clubs.
+    /// gets every field and the players who see it get f0 and f1, its `clubMembership` objectives move
+    /// to its count of clubs, and the fixtures of the primary club that it has now serve it at once.
     pub(crate) fn club_badge_changed(
         &mut self,
         account: AccountId,
@@ -3535,6 +3535,7 @@ impl WorldHost {
         self.deliver_to_mates(session, &[others], Delivery::Reliable);
         let count = i64::try_from(badge.order.len()).unwrap_or(i64::MAX);
         self.adventure_event(session, &libretrv_world::adventures::Event::Clubs { count });
+        self.give_club_buffs();
     }
 
     /// Counts a refusal the host made, by its type and variant, for the telemetry. A new
