@@ -500,9 +500,14 @@ fn vanishing_block_clears_after_touch() {
     t.registry
         .move_player_at(SessionId(1), feet, Rotation::default(), [0.0; 3], start)
         .unwrap();
-    let mut changes = Vec::new();
+    let (mut changes, mut hits) = (Vec::new(), Vec::new());
     for ms in (0..5_000).step_by(50) {
         for event in to(&t.registry.tick(start + Duration::from_millis(ms)), 1) {
+            if let WorldEvent::BlockDamaged { pos, amount, .. } = event
+                && pos == block
+            {
+                hits.push((ms, amount));
+            }
             if let WorldEvent::BlocksChanged(changed) = event
                 && changed.iter().any(|c| c.pos == block)
             {
@@ -514,6 +519,11 @@ fn vanishing_block_clears_after_touch() {
     // 3.7 s on, air keeping its value; a column built now agrees, and the store holds nothing.
     let air = Some((0, variant(before.data)));
     assert_eq!(changes, [(3_700, air)]);
+    // It wears down on the way, every 0.2 s, and its health of 200 is gone with it.
+    let times: Vec<u64> = (1..=18).map(|step| step * 200).chain([3_700]).collect();
+    assert_eq!(hits.iter().map(|hit| hit.0).collect::<Vec<_>>(), times);
+    assert!(hits.iter().all(|hit| (5..=11).contains(&hit.1)), "{hits:?}");
+    assert_eq!(hits.iter().map(|hit| hit.1).sum::<u32>(), 200);
     let instance = t.registry.instance(world).unwrap();
     let origin = column_origin(x, z);
     let blob = instance.column(origin, false).unwrap().unwrap().column;

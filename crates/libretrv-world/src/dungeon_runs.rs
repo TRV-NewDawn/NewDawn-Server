@@ -874,8 +874,8 @@ pub(crate) struct Runs {
     pub(crate) broken: Vec<(Instant, EntityId, [f32; 3])>,
     /// The traps' clock's start, the first tick's ([`crate::traps`]).
     pub(crate) epoch: Option<Instant>,
-    /// The vanishing cells a player touched, and when each goes ([`crate::traps`]).
-    pub(crate) vanishing: BTreeMap<BlockPos, Instant>,
+    /// The vanishing cells a player touched ([`crate::traps`]).
+    pub(crate) vanishing: BTreeMap<BlockPos, crate::traps::Vanishing>,
     /// The next portals of the rooms cleared, closed, and what they open to
     /// ([`crate::Registry::open_next_portals`]).
     pub(crate) opened: Vec<(crate::objects::ObjectSpec, String)>,
