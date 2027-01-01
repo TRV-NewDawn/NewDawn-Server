@@ -2708,6 +2708,7 @@ mod mob_spawns;
 mod movement;
 mod name_styles;
 mod new_start;
+mod newcomer;
 mod outboxes;
 mod paragon;
 mod patron;

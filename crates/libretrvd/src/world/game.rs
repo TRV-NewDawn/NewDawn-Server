@@ -2677,6 +2677,16 @@ async fn social_event(
         return Ok(());
     };
     let (shared, login, entity) = (player.shared, &player.login, player.entity.0);
+    let played_before = &libretrv_world::golden_thread::ThreadData::builtin()
+        .skip
+        .name;
+    if event.event_name == net_event::JOIN_PLAYER && other == *played_before {
+        let session = player.session;
+        let yes = params.get(1).and_then(net_event::Param::as_i64) != Some(0);
+        _ = (player.instance.host)
+            .post_world(move |store, world| world.played_before(store, session, yes));
+        return Ok(());
+    }
     let answer = if event.event_name == net_event::INVITE_PLAYER {
         crate::friends::invite(shared, login, entity, player.instance, &other).await
     } else {

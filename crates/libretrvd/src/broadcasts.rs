@@ -46,6 +46,9 @@ pub(crate) enum Shout {
     },
     /// A system line for the chat admins and moderators online alone.
     Admins(String),
+    /// The question whether `account` has played before, in its own client alone
+    /// (`crate::world::host::WorldHost::ask_played_before`).
+    PlayedBefore { account: AccountId },
     /// No line: a referral of `inviter`'s counted, which its world host tells it
     /// (`crate::world::host::WorldHost::referral_counted`).
     Referred { inviter: AccountId },
@@ -124,6 +127,12 @@ pub(crate) fn tell(shared: &Shared, shout: &Shout) -> u32 {
         crate::moderation::tell_admins(shared, text);
         return 0;
     }
+    if let Shout::PlayedBefore { account } = *shout {
+        let session = shared.registry.in_world(account);
+        let asked =
+            session.is_some_and(|session| session.post_line(protocol::played_before(session.id)));
+        return u32::from(asked);
+    }
     if let Shout::Referred { inviter } = *shout {
         let posted = (shared.host_of(inviter))
             .post_world(move |store, host| host.referral_counted(store, inviter));
@@ -198,6 +207,6 @@ fn line(session: &Session, shout: &Shout) -> Option<libretrv_codec::RawMessage> 
             (key, *colour),
             args,
         )),
-        Shout::Admins(_) | Shout::Referred { .. } => None,
+        Shout::Admins(_) | Shout::PlayedBefore { .. } | Shout::Referred { .. } => None,
     }
 }

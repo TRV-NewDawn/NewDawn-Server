@@ -36,6 +36,16 @@ start: golden_thread_adventureworld_hub
 # tutorial). A tutorial world's assignment asks for an account whose thread lacks it.
 tutorial_done: golden_thread_adventureworld_hub
 
+# What a new account is asked once it has picked its class (world.tutorial_skip), and its yes skips the tutorial. It is
+# put as an invitation to another player's world, the one box the server can open with words of its own. OpenTRV says
+# "You were invited to join {name}!" over JOIN and STAY, and `name` makes a sentence of that. `question` goes along for
+# a client that shows it in place of the invitation, over Yes and No. `told` is the chat line after a yes.
+skip:
+  name: the Hub! Have you played Trove before? Then skip the tutorial
+  question: Have you played Trove before? Yes takes you to the Hub with all that the tutorial gives.
+  told: "You skipped the tutorial and have all it gives: the horse, the minecart, the fishing pole, some gear, Origin
+    Portal Potions and badges. Qubesly in the Hub has quests for you."
+
 # When an account given a thread whole (an account older than the thread, or an admin's `done`)
 # counts its steps done, Unix ms (2026-10-26, the recall objective's mark, so that its entity
 # is the same at every build).

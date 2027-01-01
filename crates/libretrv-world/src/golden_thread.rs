@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use libretrv_content::tables::Activities;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::adventures::{Adventurer, Held};
 
@@ -28,6 +28,8 @@ pub struct ThreadData {
     pub start: String,
     /// The step whose completion ends the tutorial.
     pub tutorial_done: String,
+    /// What a new account is asked, whose yes skips the tutorial.
+    pub skip: Skip,
     /// When a thread given whole counts its steps done, Unix ms.
     pub done_ms: i64,
     /// Class experience per step before `xp.slowdown`.
@@ -47,6 +49,30 @@ pub struct ThreadData {
     /// Objectives held once a cycle.
     #[serde(default)]
     pub cyclic: Vec<Cyclic>,
+}
+
+/// The question whose yes skips the tutorial, put as an invitation to another player's world.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Skip {
+    /// The name the invitation comes from, which the yes brings back.
+    pub name: String,
+    /// The question by itself.
+    pub question: String,
+    /// The chat line after a yes.
+    pub told: String,
+}
+
+/// What a new account answered to [`Skip`], kept in its record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayedBefore {
+    /// It plays the tutorial.
+    No,
+    /// Its tutorial's steps are being completed for it.
+    Yes,
+    /// They are all completed and paid.
+    Skipped,
 }
 
 /// A row of `made_threads`.
@@ -336,6 +362,34 @@ impl Adventurer {
         self.completed
             .keys()
             .any(|done| done.eq_ignore_ascii_case(id))
+    }
+
+    /// Whether the tutorial is still before it: it did not complete `data`'s `tutorial_done` step.
+    /// Who skips the tutorial has only that step left, the hub's arrival, so its tutorial is over.
+    #[must_use]
+    pub fn tutorial_pending(&self, data: &ThreadData) -> bool {
+        let skips = match self.played_before {
+            Some(PlayedBefore::Yes) => true,
+            // Not when an admin put it back to an earlier step.
+            Some(PlayedBefore::Skipped) => self.get(&data.tutorial_done).is_some(),
+            Some(PlayedBefore::No) | None => false,
+        };
+        !skips && !self.reached(&data.tutorial_done)
+    }
+
+    /// The step a yes to [`Skip`] completes next: the one held of the tracked thread before
+    /// `tutorial_done`, then one of the hidden threads the tutorial completes. `None` once only the
+    /// hub's arrival is left.
+    #[must_use]
+    pub fn step_to_skip(&self, book: &Activities, data: &ThreadData) -> Option<String> {
+        let threads = std::iter::once(&data.tracked).chain(&data.hidden);
+        let steps = threads.filter_map(|thread| book.threads.get(thread));
+        let mut steps = steps.flat_map(|steps| {
+            let last = |step: &&String| !step.eq_ignore_ascii_case(&data.tutorial_done);
+            steps.iter().take_while(last)
+        });
+        let held = |step: &&String| self.get(step).is_some_and(|held| !held.done);
+        steps.find(held).cloned()
     }
 
     /// Holds the step `id` at `now` from no giver, with no end, by the one rule of every hold

@@ -604,6 +604,7 @@ pub fn load_hub_entry(
     let entry = if config.world.new_account_start {
         let mut start = NewStart::builtin().clone();
         start.tutorial = config.world.tutorial;
+        start.tutorial_skip = config.world.tutorial_skip;
         start.cornerstone = match config.world.starter_cornerstone.as_deref() {
             Some(path) => Some(starter_cornerstone(path, content)?),
             None if config.world.content == ContentSource::Placeholder => None,

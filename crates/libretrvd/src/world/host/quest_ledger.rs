@@ -14,7 +14,7 @@ use libretrv_world::SessionId;
 use libretrv_world::adventures::{
     Adventurer, AdventuresData, Completion, Event, Held, Raised, Refusal, goal,
 };
-use libretrv_world::golden_thread::ThreadData;
+use libretrv_world::golden_thread::{PlayedBefore, ThreadData};
 use serde::Deserialize;
 use tracing::{info, warn};
 
@@ -475,7 +475,15 @@ impl WorldHost {
         else {
             return false;
         };
-        let Some(done) = self.with_record(session, |record| record.complete(book, id, now)) else {
+        let played = self.plays_tutorial(session, id);
+        let done = self.with_record(session, |record| {
+            let done = record.complete(book, id, now);
+            if done.is_some() && played {
+                record.played_before = Some(PlayedBefore::No);
+            }
+            done
+        });
+        let Some(done) = done else {
             return false;
         };
         let Some(done) = done else {
@@ -499,7 +507,11 @@ impl WorldHost {
         // (expertise_fluxion_03's dragon coins in expertise_fluxion_04's state).
         self.drain(session);
         let (told, telling) = self.told_now(session, Some(&done));
-        let mut frame = vec![objectives::completed_event(own, &done.id)];
+        // The steps skipped at once are not celebrated one by one.
+        let mut frame = match self.skips_tutorial(session) {
+            true => Vec::new(),
+            false => vec![objectives::completed_event(own, &done.id)],
+        };
         let mut run = UpdateBuilder::new();
         if let Some(delta) = told.completion {
             run.push_raw(OBJECTIVES_COMPONENT, delta);
@@ -523,6 +535,7 @@ impl WorldHost {
             category: done.category,
         };
         self.adventure_event(session, &event);
+        self.ask_played_before(store, session);
         true
     }
 

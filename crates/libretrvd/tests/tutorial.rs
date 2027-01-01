@@ -7,9 +7,14 @@ mod support;
 use std::sync::Arc;
 
 use libretrv_client::{ClientConfig, Event, TestIdentity};
+use libretrv_codec::generated::exe_103_457 as wire;
+use libretrv_codec::{Message, RawField, RawMessage, Secret};
+use libretrv_content::tables::{Activities, Activity, Objective};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
 use libretrv_store::{Actor, Store};
 use libretrv_world::new_start::NewStart;
+use libretrvd::protocol;
+use libretrvd::world::net_event::Param;
 
 use support::e2e::{client_config, config_for, login_with};
 use support::web::post;
@@ -19,7 +24,7 @@ use support::*;
 /// `world.new_account_start` and `world.tutorial` make it.
 fn tutorial_entry() -> Arc<libretrvd::HubEntry> {
     let mut start = NewStart::builtin().clone();
-    start.tutorial = true;
+    (start.tutorial, start.tutorial_skip) = (true, true);
     let items = &libretrvd::world::tables::placeholder().items;
     let entry = libretrvd::HubEntry::synthetic(None).unwrap();
     Arc::new(entry.with_new_start(start, items))
@@ -133,6 +138,107 @@ async fn leaves_tutorial_with_class() {
     let left = player.wait_for_event(TIMEOUT, answer).await.unwrap();
     assert!(matches!(left, Event::WorldTransfer { .. }), "{left:?}");
     player.close().await;
+}
+
+/// The placeholder content with a golden thread of a ride, the hub's arrival and a talk.
+fn short_tutorial() -> Arc<libretrv_world::WorldContent> {
+    let step = |id: &str, kind: &str, world: Option<&str>| Activity {
+        id: format!("golden_thread_{id}"),
+        category: 1,
+        objective: Objective {
+            kind: kind.to_owned(),
+            count: 1,
+            world: world.map(str::to_owned),
+            ..Objective::default()
+        },
+        ..Activity::default()
+    };
+    let steps = [
+        step("adventureworld_mount", "mounttype", None),
+        step("adventureworld_hub", "requestWorld", Some("Hub")),
+        step("00_interact", "interacted", None),
+    ];
+    let mut book = Activities::default();
+    let order = steps.iter().map(|step| step.id.clone()).collect();
+    book.threads.insert("golden_thread".to_owned(), order);
+    for step in steps {
+        book.by_id.insert(step.id.clone(), step);
+    }
+    let mut content = Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    content.activities = Arc::new(book);
+    Arc::new(content)
+}
+
+/// The question whether it has played before reaches a new account's OpenTRV as an invitation, and
+/// the invitation's JOIN takes it to the hub.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_yes_to_played_before_leads_to_the_hub() {
+    let newcomer = 900_000_000_000_906;
+    let harness = Harness::start_with(Options {
+        content: Some(tutorial_entry()),
+        world_content: Some(short_tutorial()),
+        ..Options::default()
+    })
+    .await;
+    harness.allow_unnamed(newcomer).await;
+    let email = "newbie@example.invalid";
+    let login = as_login_naming(&harness, newcomer, email, Some("Newbie")).await;
+    let Ok(mut login) = login else {
+        panic!("login refused");
+    };
+    let at = ([127, 0, 0, 1], login.assignment.port).into();
+    let Ok(world) = world_login_flow(at, newcomer, email, login.resp1, 1).await else {
+        panic!("world login refused");
+    };
+    let map = mapdata_flow(at, newcomer, 1, world.login_finished).await;
+    assert!(map.is_ok());
+    let mut world = world.conn;
+    // Field 1 is OpenTRV's own.
+    let draws = wire::WorldChannelJoin2 {
+        draw_distance: 192,
+        unknown_fields: vec![RawField::uint(1, 1)],
+    };
+    let channel = wire::WorldChannelJoin {
+        channel_id: Some(login.assignment.world_id),
+        unknown_fields: Vec::new(),
+    };
+    world.send(&channel.to_raw()).await;
+    world.send(&draws.to_raw()).await;
+    world
+        .send(&RawMessage::empty(wire::WorldReady::TYPE_ID))
+        .await;
+    let loaded = until(&mut world, wire::WorldLocalPlayerLoaded::TYPE_ID).await;
+    let entity = libretrvd::reading::parse_local_player_loaded(&loaded).unwrap();
+    let moves = movement_update(entity, [0.5, 90.0, 0.5], 1.0);
+    world.send(&moves).await;
+
+    let asked = login.conn.expect(wire::NetNm::TYPE_ID).await;
+    let asked = wire::NetNm::from_raw(&asked).unwrap().inner().unwrap();
+    let wire::NetNmInner::WorldInvite(invite) = asked else {
+        panic!("not an invitation");
+    };
+    let text = |text: Option<Secret<String>>| text.unwrap().expose().clone();
+    let question = text(invite.unknown_3);
+    assert!(
+        question.starts_with("Have you played Trove before?"),
+        "{question}"
+    );
+    let join = [Param::text(text(invite.inviter_name))];
+    let join = protocol::net_event_message(entity, "JoinPlayer", &join, 376);
+    world.send(&join).await;
+    let transfer = until(&mut world, wire::WorldTransfer::TYPE_ID).await;
+    let to = transfer.field(4).and_then(|kind| kind.value.as_int());
+    assert_eq!(to, Some(10), "the hub");
+}
+
+/// The next message of the type `type_id` on `conn`, others skipped.
+async fn until(conn: &mut Client, type_id: u32) -> RawMessage {
+    loop {
+        let message = conn.next().await;
+        if message.type_id == type_id {
+            return message;
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -112,6 +112,11 @@ world:
   # new_account_start and world.dungeon_archive, whose spawn pads stand the start village, Sebastian
   # and the highlands outposts: trvd refuses to start without either.
   # tutorial: false
+  # With the tutorial, a new account that has picked its class is asked "Have you played Trove
+  # before?". A yes takes it to the hub at once, with everything the tutorial's steps pay, the horse,
+  # the minecart, the fishing pole and a piece or two of gear; a no changes nothing. Players with
+  # OpenTRV are asked, at each login until they answer. false asks nobody.
+  # tutorial_skip: true
   # A cornerstone file a new account's slot 0 holds from its start, so that its first claim
   # raises it: a trv-cornerstone/1 file, the format the admin cornerstone import reads. Absent,
   # it holds the starter hut of `assets`; without that it starts empty.

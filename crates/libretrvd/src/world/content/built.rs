@@ -1311,6 +1311,13 @@ impl PlayerBuilder {
         self.stand_ins.contains(&(kind, key.to_owned()))
     }
 
+    /// Trvd's stand-ins for what the tutorial gives ([`PlayerBuilder::is_stand_in`]), each its kind
+    /// and key.
+    #[must_use]
+    pub fn stand_ins(&self) -> Vec<(i64, String)> {
+        self.stand_ins.iter().cloned().collect()
+    }
+
     /// Whether `profile`'s player owns the collectable of kind `kind` keyed `key`, as the builder
     /// spells it: the one ownership test.
     #[must_use]

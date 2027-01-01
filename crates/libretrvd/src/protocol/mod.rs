@@ -244,8 +244,8 @@ pub(crate) use social::{
     FRIEND_IGNORED, FRIEND_NO_SUCH_PLAYER, FRIEND_PENDING, FRIEND_RELATIONSHIP_EXISTS, FRIEND_SELF,
     FRIEND_TARGET_DND, JOIN_COOLDOWN, JOIN_DND, JOIN_NOT_INVITED, JOIN_TUTORIAL, SOCIAL_DECLINED,
     SOCIAL_FRIEND, SOCIAL_IGNORED, SOCIAL_INCOMING, SOCIAL_OUTGOING, SOCIAL_REMOVED, SocialView,
-    Whereabouts, friend_error, invite_sent, request_denied, social_entry, social_list,
-    world_invite, world_join_result,
+    Whereabouts, friend_error, invite_sent, played_before, request_denied, social_entry,
+    social_list, world_invite, world_join_result,
 };
 pub use star_bar::{
     STAR_BAR_COMPONENT, STAR_BAR_FILLS, STAR_BAR_GOAL, StarBarShown, star_bar_body,

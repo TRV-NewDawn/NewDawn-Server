@@ -177,7 +177,7 @@ impl WorldHost {
         self.shout(Shout::Admins(text));
     }
 
-    fn shout(&self, shout: Shout) {
+    pub(super) fn shout(&self, shout: Shout) {
         if let Some(shouts) = &self.shouts {
             shouts.shout(shout);
         }

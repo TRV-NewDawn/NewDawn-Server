@@ -4873,6 +4873,26 @@ impl Registry {
         (pieces, raised.collect())
     }
 
+    /// The pieces the chest of a tutorial world's lair would deal `session`'s player, drawn as one
+    /// that breaks draws them (`drop_each`).
+    pub fn tutorial_gear(&mut self, session: SessionId) -> Vec<ItemStack> {
+        let content = Arc::clone(&self.content);
+        let biome = crate::worlds::Biome::Highlands;
+        let chest = crate::dungeon_runs::Prop::Chest(biome, crate::dungeons::KitClass::Lair);
+        let chest = content.prefabs.get(content.data.prop_prefab(chest));
+        let loot = chest.and_then(|chest| chest.loot);
+        let at = crate::drops::PiecesAt {
+            kind: libretrv_store::WorldKind::Tutorial,
+            level: 0,
+            floor: loot.map_or(0, |loot| loot.floor),
+            biome: Some(biome),
+        };
+        let wearer = self.wearer(session).ok();
+        let seed = self.dice.roll();
+        self.deal_pieces((session, wearer.as_ref()), loot, at, seed)
+            .0
+    }
+
     /// Settles the mobs that died in `world` since the last call, each once. Each is settled for
     /// its killer wherever the killer is. It is also settled for the players in play within its
     /// prefab's 0x4E f19 (`near.reach` in loot.yaml for a prefab with none). Those go nearest

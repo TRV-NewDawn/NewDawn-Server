@@ -157,6 +157,25 @@ pub(crate) fn world_invite(
     )
 }
 
+/// "Have you played Trove before?" as a [`world_invite`] from nobody, f0 0: of the boxes the server
+/// opens, this one alone shows words of its own (data/golden_thread.yaml `skip`). JOIN comes back as
+/// `JoinPlayer (name)`, STAY not at all. A client that asks f3 in place of it, which the original's
+/// has no use for, says no with `JoinPlayer (name, 0)`.
+#[must_use]
+pub(crate) fn played_before(connection: u64) -> RawMessage {
+    let skip = &libretrv_world::golden_thread::ThreadData::builtin().skip;
+    net_nm(
+        connection,
+        wire::WorldInvite {
+            inviter: Some(0),
+            inviter_name: Some(Secret::new(skip.name.clone())),
+            world_name: Some(Secret::new("$Hub".to_owned())),
+            unknown_3: Some(Secret::new(skip.question.clone())),
+            ..wire::WorldInvite::default()
+        },
+    )
+}
+
 /// `WORLD_JOIN_RESULT {0: code, 3: seconds}` (`FUN_1402568e0`); `seconds` only for
 /// [`JOIN_COOLDOWN`].
 #[must_use]

@@ -79,6 +79,9 @@ pub struct NewStart {
     /// for the others until it runs (trvd's `world.tutorial`: the starter mount, magrider and
     /// fishing pole). False in data/new_account.yaml's.
     pub tutorial: bool,
+    /// Whether they are asked there if they have played before, which skips it (trvd's
+    /// `world.tutorial_skip`). False in data/new_account.yaml's.
+    pub tutorial_skip: bool,
     /// The build slot [`STARTER_SLOT`] of an account on the start holds from its fresh seed, as
     /// its first revision (trvd's `world.starter_cornerstone`, seen a starter hut): its
     /// first claim raises it. None in data/new_account.yaml's.
@@ -185,6 +188,7 @@ impl NewStart {
                 })
                 .collect(),
             tutorial: false,
+            tutorial_skip: false,
             cornerstone: None,
         };
         let laid = start.lay_out(Inventory::new(), start.bag);

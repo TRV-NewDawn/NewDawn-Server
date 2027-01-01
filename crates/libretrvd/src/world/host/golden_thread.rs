@@ -11,7 +11,7 @@ use serde::Deserialize;
 use libretrv_content::tables::{Objective, ObjectiveChange, profession};
 use libretrv_store::{AccountId, Actor, Store, WorldKind};
 use libretrv_world::adventures::{Adventurer, Event};
-use libretrv_world::golden_thread::{ThreadData, ThreadStart};
+use libretrv_world::golden_thread::{PlayedBefore, ThreadData, ThreadStart};
 use libretrv_world::{EntityId, SessionId};
 use tracing::{debug, info, warn};
 
@@ -28,9 +28,10 @@ pub(crate) fn new_start(store: &mut Store, account: AccountId) -> bool {
     libretrv_world::new_start::is_new_start(store, account).unwrap_or(false)
 }
 
-/// Whether `account`'s tutorial is pending: it has not completed data/golden_thread.yaml's
-/// `tutorial_done` step (the hub's arrival), and, before its first join gave it the thread, it is
-/// a new-start account ([`new_start`]); an account older than the thread never is.
+/// Whether `account`'s tutorial is pending ([`Adventurer::tutorial_pending`]): it has not completed
+/// data/golden_thread.yaml's `tutorial_done` step (the hub's arrival) nor skipped to it, and,
+/// before its first join gave it the thread, it is a new-start account ([`new_start`]); an account
+/// older than the thread never is.
 pub(crate) fn tutorial_pending(store: &mut Store, account: AccountId) -> bool {
     let data = ThreadData::builtin();
     let record = store
@@ -40,7 +41,7 @@ pub(crate) fn tutorial_pending(store: &mut Store, account: AccountId) -> bool {
         .flatten();
     let record = record.and_then(|value| Adventurer::deserialize(value).ok());
     match record.filter(|record| record.has_thread(&data.tracked)) {
-        Some(record) => !record.reached(&data.tutorial_done),
+        Some(record) => record.tutorial_pending(data),
         None => new_start(store, account),
     }
 }
@@ -836,7 +837,7 @@ impl WorldHost {
             steps: steps.len(),
             tutorial_pending: match &live {
                 Some(adventurer) if adventurer.has_thread(thread) => {
-                    !adventurer.reached(&ThreadData::builtin().tutorial_done)
+                    adventurer.tutorial_pending(ThreadData::builtin())
                 }
                 _ => tutorial_pending(store, account),
             },
@@ -879,14 +880,19 @@ impl WorldHost {
         };
         let standing = self.standing_of(store, account);
         let tracked = (thread, data.tracked.as_str());
+        let restart = |record: &mut Adventurer| {
+            // The steps an admin sets are played, not skipped.
+            if record.played_before == Some(PlayedBefore::Yes) {
+                record.played_before = Some(PlayedBefore::Skipped);
+            }
+            record.give_thread(&book, tracked, start, now, &|o| standing.of(o));
+        };
         let live = self.session_of_account(account);
         let live = live.filter(|&session| self.quest_record(session).is_some());
         if let Some(session) = live {
             // The live record, as one change: told, then a world step its world meets completed.
             self.quest_change(store, session, true, |host, _| {
-                host.with_record(session, |record| {
-                    record.give_thread(&book, tracked, start, now, &|o| standing.of(o));
-                });
+                host.with_record(session, restart);
                 host.tell_quests(session);
                 host.world_entered(session);
             });
@@ -894,7 +900,7 @@ impl WorldHost {
             let mut record = self
                 .read_extra::<Adventurer>(store, account, ADVENTURES_KEY)
                 .ok_or(GoldenThreadRefusal::NoRecord)?;
-            record.give_thread(&book, tracked, start, now, &|o| standing.of(o));
+            restart(&mut record);
             if self
                 .store_extra(store, account, ADVENTURES_KEY, &record)
                 .is_err()

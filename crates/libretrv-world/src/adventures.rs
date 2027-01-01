@@ -395,6 +395,10 @@ pub struct Adventurer {
     /// key: the store refused both, and the record carries them until the window takes them
     /// (a payment never holds a step).
     pub owed: Vec<String>,
+    /// What it answered when asked whether it has played before, and how far its skipped tutorial
+    /// is; `None` until it answers. Kept here so that it is written with what a skipped step pays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub played_before: Option<crate::golden_thread::PlayedBefore>,
 }
 
 /// Why an accept was refused; [`Refusal::code`] the client's.

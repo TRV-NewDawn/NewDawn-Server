@@ -604,6 +604,21 @@ impl WorldHost {
         }
     }
 
+    /// Gives `session`'s player those of `collectables` (each `KCollectionType` and key) it lacks, as
+    /// a craft's are given.
+    pub(super) fn give_collectables(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        collectables: Vec<(i64, String)>,
+    ) {
+        let granted = Granted {
+            collectables,
+            ..Granted::default()
+        };
+        self.unlock(store, session, &granted);
+    }
+
     /// Gives `session`'s player what of `granted` it lacks. The store keeps it and its own
     /// entity shows it in place. Each recipe new to it gives its mastery. A collectable new to
     /// it, kept as its row with what it brings ([`WorldHost::collect`]), adds its stats and

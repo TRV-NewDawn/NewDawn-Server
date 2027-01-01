@@ -561,6 +561,11 @@ pub struct WorldConfig {
     /// player owns.
     #[serde(default)]
     pub tutorial: bool,
+    /// With `tutorial`, a new account that has picked its class is asked whether it has played
+    /// before. A yes takes it to the hub with what the tutorial's steps and its world give
+    /// (data/golden_thread.yaml `skip`). On by default.
+    #[serde(default = "default_on")]
+    pub tutorial_skip: bool,
     /// A cornerstone file (`trv-cornerstone/1`) for every slot nobody has built in, and for a
     /// cleared one. Without it, the starter hut of `assets`, or none.
     #[serde(default)]
