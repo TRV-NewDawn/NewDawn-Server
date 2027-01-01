@@ -1344,8 +1344,8 @@ pub mod lines {
     pub const GRANTED: &str = "$ClubZone_AddRankPermissions_Success";
     /// The grid took a permission from a rank: "Club rank no longer has access to {0}.".
     pub const TAKEN: &str = "$ClubZone_RemoveRankPermissions_Success";
-    /// A rank's permissions reset: "Permissions for club rank {0} have been reset", the rank's key
-    /// ([`super::Rank::key`]).
+    /// A rank's permissions reset: "Permissions for club rank {0} have been reset", the club's name
+    /// for the rank or the rank's key ([`super::Rank::key`]).
     pub const RESET: &str = "$ClubZone_ResetRank_Success";
     /// A zone's level set: its text is "{0}" alone, the level's word as sent (2).
     pub const LEVEL_SET: &str = "$SlashCommand_ZoneRestrict_PrivilegeLevelSet";
@@ -2407,7 +2407,9 @@ impl Book {
                     };
                     plan.rank_event(club, event);
                 }
-                plan.lines.push(lines::Line::with(lines::RESET, rank.key()));
+                let called = found.ranks[usize::from(rank.get())].name.clone();
+                let called = called.unwrap_or_else(|| rank.key());
+                plan.lines.push(lines::Line::with(lines::RESET, called));
             }
             Command::RankPermissions {
                 club,
@@ -3301,6 +3303,9 @@ mod tests {
             name: Some("Moderator".to_owned()),
         };
         assert!(ask(store, book, b, called(6)).is_ok());
+        let (club, rank) = (clubs[5], 6);
+        let reset = ask(store, book, b, Command::ResetRankPermissions { club, rank }).unwrap();
+        assert_eq!(reset.lines[0].args, ["Moderator"]);
         let invited = ask(store, book, b, called(Rank::INVITED.get()));
         assert_eq!(invited, Err(ClubRefusal::BadRank));
     }
