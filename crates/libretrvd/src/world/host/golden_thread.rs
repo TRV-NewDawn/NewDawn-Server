@@ -465,11 +465,14 @@ impl WorldHost {
     }
 
     /// `session`'s player came to the hub with its tutorial pending: the steps before the hub's
-    /// count done, so that its arrival ends the tutorial however it left.
-    pub(super) fn tutorial_left(&mut self, session: SessionId) {
+    /// count done, so that its arrival ends the tutorial however it left. Not while it may
+    /// still say that it skips the tutorial: a yes pays those steps.
+    pub(super) fn tutorial_left(&mut self, store: &mut Store, session: SessionId) {
         let world = self.registry.world_of(session);
         let world = world.and_then(|world| self.registry.instance(world));
-        if world.is_none_or(|world| world.kind() != WorldKind::Hub) {
+        if world.is_none_or(|world| world.kind() != WorldKind::Hub)
+            || self.may_answer(store, session)
+        {
             return;
         }
         let data = ThreadData::builtin();

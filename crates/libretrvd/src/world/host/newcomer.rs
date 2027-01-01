@@ -34,6 +34,15 @@ impl WorldHost {
         self.played_before_of(session) == Some(PlayedBefore::Yes)
     }
 
+    /// Whether `session`'s player was asked whether it skips the tutorial and may still answer: its
+    /// client keeps the question over a walk to the hub.
+    pub(super) fn may_answer(&self, store: &mut Store, session: SessionId) -> bool {
+        let asked = |record: &Adventurer| record.played_asked;
+        self.quest_record(session).is_some_and(asked)
+            && self.played_before_of(session).is_none()
+            && self.may_skip(store, session)
+    }
+
     /// Whether `session`'s player completes the step `id` of the guide by play although it was
     /// asked: its no.
     pub(super) fn plays_tutorial(&self, session: SessionId, id: &str) -> bool {
@@ -85,6 +94,9 @@ impl WorldHost {
             member.played_asked = true;
             let account = member.account;
             self.shout(Shout::PlayedBefore { account });
+            self.quest_change(store, session, true, |host, _| {
+                host.with_record(session, |record| record.played_asked = true);
+            });
         }
     }
 
@@ -116,6 +128,10 @@ impl WorldHost {
                     record.played_before = Some(PlayedBefore::No);
                 })
             });
+            self.tutorial_left(store, session);
+            if self.world_kind_of(session) == Some(WorldKind::Hub) {
+                self.world_entered(session);
+            }
             return;
         }
         self.count_act(session, "tutorial_skipped", 1);

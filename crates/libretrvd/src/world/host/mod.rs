@@ -4765,7 +4765,7 @@ impl WorldHost {
             Err(error) => trace!(session = %session, %error, "loaded, but in no world"),
         }
         self.newcomer_loaded(store, session);
-        self.tutorial_left(session);
+        self.tutorial_left(store, session);
         self.world_entered(session);
         self.tell_stores(session);
         self.tell_givers(session);

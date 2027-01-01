@@ -328,6 +328,20 @@ fn a_yes_counts_in_the_hub() {
     assert_eq!(village.holds(2), [5, 3]);
 }
 
+/// A no from the hub ends the tutorial that was left early, and pays nothing of it.
+#[test]
+fn a_no_in_the_hub_ends_the_tutorial() {
+    let mut village = Village::small(true);
+    let alice = village.newcomer(1, "Alice");
+    village.leaves(1);
+    village.joins(2, alice, village.hub);
+    assert_eq!(village.record(2).tracked, TALK);
+    village.answers(2, false);
+    village.f.host.follow_adventures(&mut village.f.store);
+    assert_eq!(village.record(2).tracked, QUBESLY);
+    assert_eq!(village.holds(2), [0, 0]);
+}
+
 /// A client that tells a no is not asked again, and the original's client is never asked.
 #[test]
 fn a_told_no_is_kept() {

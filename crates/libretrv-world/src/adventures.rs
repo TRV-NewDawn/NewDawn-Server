@@ -399,6 +399,9 @@ pub struct Adventurer {
     /// is; `None` until it answers. Kept here so that it is written with what a skipped step pays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub played_before: Option<crate::golden_thread::PlayedBefore>,
+    /// Whether it was asked: the question stays on its screen over a walk to another world.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub played_asked: bool,
 }
 
 /// Why an accept was refused; [`Refusal::code`] the client's.
