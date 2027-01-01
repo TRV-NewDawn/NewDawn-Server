@@ -1552,12 +1552,14 @@ pub(crate) fn admits(shared: &Shared, session: &Session, club: ClubId) -> Result
 }
 
 /// The `NM_WORLD_INFO` code a club world's entry is refused with: 8 `$WorldAccessDenied_Blocked`
-/// for a blocked player, 1 `$WorldFullError` for a full world (the client's table,
-/// `FUN_1404406a0`), else 5 `$WorldNotFound`, as before visitors came in.
+/// for a blocked player, 1 `$WorldFullError` for a full world, 2 `$WorldAccessDenied` for the
+/// vault of a club the player isn't in (the client's table, `FUN_1404406a0`), else 5
+/// `$WorldNotFound`.
 pub(crate) fn entry_code(refusal: ClubRefusal) -> i32 {
     match refusal {
         ClubRefusal::Blocked => protocol::WORLD_BLOCKED,
         ClubRefusal::WorldFull => protocol::WORLD_FULL,
+        ClubRefusal::NotMember => protocol::WORLD_ACCESS_DENIED,
         _ => protocol::WORLD_NOT_FOUND,
     }
 }
