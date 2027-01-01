@@ -280,6 +280,68 @@ fn arrivals_stand_over_what_is_built() {
     assert_eq!(feet(&f, MASTER), over);
 }
 
+/// A bomb wears a club's ground only where its thrower's rank holds Bomb and the zone may be
+/// damaged.
+#[test]
+fn bombs_wear_what_they_may() {
+    use libretrv_world::abilities::AbilityInput;
+    use libretrv_world::ability_entities::ShotHit;
+
+    use super::delve_rules::{BOMB, bomb_chain, content};
+
+    let Some(chain) = bomb_chain() else { return };
+    let made = clubs_fixture_over(content(Some(&chain)));
+    let (mut f, [master, member, _], club, world, _) = made;
+    join_in(&mut f, world, MASTER, master);
+    join_in(&mut f, world, MEMBER, member);
+    let mut at = Instant::now();
+    // How many blocks the player's bomb at its feet wears.
+    let mut throw = |f: &mut Fixture, session: u64, counter: i64| {
+        let path = BOMB.to_owned();
+        let begin = AbilityInput::Begin {
+            item: 9_000,
+            counter,
+            path: path.clone(),
+            hit: ShotHit::Full,
+        };
+        let aim = AbilityInput::Throw {
+            item: 9_000,
+            counter,
+            direction: [0.5, -1.0, 0.0],
+            container: 0,
+        };
+        let end = AbilityInput::End {
+            counter,
+            path,
+            until: None,
+        };
+        let mut events = Vec::new();
+        for input in [begin, aim, end] {
+            events.extend((f.host.registry).ability_input(SessionId(session), input, at));
+        }
+        for _ in 0..50 {
+            at += Duration::from_millis(40);
+            events.extend(f.host.registry.tick(at));
+        }
+        at += Duration::from_secs(60);
+        let worn = |out: &&Outgoing| matches!(out.event, WorldEvent::BlockDamaged { .. });
+        events.iter().filter(worn).count()
+    };
+    assert_eq!(throw(&mut f, MEMBER, 1), 0);
+    assert!(throw(&mut f, MASTER, 2) > 0);
+    let (at, _) = beside_spawn(&f, world, 0);
+    let instance = f.host.registry().instance(world).unwrap();
+    let zones = instance.club_template().unwrap().zone_grid(club);
+    let zone = zones.warped_cell_at(at.x as f32, at.z as f32).key();
+    let whole = Command::SetZoneDamageable {
+        club,
+        zone,
+        on: false,
+    };
+    ask(&mut f, master, whole);
+    assert_eq!(throw(&mut f, MASTER, 3), 0);
+}
+
 /// What a player placed in a club's world is taken away by whoever builds there, so that the things
 /// of one who left can go; by no visitor, and nobody takes the server's own.
 #[test]

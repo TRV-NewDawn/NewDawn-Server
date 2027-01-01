@@ -24,7 +24,7 @@ const BLUE: &str = "placeable/block/color/zq_rules_blue";
 /// A made-up stone block, kind 3 (hardness 200, maximum 600: no delve tier scales it).
 const STONE: &str = "placeable/block/textured/zq_rules_stone";
 /// The Depth Charge.
-const BOMB: &str = "item/delve/bomb";
+pub(super) const BOMB: &str = "item/delve/bomb";
 /// The Blooming Delevant, a delve-usable mount (its 0x68 f4).
 const DELEVANT: &str = "collections/mount/mammoth_geode_red";
 
@@ -34,7 +34,7 @@ const MOUNT_UNLOCK: &str = "item/consumable/delveusable/delve_usable_mount";
 /// The install's Depth Charge and the prefabs its throw reaches, read from their files: its 0x72
 /// bullet, and the explosion that bullet's 0x146 spawns on its contact. `None` without
 /// `TRV_INSTALL` (printed).
-fn bomb_chain() -> Option<(AbilityUse, Vec<Prefab>)> {
+pub(super) fn bomb_chain() -> Option<(AbilityUse, Vec<Prefab>)> {
     let Some(root) = std::env::var_os("TRV_INSTALL") else {
         eprintln!("TRV_INSTALL is not set: the Depth Charge's part skipped");
         return None;
@@ -61,7 +61,9 @@ fn bomb_chain() -> Option<(AbilityUse, Vec<Prefab>)> {
 
 /// The placeholder content with [`MOUNT`], [`BLUE`] and [`STONE`], and the Depth Charge when
 /// `bomb` holds it.
-fn content(bomb: Option<&(AbilityUse, Vec<Prefab>)>) -> Arc<libretrv_world::WorldContent> {
+pub(super) fn content(
+    bomb: Option<&(AbilityUse, Vec<Prefab>)>,
+) -> Arc<libretrv_world::WorldContent> {
     let mut content = Arc::unwrap_or_clone(tables::placeholder());
     let placeable = |path: &str, block_type, value| PlaceableItem {
         path: path.into(),
