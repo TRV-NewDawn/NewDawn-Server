@@ -253,6 +253,33 @@ fn ranks_build_in_club_world() {
     assert!(place(&mut f, MASTER, in_vault).is_err());
 }
 
+/// Who comes into a club's world, or back after a death, stands over what the club has built on
+/// its spawn.
+#[test]
+fn arrivals_stand_over_what_is_built() {
+    let (mut f, [master, member, _], _, world, _) = clubs_fixture_of(tables::placeholder(), 2);
+    join_in(&mut f, world, MASTER, master);
+    let (at, _) = beside_spawn(&f, world, 0);
+    // Two blocks, a gap too low to stand in, and one more.
+    for up in [0, 1, 3] {
+        let built = BlockPos::new(at.x, at.y + up, at.z);
+        assert_eq!(place(&mut f, MASTER, built), Ok(()));
+    }
+    let feet = |f: &Fixture, session| {
+        let instance = f.host.registry().instance(world).unwrap();
+        instance.player(SessionId(session)).unwrap().position.y
+    };
+    let over = (at.y + 4) as f32;
+    join_in(&mut f, world, MEMBER, member);
+    assert_eq!(feet(&f, MEMBER), over);
+    let now = Instant::now();
+    let fell = (f.host.registry).kill_player(SessionId(MASTER), now);
+    f.host.route(fell.unwrap(), None);
+    f.host.think(&mut f.store, now + mobs::TICK);
+    f.host.respawn(SessionId(MASTER));
+    assert_eq!(feet(&f, MASTER), over);
+}
+
 /// What a player placed in a club's world is taken away by whoever builds there, so that the things
 /// of one who left can go; by no visitor, and nobody takes the server's own.
 #[test]

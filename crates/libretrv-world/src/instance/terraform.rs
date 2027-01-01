@@ -93,6 +93,7 @@ impl Instance {
             world.zones = world.template.zone_grid(world.club);
             // The ground's settings are the new generator's (Instance::settle_profile).
             self.generator = generator;
+            self.sim.spawn = self.generator.spawn();
             let profile = self.generator.profile_id();
             match store.worlds().set_profile(self.world.id, &profile) {
                 Ok(()) => self.world.profile_id = Some(profile),

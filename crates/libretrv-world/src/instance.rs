@@ -52,7 +52,7 @@ use crate::inventory::Inventory;
 use crate::liquids::Liquid;
 use crate::loot::LootClock;
 use crate::mobs::{Act, MobSeed, MobView, mob_place, settle};
-use crate::motion::Blocks;
+use crate::motion::{Blocks, Terrain as _};
 use crate::objects::{self, MAX_WORLD_OBJECTS, ObjectSpec, ObjectView};
 use crate::pockets::{Corner, Space};
 use crate::progress::Progress;
@@ -1192,9 +1192,18 @@ impl Instance {
         &self.config
     }
 
-    /// Where players appear.
+    /// Where players appear: in a club's world over what the club has built there, as nobody gets
+    /// out of a block.
     pub fn spawn(&self) -> Position {
-        self.generator.spawn()
+        let spawn = self.generator.spawn();
+        if self.club.is_none() {
+            return spawn;
+        }
+        let [x, y, z] = [spawn.x, spawn.y, spawn.z].map(|at| at.floor() as i32);
+        let blocks = self.blocks();
+        let free = |y: &i32| (0..2).all(|up| !blocks.solid([x, y + up, z]));
+        let up = (y..self.config.bounds.max()[1]).find(free).unwrap_or(y) - y;
+        Position::new(spawn.x, spawn.y + up as f32, spawn.z)
     }
 
     /// The world's age at `now`, in seconds since it was loaded: what its clock reads, which an
@@ -1903,7 +1912,7 @@ impl Instance {
             name: arrival.name,
             class: arrival.class,
             trial: arrival.trial,
-            position: own.map_or_else(|| self.generator.spawn(), |(at, _)| at),
+            position: own.map_or_else(|| self.spawn(), |(at, _)| at),
             arrival: own.map(|(_, back)| back),
             entered_from: None,
             rotation: Rotation::default(),
@@ -6239,6 +6248,7 @@ impl Instance {
         let player = &self.sim.players[&session];
         // A delve's dead come back at their tier's cleared rooms (`crate::delves::death`).
         let spawn = crate::delves::death::respawn_point(self, session)
+            .or_else(|| self.club.is_some().then(|| self.spawn()))
             .unwrap_or_else(|| self.sim.comeback(player.entity, player.position));
         let holder = player.entity;
         let mut events = self.live_again(session, Some(spawn), now);
