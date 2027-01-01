@@ -1642,7 +1642,15 @@ impl ServerBuilder {
                 "the hub entry's gardens in emptied lots are left out"
             );
         }
-        let entry = Arc::new(kept);
+        let entry = Arc::new(if geode.is_none() {
+            kept.with_service_component(
+                "AtlasPortalService",
+                crate::world::content::ATLAS_SERVICE,
+                &crate::world::content::atlas_without_geode_hub(),
+            )
+        } else {
+            kept
+        });
         let host_entry = Arc::clone(&entry);
         let stream_pacing = self.stream_pacing;
         // The adventure worlds' columns take the hub's model's fixed parts, blank ones

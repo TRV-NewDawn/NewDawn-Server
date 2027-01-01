@@ -31,7 +31,8 @@ use libretrv_store::{WorldKind, mask_glyph_id};
 pub use self::archive_hub::{HubData, HubKit, entry_content as archive_hub_entry};
 pub use self::atlas::{
     ATLAS_SERVICE, HUB_ITEM, HUB_ITEM_ID, HUB_NODE, LOBBY_ITEM_ID, LOBBY_LEVEL, SKY_ITEM_ID,
-    TIER_ITEM, adventure2_item, atlas_body, atlas_item_ids, item_tier, node_key, tier_item_id,
+    TIER_ITEM, adventure2_item, atlas_body, atlas_item_ids, atlas_without_geode_hub, item_tier,
+    node_key, tier_item_id,
 };
 pub use self::built::{
     ALLY_KIND, BAR_BASE, BAR_SLOTS, BASE_STATS_FORMAT, BaseStats, BaseStatsError, COLLECTION_KINDS,

@@ -159,6 +159,16 @@ pub const HUB_DESCRIPTION_KEY: &str = "$prefabs_placeable_portal_hub_trove_item_
 /// the Shadow Tower's lobby, then the official worlds trvd does not serve.
 #[must_use]
 pub fn atlas_body() -> Vec<u8> {
+    atlas_with(Some(geode_hub()))
+}
+
+/// [`atlas_body`] without the geode hub's item, for a server that does not serve that hub.
+#[must_use]
+pub fn atlas_without_geode_hub() -> Vec<u8> {
+    atlas_with(None)
+}
+
+fn atlas_with(geode_hub: Option<Val>) -> Vec<u8> {
     let hub_portal = hub_form(HUB_ITEM, HUB_NAME_KEY, HUB_DESCRIPTION_KEY, 0);
     let mut items = vec![item(HUB_NODE, HUB_ITEM_ID, hub_portal)];
     items.extend(
@@ -167,7 +177,7 @@ pub fn atlas_body() -> Vec<u8> {
     items.push(item(LOBBY_NODE, LOBBY_ITEM_ID, lobby_portal()));
     items.push(tutorial());
     items.extend(OTHER_WORLDS.iter().flat_map(OtherWorld::items));
-    items.push(geode_hub());
+    items.extend(geode_hub);
     let mut mapping = ObjectBuilder::new("portalmapping").expect("in the schema");
     mapping
         .set(0, Val::List(items))
@@ -591,6 +601,10 @@ mod tests {
         assert_eq!(items.len(), 52);
         let ids: Vec<i64> = items.iter().map(|(_, id, _)| *id).collect();
         assert_eq!(atlas_item_ids().collect::<Vec<_>>(), ids);
+        let without = super::tests::items(&atlas_without_geode_hub());
+        let without: Vec<i64> = without.iter().map(|(_, id, _)| *id).collect();
+        assert_eq!(without, ids[..51]);
+        assert_eq!(ids[51], GEODE_HUB_ITEM_ID);
         let (key, id, hub) = &items[0];
         assert_eq!((key.as_str(), *id), (HUB_NODE, HUB_ITEM_ID));
         assert_eq!((int(hub, 0), int(hub, 28)), (Some(HUB_ITEM), Some(0)));
