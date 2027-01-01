@@ -192,9 +192,11 @@ impl WorldHost {
             other => {
                 let refusal = other.err().unwrap_or(TerraformRefusal::NotTerraformable);
                 debug!(session = %session, %refusal, "a zone's reset refused");
-                let notice = refusal.notice();
-                let notice = notice.map(|key| protocol::clubs::club_notice(key, &[]));
-                self.deliver_frame(session, notice.into_iter().collect(), Delivery::Reliable);
+                let notice = refusal
+                    .notice()
+                    .unwrap_or("$ClubCommand_InsufficientPrivileges");
+                let notice = protocol::clubs::club_notice(notice, &[]);
+                self.deliver_frame(session, vec![notice], Delivery::Reliable);
                 return Err(refusal);
             }
         };
