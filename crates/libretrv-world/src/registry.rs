@@ -4761,20 +4761,23 @@ impl Registry {
             }
             let looter_entity = self.player(looter).map(|player| player.entity);
             let instance = self.instances.get(&world);
-            let mut added = (instance.zip(looter_entity))
+            let added = (instance.zip(looter_entity))
                 .map(|(instance, entity)| instance.modifier_tables(entity, fell.tags))
                 .unwrap_or_default();
-            if let Some((account, book)) = account.zip(self.clubs.as_ref()) {
-                let pvp = self.pvp_state(world);
-                let book = book
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let now = self.wall_ms(now);
-                let tables =
-                    crate::club_fixtures::loot_tables_of(&book, account, pvp, now, fell.tags);
-                added.extend(tables);
-            }
             let modified = tables.roll(&added, at_level, seed.rotate_left(53), &content);
+            let fixtures = self.fixture_loot((world, account), fell.tags, now);
+            let fixtures = (fixtures.into_iter().zip(1..)).flat_map(|((loot, tier), turn)| {
+                let seed = crate::worldgen::mix(seed.rotate_left(43) ^ turn);
+                let any = (loot.worlds).get((seed >> 32) as usize % loot.worlds.len().max(1));
+                let at = RollAt {
+                    factor: factor * tier,
+                    world: any.map(String::as_str).or(at_level.world),
+                    ..at_level
+                };
+                let table = std::slice::from_ref(&loot.table);
+                tables.roll(table, at, seed, &content).items
+            });
+            let fixtures: Vec<ItemStack> = fixtures.collect();
             let holiday = Arc::clone(&self.holiday_loot);
             let holiday =
                 LootTags::roll_each(&holiday[..], at_level, seed.rotate_left(59), &content);
@@ -4791,6 +4794,7 @@ impl Registry {
                     pieces,
                     tagged.items,
                     modified.items,
+                    fixtures,
                     holiday.items,
                     bonus.unwrap_or_default(),
                 ]
@@ -4801,6 +4805,24 @@ impl Registry {
             events.extend(self.drop_drawn(world, looter, fell.at, drawn, now, source));
         }
         events
+    }
+
+    /// What the fixtures of `account`'s primary club add to what falls for it in `world` at `now` from a source of
+    /// `tags` ([`crate::club_fixtures::loot_of`]), each with its tier's factor.
+    fn fixture_loot(
+        &self,
+        (world, account): (WorldId, Option<AccountId>),
+        tags: &[String],
+        now: Instant,
+    ) -> Vec<(&'static crate::club_fixtures::FixtureLoot, f32)> {
+        let (Some(book), Some(account)) = (&self.clubs, account) else {
+            return Vec::new();
+        };
+        let (pvp, now) = (self.pvp_state(world), self.wall_ms(now));
+        let book = book.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut added = crate::club_fixtures::loot_of(&book, account, pvp, now);
+        added.retain(|(loot, _)| tags.iter().any(|tag| tag.eq_ignore_ascii_case(&loot.on)));
+        added
     }
 
     /// The pieces that a source of 0x4E `loot` deals `looter`, who wears by its `wearer`, drawn

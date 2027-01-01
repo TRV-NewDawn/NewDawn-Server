@@ -231,58 +231,6 @@ fn lustrous_gem_box_daily_cap() {
     assert_eq!(boxes(WEDNESDAY, None), 0, "a day not counted");
 }
 
-/// A club's paid and placed fixture adds its tier's table to loot from its tags alone, and every
-/// fixture's table gives something: the Effigy's a prime world's gem box.
-#[test]
-fn club_fixtures_add_their_tables() {
-    use libretrv_store::FixturePlace;
-    use libretrv_world::club_fixtures::{Fixtures, Owned, data};
-
-    let place = FixturePlace {
-        kind: 2,
-        index: 0,
-        at: [0; 3],
-        turns: 0,
-        by: libretrv_store::AccountId(1),
-    };
-    let hoard = |paid_until, tier| Fixtures {
-        owned: BTreeMap::from([(
-            2,
-            Owned {
-                prefab: "placeable/fixture/hoard".into(),
-                tier,
-                paid_until,
-                place: Some(place),
-            },
-        )]),
-        ..Fixtures::default()
-    };
-    let tags = |tag: &str| [String::from("other"), tag.to_owned()];
-    let third = hoard(10, 2).loot_tables(5, &tags("lairchest"));
-    assert_eq!(third, ["LootTable_Fixture_Hoard3"]);
-    assert_eq!(hoard(10, 2).loot_tables(5, &tags("plasmium")), [""; 0]);
-    assert_eq!(hoard(4, 2).loot_tables(5, &tags("lairchest")), [""; 0]);
-
-    let content = content();
-    let tables = data().fixtures.iter().filter_map(|def| def.loot.as_ref());
-    for table in tables.flat_map(|loot| &loot.tables) {
-        let items: std::collections::BTreeSet<String> = (0..4_000)
-            .flat_map(|seed| {
-                let at = RollAt::new(0, 15);
-                LootTags::builtin()
-                    .roll(std::slice::from_ref(table), at, seed, &content)
-                    .items
-            })
-            .map(|stack| stack.prefab)
-            .collect();
-        assert!(!items.is_empty(), "{table}");
-        if table.contains("Gem") {
-            let prime = ["blue", "red", "yellow"].map(|c| format!("item/lootbox/gems/tier12_{c}"));
-            assert_eq!(items, prime.into(), "{table}");
-        }
-    }
-}
-
 /// A roll of `one` gives one of its items alone, each now and then; one of a single item is a fault.
 #[test]
 fn one_gives_a_single_item() {

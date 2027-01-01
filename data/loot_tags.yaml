@@ -398,7 +398,7 @@ radiantgianttrophy: [{chance: 1, items: {placeable/deco/trophy_giant_radiant: [1
 raredrop:
   - per_unit: 1.2
     one: true
-    items: &adventure_boxes {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
+    items: {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
             item/lootbox/adventure/dragonkami: [1, 1], item/lootbox/adventure/earthdragon: [1, 1],
             item/lootbox/adventure/eggster: [1, 1], item/lootbox/adventure/icegiant: [1, 1],
             item/lootbox/adventure/iguana: [1, 1], item/lootbox/adventure/manta: [1, 1],
@@ -411,39 +411,28 @@ raredrop:
      item/crafting/talisman_rat: [1, 1], item/crafting/talisman_shmeep: [1, 1]}}
   - {zones: [12, 15], per_unit: 0.004, items: {item/crafting/talisman_centaur: [1, 1]}}
   - {table: LootTable_World_Curselands, per_unit: 0.004, items: {item/crafting/talisman_griffon: [1, 1]}}
-# What a club's fixtures add to its members' loot (data/club_fixtures.yaml `loot`), by their tiers. The items and each
-# tier's 1, 2 and 4 times are the fixtures' texts, as the Beacon's 5, 10 and 15 %; the others' first chances are guesses.
-LootTable_Fixture_Stable:
-  - {chance: 0.1, one: true,
-     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
-       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1]}}
-LootTable_Fixture_Stable2:
-  - {chance: 0.2, one: true,
-     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
-       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1],
-       item/crafting/talisman_llama: [1, 1], item/crafting/talisman_rat: [1, 1],
-       item/crafting/talisman_panda: [1, 1]}}
-LootTable_Fixture_Stable3:
-  - {chance: 0.4, one: true,
-     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
-       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1],
-       item/crafting/talisman_llama: [1, 1], item/crafting/talisman_rat: [1, 1],
-       item/crafting/talisman_panda: [1, 1], item/crafting/talisman_griffon: [1, 1]}}
-LootTable_Fixture_Spotlight: [{chance: 5, items: {item/crafting/plasmium: [1, 1]}}]
-LootTable_Fixture_Spotlight2: [{chance: 10, items: {item/crafting/plasmium: [1, 1]}}]
-LootTable_Fixture_Spotlight3: [{chance: 15, items: {item/crafting/plasmium: [1, 1]}}]
-LootTable_Fixture_Hoard:
-  - {chance: 0.25, one: true, items: *adventure_boxes}
-  - {chance: 0.25, items: {item/crafting/pearl: [1, 1]}}
-LootTable_Fixture_Hoard2:
-  - {chance: 0.5, one: true, items: *adventure_boxes}
-  - {chance: 0.5, items: {item/crafting/pearl: [1, 1]}}
-LootTable_Fixture_Hoard3:
-  - {chance: 1, one: true, items: *adventure_boxes}
-  - {chance: 1, items: {item/crafting/pearl: [1, 1]}}
-LootTable_Fixture_Gem: [{chance: 5, gem_box: [1, 1], prime: true}]
-LootTable_Fixture_Gem2: [{chance: 10, gem_box: [1, 1], prime: true}]
-LootTable_Fixture_Gem3: [{chance: 20, gem_box: [1, 1], prime: true}]
+# What the fixtures of a member's primary club add to these (data/club_fixtures.yaml `loot`, which holds each tier's
+# part). Their texts name the things, that the next tiers make them twice and four times as likely, and that the
+# beacon's Plasmium has 5, 10 and 15 more in a hundred. The first tier's chances of the others are guesses, a quarter of
+# what falls without a fixture, or of a like thing.
+fixture_spotlight: [{per_unit: 5, items: {item/crafting/plasmium: [1, 1]}}]
+fixture_stable_1: [{per_unit: 0.003, one: true, items: {item/crafting/talisman_corgi: [1, 1],
+   item/crafting/talisman_cat: [1, 1], item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1]}}]
+fixture_stable_2: [{per_unit: 0.002, one: true, items: {item/crafting/talisman_llama: [1, 1],
+   item/crafting/talisman_rat: [1, 1], item/crafting/talisman_panda: [1, 1]}}]
+fixture_stable_3: [{per_unit: 0.001, items: {item/crafting/talisman_griffon: [1, 1]}}]
+fixture_hoard:
+  - per_unit: 0.3
+    one: true
+    items: {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
+            item/lootbox/adventure/dragonkami: [1, 1], item/lootbox/adventure/earthdragon: [1, 1],
+            item/lootbox/adventure/eggster: [1, 1], item/lootbox/adventure/icegiant: [1, 1],
+            item/lootbox/adventure/iguana: [1, 1], item/lootbox/adventure/manta: [1, 1],
+            item/lootbox/adventure/panda: [1, 1], item/lootbox/adventure/phoenix: [1, 1],
+            item/lootbox/adventure/spider: [1, 1], item/lootbox/adventure/spires_01: [1, 1],
+            item/lootbox/adventure/sushi: [1, 1]}
+  - {per_unit: 0.05, items: {item/crafting/pearl: [1, 1]}}
+fixture_gem: [{zones: [4, 15], per_unit: 0.1, gem_box: [1, 1]}]
 # A rampage's creatures: seen for all 130 looters of 17.
 rampage_loot: [{items: {item/lootbox/update/luminopolis_bonus_materials: [1, 2]}, odds: [84, 16]}]
 # A gearcraft's progression leaf (libretrv_world::gearcraft). The item text says

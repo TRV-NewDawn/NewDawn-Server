@@ -65,9 +65,6 @@ pub struct Roll {
     /// left out.
     #[serde(default)]
     pub gem_box: Option<[u32; 2]>,
-    /// Whether its gem box is a prime world's, any of the three alike, in place of the world's own.
-    #[serde(default)]
-    pub prime: bool,
     /// Whether `gem_box` is the generic one in a world of its own colour too.
     #[serde(default)]
     pub generic: bool,
@@ -169,7 +166,6 @@ impl Default for Roll {
             step: one(),
             odds: Vec::new(),
             gem_box: None,
-            prime: false,
             generic: false,
             crystal: BTreeMap::new(),
             class_gem: BTreeMap::new(),
@@ -523,9 +519,6 @@ impl RollAt<'_> {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LootTags(#[serde(deserialize_with = "crate::data::unique")] BTreeMap<String, Vec<Roll>>);
 
-/// The prime adventure worlds, by their files' keys (data/adventure2).
-const PRIME_WORLDS: [&str; 3] = ["drowned", "skylands", "igneous"];
-
 const LOOT_TAGS_YAML: &str = include_str!("../../../data/loot_tags.yaml");
 
 impl LootTags {
@@ -612,14 +605,10 @@ impl LootTags {
         let generic_box = rules.gem_box(at.zone, None);
         let mut drawn = Drawn::default();
         for roll in rolls {
-            let prime_box = roll.prime.then(|| {
-                let world = PRIME_WORLDS[draw(PRIME_WORLDS.len() as u64) as usize];
-                rules.gem_box(at.zone, Some(world))
-            });
-            let gem_box = match &prime_box {
-                Some(prime) => prime,
-                None if roll.generic => &generic_box,
-                None => &own_box,
+            let gem_box = if roll.generic {
+                &generic_box
+            } else {
+                &own_box
             };
             let base = roll.chance_at(at.factor);
             // The Daily Bonus's chance factor, the most of the roll's items'.

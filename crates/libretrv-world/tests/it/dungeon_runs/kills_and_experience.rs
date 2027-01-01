@@ -339,7 +339,7 @@ fn tuesday_kill_rolls_day_table() {
     const TUESDAY: i64 = MONDAY + 86_400_000;
     let rows = "zq_day: [{items: {item/crafting/radiantshard: [1, 1]}}]\n\
                 zq_event: [{items: {item/lootbox/event/november2023: [1, 1]}}]\n\
-                LootTable_Fixture_Stable: [{items: {item/crafting/talisman_corgi: [1, 1]}}]";
+                fixture_stable_1: [{items: {item/crafting/talisman_corgi: [1, 1]}}]";
     let tables = LootTags::parse(rows).unwrap();
     let event = tables.rolls("zq_event").to_vec();
     // A mob that always deals one piece.
