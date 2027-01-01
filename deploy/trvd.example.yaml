@@ -40,10 +40,11 @@ world:
   # worlds; deploy/nftables/trvd.nft and deploy/sysctl.d/trvd.conf open and keep 37001-37999,
   # 999 worlds at once.
   port_base: 37001
-  # Minutes a hub or an adventure world lives: past it newcomers get a fresh world (new land for a
-  # tier's), and it goes once its last player leaves. The Shadow Tower's lobby and runs never
-  # expire. 0 keeps every world; ten years (5256000) at most, as for idle_stop.
-  lifetime: 120
+  # Minutes an adventure world, the Sky Realm or a tutorial world lives: past it newcomers get a
+  # fresh world (new land for a tier's), and it goes once its last player leaves. The hub and the
+  # Shadow Tower's lobby and runs never expire. 0 keeps every world; ten years (5256000) at most, as
+  # for idle_stop.
+  lifetime: 20
   # Minutes an adventure world, the Sky Realm or the Shadow Tower's lobby may stay empty before
   # it stops and frees its thread and port. Its next visit within its lifetime brings it back as
   # it was (edits, cleared dungeons, fog). 0 keeps them loaded. Every empty world sleeps anyway.

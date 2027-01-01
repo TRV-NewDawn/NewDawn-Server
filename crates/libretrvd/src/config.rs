@@ -484,9 +484,9 @@ pub struct WorldConfig {
     /// without a limit. The key can go.
     #[serde(default)]
     pub port_count: Option<u16>,
-    /// Minutes a hub or an adventure world lives from its making: past it newcomers get a fresh
-    /// world and it goes once its last player has left; 0 keeps every world, 120 by default, ten
-    /// years at most.
+    /// Minutes an adventure world, the Sky Realm or a tutorial world lives from its making: past it
+    /// newcomers get a fresh world and it goes once its last player has left. The hub stays. 0
+    /// keeps every world, 20 by default, ten years at most.
     #[serde(default = "default_world_lifetime")]
     pub lifetime: u64,
     /// Minutes an adventure world, the Sky Realm or the Shadow Tower's lobby may stay empty
@@ -1182,7 +1182,7 @@ fn default_port_base() -> u16 {
 }
 
 fn default_world_lifetime() -> u64 {
-    120
+    20
 }
 
 /// The most minutes `world.lifetime` and `world.idle_stop` take: ten years.

@@ -31,7 +31,7 @@ listen:
 
 world:
   port_base: 37001
-  lifetime: 120
+  lifetime: 20
   # The VPS's public IPv4, for every client including the operator's (deploy/potato/potato.nft
   # keeps the operator's traffic off the café link).
   public_world_address: 203.0.113.7

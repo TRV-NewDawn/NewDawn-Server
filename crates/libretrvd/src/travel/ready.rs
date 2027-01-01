@@ -113,14 +113,6 @@ impl Ready {
         if !quiet {
             return;
         }
-        // Past its lifetime the hub is made anew at the next login, which waits for it too.
-        let expired = |hub: Arc<Instance>| {
-            libretrv_world::world_expired(&hub.world, shared.world_lifetime, unix_now())
-        };
-        if shared.worlds.hub().is_some_and(expired) {
-            main_hub(shared).await;
-            return;
-        }
         for place in wanted {
             let stale = match live(shared, place) {
                 None => None,

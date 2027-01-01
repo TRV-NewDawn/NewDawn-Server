@@ -1234,9 +1234,10 @@ pub fn stops_idle(kind: WorldKind) -> bool {
     )
 }
 
-/// Whether `world` is past `lifetime` from its making at the Unix second `now`: only a hub, an
-/// adventure world, the Sky Realm or a tutorial world expires; the Shadow Tower's lobby and runs
-/// do not. A world whose biomes rotate also expires with its turn ([`TierWorld::made_at`]).
+/// Whether `world` is past `lifetime` from its making at the Unix second `now`: only an adventure
+/// world, the Sky Realm or a tutorial world, whose tasks' materials run out, expires. The
+/// static ones, the hub and the Shadow Tower's lobby and runs, do not: a hub is made beside a full
+/// one alone. A world whose biomes rotate also expires with its turn ([`TierWorld::made_at`]).
 pub fn world_expired(world: &World, lifetime: Option<std::time::Duration>, now: i64) -> bool {
     let Some(lifetime) = lifetime else {
         return false;
@@ -1248,7 +1249,7 @@ pub fn world_expired(world: &World, lifetime: Option<std::time::Duration>, now: 
     let lifetime = i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX);
     matches!(
         world.kind,
-        WorldKind::Hub | WorldKind::Adventure | WorldKind::SkyRealm | WorldKind::Tutorial
+        WorldKind::Adventure | WorldKind::SkyRealm | WorldKind::Tutorial
     ) && world.created_at.unix_timestamp().saturating_add(lifetime) <= now
 }
 

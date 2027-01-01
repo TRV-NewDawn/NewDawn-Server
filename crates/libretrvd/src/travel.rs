@@ -2107,10 +2107,9 @@ mod tests {
         server.shutdown().await;
     }
 
-    /// With a lifetime of 1 s, the hub expires: the next login's hub is a fresh one on a port of
-    /// its own, and trvd's own check ends the empty old one, its port free and its row gone.
+    /// With a lifetime of 1 s the hub stays: it is static, and logins go to the one there is.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn expired_hub_hands_off() {
+    async fn the_hub_outlives_the_lifetime() {
         use libretrv_frame::FramingKeys;
 
         let server = crate::ServerBuilder::new(FramingKeys::new([1; 16], [2; 16]), "TEST-1")
@@ -2121,67 +2120,11 @@ mod tests {
             .await
             .unwrap();
         let shared = Arc::clone(&server.shared);
-        let old = live_hub(&shared).await.unwrap();
+        let hub = live_hub(&shared).await.unwrap();
         tokio::time::sleep(Duration::from_millis(1100)).await;
-        let fresh = live_hub(&shared).await.unwrap();
-        assert_ne!(fresh.world.id, old.world.id);
-        assert_ne!(fresh.port, old.port);
-        assert_eq!(fresh.world.kind, WorldKind::Hub);
-        assert_eq!(
-            shared.worlds.hub().map(|hub| hub.world.id),
-            Some(fresh.world.id)
-        );
-        let mut waited = Duration::ZERO;
-        while served(&shared, old.world.id).is_some() {
-            assert!(waited < RUN_CHECK * 5, "the expired hub is still served");
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            waited += Duration::from_millis(100);
-        }
-        let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, old.port));
-        tokio::net::TcpListener::bind(addr).await.unwrap();
-        let id = old.world.id;
-        let row = shared
-            .store
-            .call(move |store| store.worlds().get(id).unwrap());
-        assert_eq!(row.await.unwrap(), None);
-        server.shutdown().await;
-    }
-
-    /// With a store on disk, each fresh hub made on a thread of its own, the hub's renewals name
-    /// it "hub" or "hub-2" while the expired one keeps the other, never one more number each time.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_hubs_renewals_keep_its_name() {
-        use libretrv_frame::FramingKeys;
-
-        let dir = tempfile::tempdir().unwrap();
-        let server = crate::ServerBuilder::new(FramingKeys::new([1; 16], [2; 16]), "TEST-1")
-            .store_path(dir.path().join("trvd.db"))
-            .hub_entry(Arc::new(crate::HubEntry::synthetic(None).unwrap()))
-            .world_lifetime(Some(Duration::from_secs(1)))
-            .start()
-            .await
-            .unwrap();
-        let shared = Arc::clone(&server.shared);
-        let mut old = live_hub(&shared).await.unwrap();
-        let mut names = Vec::new();
-        for _ in 0..3 {
-            tokio::time::sleep(Duration::from_millis(1100)).await;
-            let fresh = live_hub(&shared).await.unwrap();
-            assert_ne!(fresh.world.id, old.world.id);
-            // trvd's own check ends the empty expired one.
-            let mut waited = Duration::ZERO;
-            while served(&shared, old.world.id).is_some() {
-                assert!(waited < RUN_CHECK * 5, "the expired hub is still served");
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                waited += Duration::from_millis(100);
-            }
-            names.push(fresh.world.name.clone());
-            old = fresh;
-        }
-        assert!(
-            names.iter().all(|name| name == "hub" || name == "hub-2"),
-            "{names:?}"
-        );
+        end_expired_worlds(&shared, unix_now()).await;
+        assert_eq!(live_hub(&shared).await.unwrap().world.id, hub.world.id);
+        assert!(served(&shared, hub.world.id).is_some());
         server.shutdown().await;
     }
 

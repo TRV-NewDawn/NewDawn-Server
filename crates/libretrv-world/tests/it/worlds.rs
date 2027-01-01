@@ -96,8 +96,7 @@ fn tier_world_made_once() {
 }
 
 /// A hub that renewals named "hub-2-2-2" takes the plain name back at startup while it is live,
-/// audited; an expired one keeps its name, and the hub made at that start to take over gets the
-/// plain one.
+/// audited, however old it is: the hub is static and no other takes over from it.
 #[test]
 fn numbered_hub_reclaims_name() {
     const LIFETIME: i64 = 2 * 60 * 60;
@@ -123,7 +122,7 @@ fn numbered_hub_reclaims_name() {
     };
     let names = |kept: &str, live: &str, renamed| (kept.to_owned(), live.to_owned(), renamed);
     assert_eq!(start("hub-2-2-2", 60), names("hub", "hub", 1));
-    assert_eq!(start("hub-2-2", LIFETIME), names("hub-2-2", "hub", 0));
+    assert_eq!(start("hub-2-2", LIFETIME), names("hub", "hub", 1));
 }
 
 #[test]
@@ -188,23 +187,12 @@ fn expired_world_hands_off() {
         Some(fresh)
     );
 
-    // The hub is made anew too, and takes the logins; the old one keeps its name until it goes.
-    let new_hub = t.registry.renew_hub(&mut t.store, at).unwrap().unwrap();
-    assert_eq!(t.registry.hub(), Some(new_hub));
-    assert_eq!(
-        t.store.worlds().get(new_hub).unwrap().unwrap().name,
-        "hub-2"
-    );
-    // The fresh worlds were made now, on the real clock: within their lifetime a minute on.
-    let soon = made + 60;
-    assert_eq!(
-        t.registry.renew_hub(&mut t.store, soon).unwrap(),
-        None,
-        "live"
-    );
+    // The hub is static: none takes over from it.
+    assert_eq!(t.registry.renew_hub(&mut t.store, at).unwrap(), None);
+    assert_eq!(t.registry.hub(), Some(hub));
 
-    // The old world keeps its player; the empty old hub goes, rows and all. (Bob holds the fresh
-    // world, made on the real clock and so expired too at `at`; the hub logins go to stays.)
+    // The old world keeps its player. (Bob holds the fresh world, made on the real clock and so
+    // expired too at `at`.)
     let bob = t.account("bob");
     t.registry
         .join(&mut t.store, fresh, SessionId(2), PlayerSeed::new(bob))
@@ -212,9 +200,8 @@ fn expired_world_hands_off() {
     assert_eq!(
         t.registry
             .end_expired_worlds(&mut t.store, at, &BTreeSet::new()),
-        [hub]
+        []
     );
-    assert!(t.store.worlds().get(hub).unwrap().is_none());
     assert!(t.registry.instance(old).is_some(), "Alice is still in it");
     t.registry.leave(&mut t.store, SessionId(1)).unwrap();
     assert_eq!(
@@ -225,7 +212,7 @@ fn expired_world_hands_off() {
     assert!(t.store.worlds().get(old).unwrap().is_none());
     assert!(t.registry.instance(old).is_none());
     assert!(t.store.worlds().get(fresh).unwrap().is_some());
-    assert!(t.store.worlds().get(new_hub).unwrap().is_some());
+    assert!(t.store.worlds().get(hub).unwrap().is_some());
 }
 
 #[test]
