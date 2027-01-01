@@ -11,7 +11,7 @@ use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Blob, Message, RawMessage};
 use libretrv_content::tables::{ClubType, ItemCatalog, ItemDef};
 use libretrv_entity::{EntityView, ObjectView, UpdateView, Val};
-use libretrv_store::{AccountId, Actor, ItemRow, NewClub, Store};
+use libretrv_store::{AccountId, Actor, ItemRow, MemberRow, NewClub, Store};
 use libretrv_world::inventory::ContainerKind;
 use libretrvd::protocol::WorldDefinition;
 use libretrvd::protocol::clubs::{CLUB_CLASS, CLUB_COMPONENT, club_channel_name};
@@ -596,6 +596,99 @@ async fn rank_permission_sends_notice() {
             break;
         }
     }
+}
+
+/// A client that sends what its window would not offer: a plain member changes nothing of the club,
+/// and the window of who asked shows the message and the ticks as they are.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_member_without_rights_changes_nothing() {
+    let prepare = |store: &mut Store| {
+        seed(store);
+        let member = MemberRow {
+            club: store.clubs().live().unwrap()[0].club.id,
+            account: AccountId(2),
+            name: None,
+            rank: 3,
+            joined_at: 1_000,
+            join_chat: true,
+            position: 0,
+            primary: false,
+            power_rank: 0,
+            last_online: None,
+        };
+        let joins = [libretrv_store::ClubChange::Member(member)];
+        store.clubs().write(Actor::server(), None, &joins).unwrap();
+    };
+    let harness = Harness::start_with(Options {
+        prepare: Some(Box::new(prepare)),
+        ..Options::default()
+    })
+    .await;
+    let kept = || {
+        let mut store = Store::open(&harness.db_path).unwrap();
+        let club = store.clubs().live().unwrap().remove(0);
+        let ranks = club.members.iter().map(|m| (m.account, m.rank)).collect();
+        let ranks: Vec<(AccountId, u8)> = ranks;
+        (
+            club.club,
+            ranks,
+            club.ranks,
+            club.blocked,
+            club.zones,
+            club.log,
+        )
+    };
+    let before = kept();
+    let mut b = enter(&harness, GLYPH_B, EMAIL_B, 68).await;
+    let (club, _) = club_state(&mut b.as_conn).await;
+    let (id, a, own) = (Param::Int64(club), Param::Int64(1), Param::Int64(2));
+    let (on, invites) = (Param::Uint(2), Param::Int(6));
+    let asked = [
+        ("Invite", vec![id.clone(), Param::text("zqa")]),
+        ("KickMember", vec![id.clone(), a.clone()]),
+        ("DemoteMember", vec![id.clone(), a, Param::Int(3)]),
+        ("PromoteMember", vec![id.clone(), own, Param::Int(8)]),
+        ("Disband", vec![id.clone()]),
+        ("Rename", vec![id.clone(), Param::text("Zq Mine")]),
+        ("SetAllowInClubHQ", vec![id.clone(), on.clone()]),
+        ("SetWorldTextId", vec![id.clone(), Param::text("mine")]),
+        ("SetFixtureAutoPayEnabled", vec![id.clone(), on.clone()]),
+        ("SetMOTD", vec![id.clone(), Param::text("Zq is mine")]),
+        (
+            "SetRankPermission",
+            vec![id.clone(), Param::Int(3), invites, on],
+        ),
+        ("ResetRankPermission", vec![id, Param::Int(3)]),
+    ];
+    for (event, params) in &asked {
+        b.world.send(&window(b.entity, event, params)).await;
+    }
+    let refusals = [
+        "NoInvitePermission",
+        "CantKickThatMember",
+        "YouCantDemote",
+        "YouCantPromote",
+        "$Club_DisbandRankLow",
+        "ClubRenameFail",
+        "$CmdClub_PortalsOptOut_InsufficientPermissions",
+        "InsufficientPrivileges",
+        "InsufficientPrivileges",
+        "InsufficientPrivileges",
+    ];
+    for refusal in refusals {
+        let key = match refusal.starts_with('$') {
+            true => refusal.to_owned(),
+            false => format!("$ClubCommand_{refusal}"),
+        };
+        assert_eq!(line(&mut b.as_conn).await, key);
+    }
+    // The two about ticks, each after the state that puts the window right.
+    for _ in 0..2 {
+        club_state(&mut b.as_conn).await;
+        let (key, ..) = notice(&mut b.world, b.entity).await;
+        assert_eq!(key, "$ClubCommand_InsufficientPrivilegesRankChange");
+    }
+    assert_eq!(kept(), before);
 }
 
 /// The next club chat channel change on an AS connection, other `NET_NM` skipped: the channel's
