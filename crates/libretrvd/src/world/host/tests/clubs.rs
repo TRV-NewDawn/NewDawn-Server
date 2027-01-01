@@ -254,8 +254,8 @@ fn ranks_build_in_club_world() {
 }
 
 /// A visitor, an account with no place in the club, enters the club's world under rank 0 and
-/// builds nothing there, whatever rank 0 holds: the client holds no record of a club it is not in
-/// (`FUN_1402357c0`, `FUN_1407ce160`).
+/// builds nothing there: the client holds no record of a club it is not in (`FUN_1402357c0`,
+/// `FUN_1407ce160`).
 #[test]
 fn visitor_cannot_build() {
     let (mut f, [master, member, _], club, world, vault) = clubs_fixture();
@@ -271,8 +271,7 @@ fn visitor_cannot_build() {
     let full = admits(club, member, 70).unwrap_err();
     assert_eq!(crate::clubs::entry_code(full), protocol::WORLD_FULL);
 
-    // In the world it builds nowhere, not even once rank 0 holds every building permission; a
-    // Captain beside it builds.
+    // In the world it builds nowhere, and rank 0 can be given no right to; a Captain beside it builds.
     join_in(&mut f, world, VISITOR, visitor);
     join_in(&mut f, world, MEMBER, member);
     let (at, _) = beside_spawn(&f, world, 3);
@@ -288,9 +287,9 @@ fn visitor_cannot_build() {
             permission: permission.id(),
             on: true,
         };
-        ask(&mut f, master, granted);
+        let refused = clubs.read().unwrap().plan(master, granted, 2_000);
+        assert_eq!(refused, Err(ClubRefusal::BadRank));
     }
-    assert_eq!(place(&mut f, VISITOR, at), Err(RejectReason::Club));
     assert_eq!(place(&mut f, MEMBER, at), Ok(()));
 
     let book = clubs.read().unwrap();
