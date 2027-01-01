@@ -82,12 +82,13 @@ pub(crate) struct ClubAccess<'a> {
 }
 
 impl ClubAccess<'_> {
-    /// The key of the zone `pos` is in: the hex of its block column's centre on the zone grid, as
-    /// the client finds it (`FUN_140953170`, the Voronoi cell, and `FUN_14088a4a0`, the key).
+    /// The key of the zone `pos` is in: the hex whose bent outline holds its block column's corner,
+    /// as the client finds it (`FUN_1407ce160`, `FUN_140953170`), so that both agree on whose a
+    /// block by the border is.
     pub(crate) fn zone_of(&self, pos: BlockPos) -> u32 {
         // Block columns, far below 2^24.
-        let (x, z) = (pos.x as f32 + 0.5, pos.z as f32 + 0.5);
-        self.zones.cell_at(x, z).key()
+        let (x, z) = (pos.x as f32, pos.z as f32);
+        self.zones.warped_cell_at(x, z).key()
     }
 
     /// Whether `editor` may make a change of `cause` at `pos`: never in a zone its template makes
@@ -439,6 +440,35 @@ mod tests {
         let at = block(&g, edge);
         assert_eq!(edit(&g, at, EditCause::Place), Ok(EditTarget::World));
         assert_eq!(header(&g, at), 0);
+    }
+
+    /// A block by the border of two of a club's zones is of the one its player sees it in, whose
+    /// border bends.
+    #[test]
+    fn club_zones_end_where_they_bend() {
+        let data = crate::data::Data::builtin().clubs();
+        let template = ClubTemplate::of(data, 2, false).unwrap();
+        let book = crate::clubs::Book::new(data.clone());
+        let (club, book) = (ClubId(1), std::sync::Arc::new(std::sync::RwLock::new(book)));
+        let zones = template.zone_grid(club);
+        let access = ClubAccess {
+            club,
+            book: &book,
+            template: &template,
+            zones: &zones,
+        };
+        let columns = || (-120..120).flat_map(|x| [-60, 0, 40].map(|z| (x, z)));
+        let point = |(x, z): (i32, i32)| (x as f32, z as f32);
+        let bends = |&at: &(i32, i32)| {
+            let (x, z) = point(at);
+            zones.warped_cell_at(x, z) != zones.cell_at(x, z)
+        };
+        assert!(columns().any(|at| bends(&at)));
+        for at in columns().filter(bends) {
+            let (x, z) = point(at);
+            let seen = zones.warped_cell_at(x, z).key();
+            assert_eq!(access.zone_of(BlockPos::new(at.0, 90, at.1)), seen);
+        }
     }
 
     proptest! {
