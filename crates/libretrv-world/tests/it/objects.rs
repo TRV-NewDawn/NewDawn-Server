@@ -488,22 +488,37 @@ fn initial_object_turns_with_column() {
 }
 
 /// The tutorial village's NPCs as placed objects. The chicken, a `wanderer`, walks about where it
-/// was placed, told as a mob's starts and stops to the player who holds its column. It never goes
-/// farther than the brain's radius. The rooster, `immobile`, stands and is told nothing.
+/// was placed, told as a mob's starts and stops to the player who holds its column. No walk is
+/// longer than its prefab's radius. A merchant, a `wanderer` too, only turns, at each of its
+/// decisions. The rooster, `immobile`, stands and is told nothing.
 #[test]
 fn village_wanderers_walk() {
-    use libretrv_content::tables::NpcBrains;
-    use libretrv_world::mobs::WANDER_RADIUS;
+    use libretrv_content::tables::{NpcBrains, Wander};
+    const MERCHANT: &str = "npc/merchant_hubpirate";
     const CHICKEN: &str = "npc/tutorial/chicken_wanderer_01";
     const ROOSTER: &str = "npc/tutorial/rooster_immobile_01";
     let mut content = std::sync::Arc::unwrap_or_clone(content());
     let brains = [(CHICKEN, "wanderer"), (ROOSTER, "immobile")];
-    content.npc_brains = std::sync::Arc::new(NpcBrains::from_brains(brains));
+    let goes = |turns, walks, radius, decides, pace| Wander {
+        turns,
+        walks,
+        radius,
+        decides,
+        pace,
+    };
+    let brains = NpcBrains::from_brains(brains)
+        .with_wanderer(CHICKEN, goes(0.25, 0.5, 2.0, 2.3, 0.4))
+        .with_wanderer(MERCHANT, goes(1.0, 0.0, 0.002, 3.0, 0.3));
+    content.npc_brains = std::sync::Arc::new(brains);
     let content = std::sync::Arc::new(content);
     let flat = flat_worlds(&content.blocks);
     let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
         let mut setup = flat.setup(spec)?;
-        setup.initial_objects = vec![spec_of(CHICKEN, 40), spec_of(ROOSTER, 44)];
+        setup.initial_objects = vec![
+            spec_of(CHICKEN, 40),
+            spec_of(ROOSTER, 44),
+            spec_of(MERCHANT, 48),
+        ];
         Ok(setup)
     });
     fn spec_of(path: &str, x: i32) -> ObjectSpec {
@@ -519,8 +534,8 @@ fn village_wanderers_walk() {
     let shown = t.registry.show_objects(SessionId(1)).unwrap();
     assert_eq!(
         to(&shown, 1).len(),
-        2,
-        "the two NPCs at home, no walk told yet"
+        3,
+        "the three NPCs at home, no walk told yet"
     );
     let (chicken, rooster) = (entity_of(&t, CHICKEN), entity_of(&t, ROOSTER));
 
@@ -536,7 +551,7 @@ fn village_wanderers_walk() {
         for event in &told {
             match event {
                 WorldEvent::MobSteered { mob, velocity, .. } if *mob == of => {
-                    assert!(velocity[0].hypot(velocity[2]) > 2.0);
+                    assert!((velocity[0].hypot(velocity[2]) - 2.72).abs() < 1e-3);
                     starts += 1;
                 }
                 WorldEvent::MobMoved { mob, position, .. } if *mob == of => stops.push(*position),
@@ -549,15 +564,22 @@ fn village_wanderers_walk() {
     let (starts, stops) = moved(chicken);
     assert!(starts >= 2, "the chicken walked {starts} times in 60 s");
     assert!(stops.len() + 1 >= starts);
-    let home = [40.5, (SURFACE + 1) as f32, 40.5];
+    let mut from = [40.5, (SURFACE + 1) as f32, 40.5];
     for at in &stops {
-        let away = (at[0] - home[0]).hypot(at[2] - home[2]);
-        assert!(away <= WANDER_RADIUS + 1e-3, "{at:?} is {away} from home");
-        assert_eq!(at[1], home[1]);
+        let leg = (at[0] - from[0]).hypot(at[2] - from[2]);
+        assert!(leg <= 2.0 + 1e-3, "{at:?} is {leg} from {from:?}");
+        assert_eq!(at[1], from[1]);
+        from = *at;
     }
+    let merchant = entity_of(&t, MERCHANT);
+    assert_eq!(moved(merchant), (0, Vec::new()), "a merchant took a walk");
+    let turns = told.iter().filter(
+        |event| matches!(event, WorldEvent::MinionTurned { minion, .. } if *minion == merchant),
+    );
+    assert!((18..=20).contains(&turns.count()), "a turn every 3 s of 60");
     let rooster_told = told.iter().any(|event| {
         matches!(event, WorldEvent::MobSteered { mob, .. } | WorldEvent::MobMoved { mob, .. }
-            | WorldEvent::MobTurned { mob, .. } if *mob == rooster)
+            | WorldEvent::MinionTurned { minion: mob, .. } if *mob == rooster)
     });
     assert!(!rooster_told);
 }
@@ -567,15 +589,19 @@ fn village_wanderers_walk() {
 /// is told where one stands away from home.
 #[test]
 fn wanderers_walk_at_hub_speed() {
-    use libretrv_world::mobs::WANDER_RADIUS;
-    use libretrv_world::npcs::HUB_WALK_SPEED;
+    use libretrv_content::tables::Wander;
+    use libretrv_world::npcs::EntryWalker;
     let penguin = EntityId(9_000_001);
     let home = [40.5, (SURFACE + 1) as f32, 40.5];
     let content = content();
     let flat = flat_worlds(&content.blocks);
     let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
         let mut setup = flat.setup(spec)?;
-        setup.config.entry_walkers = vec![(penguin, home)];
+        setup.config.entry_walkers = vec![EntryWalker {
+            entity: penguin,
+            at: home,
+            wander: Wander::default(),
+        }];
         Ok(setup)
     });
     let mut t = Harness::with_factory(Store::open_in_memory().unwrap(), content, factory);
@@ -591,15 +617,13 @@ fn wanderers_walk_at_hub_speed() {
             match event {
                 WorldEvent::MobSteered { mob, velocity, .. } if mob == penguin => {
                     let speed = velocity[0].hypot(velocity[2]);
-                    assert!((speed - HUB_WALK_SPEED).abs() < 1e-3, "{speed}");
+                    assert!((speed - 2.04).abs() < 1e-3, "{speed}");
                     walks += 1;
                 }
                 WorldEvent::MobMoved { mob, position, .. } if mob == penguin => {
-                    let away = (position[0] - home[0]).hypot(position[2] - home[2]);
-                    assert!(
-                        away <= WANDER_RADIUS + 1e-3,
-                        "{position:?} is {away} from home"
-                    );
+                    let from = last.unwrap_or(home);
+                    let leg = (position[0] - from[0]).hypot(position[2] - from[2]);
+                    assert!(leg <= 2.0 + 1e-3, "{position:?} is {leg} from {from:?}");
                     (last, stopped) = (Some(position), true);
                 }
                 _ => {}

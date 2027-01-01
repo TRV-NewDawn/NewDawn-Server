@@ -76,17 +76,49 @@ fn kiosk_opens_guide_portals_link() {
     assert!(names(&alone).contains(&"CancelInteractionRPC".to_owned()));
 }
 
-/// The entry's creatures of the `wanderer` brain walk, each from where it stands; the others
-/// stand.
+/// The entry's creatures of the `wanderer` brain go about, each from where it stands and by its own
+/// prefab: a merchant only turns. The others stand, one whose prefab gives it nothing to do too.
 #[test]
-fn wanderers_walk_from_their_spot() {
+fn wanderers_go_about_by_their_prefabs() {
+    use libretrv_content::tables::Wander;
+    use libretrv_world::npcs::EntryWalker;
+    const MERCHANT: &str = "npc/merchant_hubpirate";
+    const GOLEM: &str = "npc/events/2023/aug2023_hub_biped_sun_acolyte";
     let penguin = [40.5, 85.0, 30.5];
+    let merchant = [44.5, 85.0, 30.5];
     let entry = HubEntry::synthetic(None)
         .unwrap()
         .with_spawn(placed(900_201, PENGUIN, penguin))
-        .with_spawn(placed(900_202, GUIDE, [20.5, 85.0, 20.5]));
+        .with_spawn(placed(900_202, GUIDE, [20.5, 85.0, 20.5]))
+        .with_spawn(placed(900_203, MERCHANT, merchant))
+        .with_spawn(placed(900_204, GOLEM, [24.5, 85.0, 20.5]));
     let mut content = Arc::unwrap_or_clone(tables::placeholder());
-    content.npc_brains = Arc::new(NpcBrains::from_brains([(PENGUIN, "wanderer")]));
+    let animal = Wander::default();
+    let turns = Wander {
+        turns: 1.0,
+        walks: 0.0,
+        radius: 0.002,
+        decides: 3.0,
+        ..animal
+    };
+    let nothing = Wander {
+        turns: 0.0,
+        ..turns
+    };
+    let brains = NpcBrains::from_brains([(PENGUIN, "wanderer")]);
+    let brains = brains
+        .with_wanderer(MERCHANT, turns)
+        .with_wanderer(GOLEM, nothing);
+    content.npc_brains = Arc::new(brains);
     let walkers = super::super::entry_walkers(&entry, &content);
-    assert_eq!(walkers, vec![(EntityId(900_201), penguin)]);
+    let walker = |entity, at, wander| EntryWalker {
+        entity: EntityId(entity),
+        at,
+        wander,
+    };
+    let expected = [
+        walker(900_201, penguin, animal),
+        walker(900_203, merchant, turns),
+    ];
+    assert_eq!(walkers, expected);
 }

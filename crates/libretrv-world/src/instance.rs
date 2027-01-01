@@ -113,9 +113,8 @@ pub struct InstanceConfig {
     /// ([`crate::Registry::columns_due`]). `None`, the default, streams nothing, and every player
     /// then counts as holding every column ([`Instance::has_column`]).
     pub stream: Option<StreamSettings>,
-    /// The captured entry's creatures that walk about ([`crate::npcs`]): each one's entity, as the
-    /// entry spawns it, and its position there. None by default.
-    pub entry_walkers: Vec<(EntityId, [f32; 3])>,
+    /// The captured entry's creatures that go about ([`crate::npcs`]). None by default.
+    pub entry_walkers: Vec<crate::npcs::EntryWalker>,
 }
 
 impl InstanceConfig {

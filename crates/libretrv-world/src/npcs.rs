@@ -1,12 +1,14 @@
-//! The placed NPC creatures that walk about. A placed object whose prefab is a creature of the
-//! `wanderer` brain (the tutorial village's chickens, a Good Karma monkey) walks about where it
-//! was placed. The official server walked them so. One of the `immobile` brain, or any other,
-//! stands. In na the six `chicken_wanderer_01` got 643 `SetVelocity`s, the rooster and the idle
-//! Sebastians none.
+//! The placed NPC creatures that go about by themselves. A placed object whose prefab is a creature of
+//! the `wanderer` brain does so by its own prefab's [`Wander`]: the tutorial's chickens and the hub's
+//! animals walk, a merchant, a Good Karma monkey with a shop or a dressed-up Qubesly only turns on
+//! its spot, and some do neither. One of the `immobile` brain, or any other, stands. The official
+//! server had them so in seven recordings (40 kinds): every decision came by the prefab's clock, each
+//! walk began where the creature stood and was no longer than its radius, and none went home.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
+use libretrv_content::tables::Wander;
 use libretrv_store::ObjectId;
 use tracing::debug;
 
@@ -14,27 +16,16 @@ use crate::Registry;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
 use crate::instance::Instance;
-use crate::mobs::{WANDER_RADIUS, WANDER_TURNS, WANDER_WALKS};
 use crate::objects::{ObjectSpec, ObjectView};
 use crate::spawner::{Ground, OpenGround, Place};
 
 /// The brain of a placed creature that walks (the prefabs' 0xDE).
 pub const WANDERER: &str = "wanderer";
 
-/// How fast a placed creature walks, in blocks a second (the village chickens'
-/// pace).
-pub const WALK_SPEED: f32 = 2.72;
-
-/// How fast a captured entry's creature walks, in blocks a second (cl: the December hub's
-/// penguins' walks at 2.04; the official server then slowed each to about 0.2 before it stopped,
-/// which trvd leaves out).
-pub const HUB_WALK_SPEED: f32 = 2.04;
-
-/// How often a wandering store turns, in seconds, at least.
-pub const MERCHANT_TURN: f32 = 3.0;
-
-/// How much later than [`MERCHANT_TURN`] a wandering store's turn may come, in seconds, drawn.
-pub const MERCHANT_TURN_SPREAD: f32 = 0.04;
+/// A creature's full speed, in blocks a second, of which its pace is a share: the village's chickens
+/// walk at 2.72, 0.4 of it, the hub's animals at 2.04, 0.3 (seen; the official server then slowed each
+/// to about 0.2 before it stopped, which trvd leaves out).
+pub const FULL_SPEED: f32 = 6.8;
 
 /// A walk shorter than this, in blocks, is not made.
 const SHORTEST_WALK: f32 = 0.5;
@@ -42,7 +33,28 @@ const SHORTEST_WALK: f32 = 0.5;
 /// The steps a walk's way is looked at, in blocks.
 const LOOK_STEP: f32 = 0.25;
 
-/// One placed creature's walking.
+/// A creature of the captured entry that goes about.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EntryWalker {
+    /// Its entity, as the entry spawns it.
+    pub entity: EntityId,
+    /// Where it stands then.
+    pub at: [f32; 3],
+    /// Its prefab's.
+    pub wander: Wander,
+}
+
+/// Whether a creature that goes about by `wander` ever does anything.
+#[must_use]
+pub fn goes_about(wander: &Wander) -> bool {
+    wander.turns > 0.0 || walks(wander)
+}
+
+fn walks(wander: &Wander) -> bool {
+    wander.walks > 0.0 && wander.radius >= SHORTEST_WALK
+}
+
+/// One placed creature's going about.
 #[derive(Debug, Clone, PartialEq)]
 struct Walker {
     entity: EntityId,
@@ -55,10 +67,7 @@ struct Walker {
     walk: Option<([f32; 3], Instant)>,
     next_think: Instant,
     draws: Draws,
-    /// Its walk's speed, in blocks a second.
-    speed: f32,
-    /// A store: it turns and never walks.
-    turns: bool,
+    wander: Wander,
 }
 
 /// A walker's or a placing's draws: splitmix64 from a seed.
@@ -73,14 +82,14 @@ impl Draws {
     }
 }
 
-/// The placed creatures that walk in one instance, by their objects' ids, and its entry's.
+/// The placed creatures that go about in one instance, by their objects' ids, and its entry's.
 #[derive(Debug, Default)]
 pub(crate) struct Walkers {
     by_object: BTreeMap<ObjectId, Walker>,
     /// The objects not looked at yet: each is once, when it was first shown.
     unseen: BTreeSet<ObjectId>,
-    /// The entry's creatures not yet walking, which the next tick sets walking.
-    entry_due: Vec<(EntityId, [f32; 3])>,
+    /// The entry's creatures not yet going about, which the next tick sets going.
+    entry_due: Vec<EntryWalker>,
     /// The entry's creatures, by entity.
     by_entry: BTreeMap<EntityId, Walker>,
     /// The stores held still, each by the players who have it open ([`Registry::hold_merchant`]).
@@ -102,9 +111,9 @@ fn floor_centre(cell: BlockPos) -> [f32; 3] {
 }
 
 impl Walkers {
-    /// The walkers of an instance whose entry's creatures `entry` walk, `placed` its objects.
+    /// The walkers of an instance whose entry's creatures `entry` go about, `placed` its objects.
     pub(crate) fn with_entry(
-        entry: &[(EntityId, [f32; 3])],
+        entry: &[EntryWalker],
         placed: impl IntoIterator<Item = ObjectId>,
     ) -> Self {
         Self {
@@ -141,6 +150,20 @@ impl Walkers {
 }
 
 impl Walker {
+    /// One that stands at `at`, its first decision `now` and a time of its own away.
+    fn new(entity: EntityId, at: [f32; 3], wander: Wander, seed: u64, now: Instant) -> Self {
+        Self {
+            entity,
+            home: at,
+            at,
+            yaw: 0.0,
+            walk: None,
+            next_think: now + Duration::from_secs_f32(wander.decides),
+            draws: Draws(seed),
+            wander,
+        }
+    }
+
     /// Where it stands when it stands away from home, a newcomer's to be told; `None` at home or
     /// on a walk, whose end tells it.
     fn away(&self) -> Option<WorldEvent> {
@@ -155,16 +178,10 @@ impl Walker {
 }
 
 impl Instance {
-    /// Whether the placed object at `path` is a creature that walks.
-    fn walks(&self, path: &str) -> bool {
-        self.content().npc_brains.brain(path) == Some(WANDERER)
-    }
-
-    /// One tick of the placed creatures that walk at `now`. The objects shown so far that walk
-    /// get their walker, and those gone lose it. Each one due thinks or ends its walk. The
+    /// One tick of the placed creatures that go about at `now`. The objects shown so far that do
+    /// get their walker, and those gone lose it. Each one due decides, or ends its walk. The
     /// entry's the same, from its first tick.
     pub(crate) fn tick_walkers(&mut self, now: Instant) -> Vec<Outgoing> {
-        let think = self.content().data.tuning().ai.wander_think;
         let mut walkers = std::mem::take(&mut self.walkers);
         for id in std::mem::take(&mut walkers.unseen) {
             let Some(object) = self.objects.get(&id) else {
@@ -175,37 +192,18 @@ impl Instance {
                 walkers.unseen.insert(id);
                 continue;
             };
-            if !self.walks(&object.path) {
+            let wander = self.content().npc_brains.wander(&object.path);
+            let Some(wander) = wander.filter(goes_about) else {
                 continue;
-            }
-            let home = floor_centre(object.cell);
-            let turns = self.content().npc_stores.catalogs(&object.path).is_some();
-            let walker = Walker {
-                entity,
-                home,
-                at: home,
-                yaw: 0.0,
-                walk: None,
-                next_think: now + if turns { merchant_turn(0.0) } else { think },
-                draws: Draws(object.id.0.cast_unsigned() ^ entity.0.rotate_left(32)),
-                speed: WALK_SPEED,
-                turns,
             };
-            debug!(mob = %entity, path = %object.path, "a placed creature walks about");
+            debug!(mob = %entity, path = %object.path, ?wander, "a placed creature goes about");
+            let seed = object.id.0.cast_unsigned() ^ entity.0.rotate_left(32);
+            let walker = Walker::new(entity, floor_centre(object.cell), wander, seed, now);
             walkers.by_object.insert(object.id, walker);
         }
-        for (entity, home) in std::mem::take(&mut walkers.entry_due) {
-            let walker = Walker {
-                entity,
-                home,
-                at: home,
-                yaw: 0.0,
-                walk: None,
-                next_think: now + think,
-                draws: Draws(entity.0.rotate_left(32) ^ 0x5741_4E44),
-                speed: HUB_WALK_SPEED,
-                turns: false,
-            };
+        for EntryWalker { entity, at, wander } in std::mem::take(&mut walkers.entry_due) {
+            let seed = entity.0.rotate_left(32) ^ 0x5741_4E44;
+            let walker = Walker::new(entity, at, wander, seed, now);
             walkers.by_entry.insert(entity, walker);
         }
         // A store is held while a player present has it open.
@@ -215,32 +213,27 @@ impl Instance {
         });
         let mut events = Vec::new();
         for walker in walkers.by_object.values_mut() {
-            let told = if walker.turns {
-                let held = walkers.held.contains_key(&walker.entity);
-                Self::turn(walker, now, held)
-            } else {
-                self.step(walker, now, think)
-            };
+            let told = self.step(walker, now, walkers.held.contains_key(&walker.entity));
             let home = cell_of(walker.home);
             events.extend(told.iter().flat_map(|told| self.to_holders(home, told)));
         }
         for walker in walkers.by_entry.values_mut() {
-            let told = self.step(walker, now, think);
+            let told = self.step(walker, now, walkers.held.contains_key(&walker.entity));
             events.extend(told.iter().flat_map(|told| self.to_all(told)));
         }
         self.walkers = walkers;
         events
     }
 
-    /// One walker's tick at `now`, thinking every `think`: what its client is told, if anything.
-    fn step(&self, walker: &mut Walker, now: Instant, think: Duration) -> Option<WorldEvent> {
+    /// One walker's tick at `now`, `held` while a player has its store open: what its client is
+    /// told, if anything. Held it ends its walk and then stands.
+    fn step(&self, walker: &mut Walker, now: Instant, held: bool) -> Option<WorldEvent> {
         if let Some((to, ends)) = walker.walk {
             if now < ends {
                 return None;
             }
             walker.walk = None;
             walker.at = to;
-            walker.next_think = now + think;
             return Some(WorldEvent::MobMoved {
                 mob: walker.entity,
                 position: to,
@@ -252,11 +245,23 @@ impl Instance {
         if now < walker.next_think {
             return None;
         }
-        walker.next_think = now + think;
-        if walker.draws.unit() < WANDER_WALKS {
+        // From decision to decision, whatever a walk between takes.
+        walker.next_think = now + Duration::from_secs_f32(walker.wander.decides);
+        if held {
+            return None;
+        }
+        let Wander {
+            turns,
+            radius,
+            pace,
+            ..
+        } = walker.wander;
+        if walks(&walker.wander) && walker.draws.unit() < walker.wander.walks {
             let bearing = walker.draws.unit() * std::f32::consts::TAU;
-            let reach = walker.draws.unit() * WANDER_RADIUS;
-            let [x, y, z] = walker.home;
+            // Any place of the circle is as likely: the official legs were 1.3 to 1.9 blocks long
+            // in the middle, of 2.
+            let reach = walker.draws.unit().sqrt() * radius;
+            let [x, y, z] = walker.at;
             let goal = [x + bearing.sin() * reach, y, z + bearing.cos() * reach];
             let to = self.walkable_to(walker.at, goal);
             let [dx, dz] = [to[0] - walker.at[0], to[2] - walker.at[2]];
@@ -267,7 +272,7 @@ impl Instance {
             }
             debug!(mob = %walker.entity, ?to, "a placed creature walks");
             walker.yaw = dx.atan2(dz);
-            let speed = walker.speed;
+            let speed = FULL_SPEED * pace;
             let velocity = [dx / length * speed, 0.0, dz / length * speed];
             walker.walk = Some((to, now + Duration::from_secs_f32(length / speed)));
             Some(WorldEvent::MobSteered {
@@ -276,32 +281,15 @@ impl Instance {
                 look: walker.yaw,
                 velocity,
             })
-        } else if walker.draws.unit() < WANDER_TURNS {
+        } else if walker.draws.unit() < turns {
             walker.yaw = walker.draws.unit() * std::f32::consts::TAU - std::f32::consts::PI;
-            Some(WorldEvent::MobTurned {
-                mob: walker.entity,
+            Some(WorldEvent::MinionTurned {
+                minion: walker.entity,
                 yaw: walker.yaw,
             })
         } else {
             None
         }
-    }
-
-    /// A wandering store's tick at `now`, `held` while its store is open: its turn when due and not
-    /// held.
-    fn turn(walker: &mut Walker, now: Instant, held: bool) -> Option<WorldEvent> {
-        if now < walker.next_think {
-            return None;
-        }
-        walker.next_think = now + merchant_turn(walker.draws.unit());
-        if held {
-            return None;
-        }
-        walker.yaw = walker.draws.unit() * std::f32::consts::TAU - std::f32::consts::PI;
-        Some(WorldEvent::MinionTurned {
-            minion: walker.entity,
-            yaw: walker.yaw,
-        })
     }
 
     /// Holds the store `merchant` still while the player of `session` has it open, or lets it
@@ -337,11 +325,6 @@ impl Instance {
         }
         reached
     }
-}
-
-/// The time to a wandering store's next turn, `draw` in `[0, 1)`.
-fn merchant_turn(draw: f32) -> Duration {
-    Duration::from_secs_f32(MERCHANT_TURN + draw * MERCHANT_TURN_SPREAD)
 }
 
 impl Registry {

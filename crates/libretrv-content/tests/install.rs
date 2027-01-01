@@ -1209,6 +1209,47 @@ fn star_chart_nodes_and_costs() {
     );
 }
 
+/// The wanderers of the install go about by their own prefabs: of the hub's and the outposts' people
+/// none walks, the animals do.
+#[test]
+fn only_animals_walk_about() {
+    use libretrv_content::tables::{NpcBrains, Wander};
+    let Some(install) = install() else { return };
+    let brains = NpcBrains::load(install).unwrap();
+    let goes = |turns, walks, radius, decides, pace| {
+        Some(Wander {
+            turns,
+            walks,
+            radius,
+            decides,
+            pace,
+        })
+    };
+    for (path, expected) in [
+        ("npc/merchant_hubpirate", goes(1.0, 0.0, 0.002, 3.0, 0.3)),
+        ("npc/biped_fluxion", goes(1.0, 0.0, 0.002, 3.0, 0.3)),
+        (
+            "npc/outpost/adventurine_merchant",
+            goes(0.0, 0.0, 0.0, 3.0, 0.3),
+        ),
+        (
+            "npc/events/2023/nov2023_qubes_qubesly_wolf",
+            goes(0.25, 0.0, 0.0, 1.3, 0.3),
+        ),
+        (
+            "npc/hub/penguin_wanderer_01",
+            goes(0.25, 0.5, 2.0, 1.3, 0.3),
+        ),
+        (
+            "npc/tutorial/chicken_wanderer_01",
+            goes(0.25, 0.5, 2.0, 2.3, 0.4),
+        ),
+        ("npc/tutorial/rooster_immobile_01", None),
+    ] {
+        assert_eq!(brains.wander(path), expected, "{path}");
+    }
+}
+
 /// The activities: every file reads to its end, and the Adventurine adventures sit in their
 /// categories with their claims. The limits and caps are the meta file's, and the hub pebbles give
 /// their own adventure. An objective's own fields are the file's bytes (what an accepted state

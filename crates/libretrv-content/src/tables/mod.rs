@@ -90,7 +90,7 @@ pub use attacks::{
 };
 pub use auction::{AUCTION_DIR, Auction, MAX_PRICE, Tax};
 pub use badges::{BADGES_PATH, BadgeGroup, BadgeTable, BadgeTier, Goal};
-pub use brains::{NpcBrains, brain_of};
+pub use brains::{NpcBrains, Wander, brain_of};
 pub use catalog::{
     AUGMENT_COMPONENT, Appearance, Booster, CLUB_CARD_COMPONENT, COIN_COMPONENT,
     COLLECTABLE_COMPONENT, ClubType, CollectionBonus, DECAY_COMPONENT, DecayRule, Equip, Gear, Gem,

@@ -554,20 +554,27 @@ fn geode_setup(
     }
 }
 
-/// Returns the creatures of `entry` that walk about on the hub's captured ground
-/// ([`libretrv_world::npcs`]): the spawns whose prefab has the `wanderer` brain, with their entity
-/// and position.
-fn entry_walkers(entry: &HubEntry, content: &WorldContent) -> Vec<(EntityId, [f32; 3])> {
-    let walks = |prefab: String| {
-        let prefab = prefab.trim_start_matches('!').to_owned();
-        content.npc_brains.brain(&prefab) == Some(libretrv_world::npcs::WANDERER)
-    };
+/// Returns the creatures of `entry` that go about on the hub's captured ground
+/// ([`libretrv_world::npcs`]): the spawns whose prefab has a `wanderer` brain that ever does
+/// something.
+fn entry_walkers(
+    entry: &HubEntry,
+    content: &WorldContent,
+) -> Vec<libretrv_world::npcs::EntryWalker> {
     (entry.spawn_burst())
-        .filter(|spawn| crate::world::content::spawn_prefab(spawn).is_some_and(walks))
         .filter_map(|spawn| {
-            let at = crate::world::content::spawn_position(spawn)?;
-            Some((EntityId(spawn.entity_id?), at))
+            let prefab = crate::world::content::spawn_prefab(spawn)?;
+            let path = prefab.trim_start_matches('!');
+            let wander = content.npc_brains.wander(path)?;
+            let entity = EntityId(spawn.entity_id?);
+            debug!(mob = %entity, path = %path, ?wander, "the entry has a wanderer");
+            Some(libretrv_world::npcs::EntryWalker {
+                entity,
+                at: crate::world::content::spawn_position(spawn)?,
+                wander,
+            })
         })
+        .filter(|walker| libretrv_world::npcs::goes_about(&walker.wander))
         .collect()
 }
 

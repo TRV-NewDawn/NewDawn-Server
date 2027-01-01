@@ -68,8 +68,15 @@ fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 4]) {
     let mut content = (content.with_items(ItemCatalog::from_items(items)))
         .with_prefabs(prefabs)
         .with_class_gear(gear);
-    let brains = [(FLUX_MERCHANT, "wanderer"), (PINZO, "immobile")];
-    content.npc_brains = Arc::new(NpcBrains::from_brains(brains));
+    let merchant = libretrv_content::tables::Wander {
+        turns: 1.0,
+        walks: 0.0,
+        radius: 0.002,
+        decides: 3.0,
+        pace: 0.3,
+    };
+    let brains = NpcBrains::from_brains([(PINZO, "immobile")]);
+    content.npc_brains = Arc::new(brains.with_wanderer(FLUX_MERCHANT, merchant));
     let stores = [FLUX_MERCHANT, FORGE, PINZO, TURTLES].map(|store| (store, 0));
     content.npc_stores = Arc::new(NpcStores::from_stores(stores));
     let objects = [
@@ -183,7 +190,7 @@ fn flux_merchant_sells_jelly_knight() {
         f.host
             .think(&mut f.store, start + Duration::from_secs_f32(secs));
     };
-    // Its turns: a SetRotationLocal and its 0x2E in one frame, every 3.00 to 3.04 s.
+    // Its turns: a SetRotationLocal and its 0x2E in one frame, every 3 s.
     let turns = |frames: &[Vec<RawMessage>]| {
         let turned = |frame: &&Vec<RawMessage>| {
             let turn = |m: &RawMessage| event_on(m, merchant, "SetRotationLocal");

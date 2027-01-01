@@ -1119,15 +1119,9 @@ impl WorldHost {
     /// still or let turn (`libretrv_world::npcs`), and its state told the player on the next tick
     /// ([`WorldHost::follow_store_clock`]); nothing for another store.
     fn merchant_state(&mut self, session: SessionId, merchant: EntityId, open: bool) {
-        let world = self.registry.world_of(session);
-        let instance = world.and_then(|world| self.registry.instance(world));
-        let walks = instance.is_some_and(|instance| {
-            let mut objects = instance.objects();
-            let object = objects.find(|object| object.entity == Some(merchant));
-            let brains = &self.registry.content().npc_brains;
-            object.and_then(|object| brains.brain(&object.path)) == Some(WANDERER)
-        });
-        if !walks {
+        let prefab = self.subject_prefab(session, merchant.0.cast_signed());
+        let brains = &self.registry.content().npc_brains;
+        if !prefab.is_some_and(|prefab| brains.brain(&prefab) == Some(WANDERER)) {
             return;
         }
         self.registry.hold_merchant(session, merchant, open);
