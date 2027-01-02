@@ -39,11 +39,12 @@ use crate::instance::{
     Sim, StampedCell,
 };
 use crate::inventory::{
-    ContainerKind, Inventory, InventoryUpdate, QUICK_SLOTS_KEY, Sweep, class_slot,
+    ContainerKind, Inventory, InventoryChange, InventoryUpdate, QUICK_SLOTS_KEY, Sweep, class_slot,
 };
 use crate::loot::{ItemStack, LootDrop};
 use crate::loot_tags::{Drawn, LootTags, RollAt};
 use crate::mobs::{MobSeed, MobView};
+use crate::moves::inventory_events;
 use crate::new_start::{self, NewStart};
 use crate::objects::{ObjectItem, ObjectSpec, ObjectView};
 use crate::pads::Pads;
@@ -1354,6 +1355,7 @@ fn store_initial_objects(
             tilt: spec.tilt,
             owner: None,
             item: None,
+            made_in: None,
         })
         .collect();
     let dropped = objects.len() - kept.len();
@@ -1441,6 +1443,7 @@ fn swap(
         rotation,
         owner: None,
         item: None,
+        made_in: None,
         tilt: 0,
     };
     match store.objects().place(world, &new) {
@@ -1794,6 +1797,29 @@ impl Registry {
             clears.extend(taken.map(|(kit, class)| (world, kit, class)));
         }
         clears
+    }
+
+    /// `session`'s player took the object of the prefab `path` away with an admin's rights, which a
+    /// club's log counts as any other player's.
+    pub fn note_admin_break(&mut self, session: SessionId, path: &str) {
+        if let Ok(instance) = self.located_mut(session)
+            && let Ok(account) = instance.account_of(session)
+        {
+            instance.club_object_taken(account, path);
+        }
+    }
+
+    /// The log entries of the blocks placed and broken in the clubs' worlds, by club: those that
+    /// waited long enough at `now` (data/clubs.yaml `log.blocks_wait_s`).
+    pub fn take_club_blocks(
+        &mut self,
+        now: Instant,
+    ) -> Vec<(crate::clubs::ClubId, Vec<crate::clubs::LogEntry>)> {
+        let wait = Duration::from_secs(self.content.data.clubs().log.blocks_wait_s);
+        let worlds = self.instances.values_mut();
+        worlds
+            .filter_map(|instance| instance.take_club_blocks(now, wait))
+            .collect()
     }
 
     /// What each club's world's garden did since the last call (crate::club_garden): its world,
@@ -3577,13 +3603,13 @@ impl Registry {
         &mut self,
         world: WorldId,
         session: SessionId,
-        (cell, item): (BlockPos, String),
+        (cell, item): (BlockPos, ItemStack),
         now: Instant,
     ) -> Vec<Outgoing> {
         let drop = LootDrop {
             owner: session,
             at: Position::centre_of(cell),
-            items: vec![ItemStack::new(item, 1)],
+            items: vec![item],
         };
         match self.drop_loot(world, drop, now) {
             Ok(outcome) => outcome.events,
@@ -3642,8 +3668,7 @@ impl Registry {
         if let Some(picked) = picked {
             events.extend(picked.events);
             for (lot, saved) in picked.builds {
-                for (_, item) in lot.unspent() {
-                    let stack = ItemStack::new(item, 1);
+                for (_, stack) in lot.unspent() {
                     let bag = &mut player.inventory;
                     match bag.add(&stack, &self.content.items, &self.ids, now) {
                         Ok(update) => self.note_inventory(player.account, &update, None),
@@ -4008,13 +4033,15 @@ impl Registry {
                 let instance = self.located_mut(session)?;
                 instance.plant(session, pos, block, (item, refusals), planted)?
             }
-            None => (self.located_mut(session)?).edit_worded(
-                session,
-                pos,
-                block,
-                word,
-                EditCause::Place,
-            )?,
+            None => {
+                let instance = self.located_mut(session)?;
+                let applied = instance.edit_worded(session, pos, block, word, EditCause::Place)?;
+                if applied.change.is_some() {
+                    let builder = instance.account_of(session)?;
+                    instance.club_blocks_placed(builder, 1);
+                }
+                applied
+            }
         };
         if applied.change.is_some() {
             let spent = self.spend(session, at);
@@ -4158,6 +4185,34 @@ impl Registry {
         .ok_or_else(|| instance.object_rejection(pos, RejectReason::NotHeld))
     }
 
+    /// The build bag slots of `session`'s player that hold `item`, told to it whole as they are.
+    /// The client takes what it places out of its bag at once, and a refused placement changes
+    /// nothing here that would tell it otherwise.
+    #[must_use]
+    pub fn show_held(&self, session: SessionId, item: &str) -> Vec<Outgoing> {
+        let Some(player) = self.player(session) else {
+            return Vec::new();
+        };
+        let Some(bag) = player.inventory.container(ContainerKind::Build) else {
+            return Vec::new();
+        };
+        let slots: Vec<usize> = (bag.slots().enumerate())
+            .filter(|(_, slot)| {
+                slot.is_some_and(|slot| slot.item.prefab.eq_ignore_ascii_case(item))
+            })
+            .map(|(at, _)| at)
+            .collect();
+        if slots.is_empty() {
+            return Vec::new();
+        }
+        // None of them kept: the client may have let go of the last one's item.
+        let update = InventoryUpdate {
+            changes: vec![InventoryChange::of(bag, &slots, &[])],
+            quick_slots: Vec::new(),
+        };
+        inventory_events(session, player.entity, update, Vec::new())
+    }
+
     /// Takes one of the item in build bag slot `at` from `session`'s player, as a placement does.
     /// The change is noted for the flush and sent like any change of the player's items.
     fn spend(&mut self, session: SessionId, at: usize) -> Vec<Outgoing> {
@@ -4234,6 +4289,11 @@ impl Registry {
     ) -> Result<ObjectPlacement, WorldError> {
         let (item, held) = item.unzip();
         let (world, account) = self.account_in(session)?;
+        let made_in = held.and_then(|at| {
+            let player = self.player(session)?;
+            let bag = player.inventory.container(ContainerKind::Build)?;
+            bag.slots().nth(at)??.item.data.made_in()
+        });
         let instance = self
             .instances
             .get_mut(&world)
@@ -4248,7 +4308,7 @@ impl Registry {
             .check_object_site(Some(account), &spec, &HashSet::new())
             .map_err(|reason| instance.object_rejection(cell, reason))?;
         if let EditTarget::Cornerstone(owner) = target {
-            let item = item.map(str::to_owned);
+            let item = item.map(|item| ItemStack::made_in(item.to_owned(), made_in));
             let (object, events) = instance
                 .add_fixture(owner, spec, item)
                 .ok_or(CornerstoneRejection::NotPlaced)?;
@@ -4261,6 +4321,7 @@ impl Registry {
             tilt,
             owner: Some(account),
             item: item.map(str::to_owned),
+            made_in,
         };
         let cost = match held {
             Some(at) => self.cost_of(store, session, at)?,
@@ -4270,6 +4331,7 @@ impl Registry {
         let instance =
             (self.instances.get_mut(&world)).ok_or(WorldError::UnknownSession(session))?;
         let (object, events) = instance.add_object(ObjectView::from(stored));
+        instance.club_object_placed(account, path);
         Ok(ObjectPlacement { object, events })
     }
 
@@ -4316,7 +4378,8 @@ impl Registry {
                 }
                 let removed = store.objects().remove(id)?;
                 self.chests.forget(id);
-                removed.item
+                let made_in = removed.made_in;
+                (removed.item).map(|item| ItemStack::made_in(item, made_in))
             }
         };
         let instance = self
@@ -4326,6 +4389,7 @@ impl Registry {
         let (object, mut events) = instance
             .take_object(id)
             .ok_or(WorldError::UnknownSession(session))?;
+        instance.club_object_taken(account, &object.path);
         if let Some(item) = item {
             events.extend(self.drop_object_item(world, session, (cell, item), now));
         }
@@ -4618,7 +4682,13 @@ impl Registry {
                 let prefab = content.prefabs.get(&path);
                 let loot = prefab.and_then(|prefab| prefab.loot);
                 let reach = loot.map_or(near.reach, |loot| loot.reach);
-                let looters = instance.chest_looters(by, at, (reach, near.most));
+                let mut looters = instance.chest_looters(by, at, (reach, near.most));
+                // Who already opened it with a key has its loot (crate::locks).
+                let opened = instance.break_lock(chest.entity);
+                looters.retain(|looter| {
+                    let player = instance.sim.players.get(looter);
+                    player.is_none_or(|player| !opened.contains(&player.entity))
+                });
                 let fell = Fell {
                     source: crate::loot_tags::Source::Chest,
                     tags: prefab.map_or(&[][..], |prefab| &prefab.tags),
@@ -5105,6 +5175,55 @@ impl Registry {
         events
     }
 
+    /// Takes from each player what its auto-use item used up since the last call, a rune that broke
+    /// or a mantra that worked, and drops a broken rune's fragments beside the player.
+    pub(crate) fn spend_worn(&mut self, now: Instant) -> Vec<Outgoing> {
+        let (mut used, mut broken) = (Vec::new(), Vec::new());
+        for (&world, instance) in &mut self.instances {
+            let spent = instance.sim.effects.take_spent();
+            let of = |holder| {
+                let (session, player) = instance.sim.player_of(holder)?;
+                Some((session, player.position))
+            };
+            for (holder, count) in spent.used {
+                used.extend(of(holder).map(|(session, _)| (session, count)));
+            }
+            for (holder, tags) in spent.broken {
+                broken.extend(of(holder).map(|(session, at)| (world, session, at, tags)));
+            }
+        }
+        let content = Arc::clone(&self.content);
+        let mut events = Vec::new();
+        for (world, session, at, tags) in broken {
+            let drawn =
+                (content.loot_tags).roll(&tags, RollAt::new(0, 0), self.dice.roll(), &content);
+            let at = [at.x.floor() + 0.5, at.y.floor(), at.z.floor() + 0.5];
+            events.extend(self.drop_drawn(world, session, at, drawn, now, "a rune's"));
+        }
+        for (session, count) in used {
+            let eating = self.eating(session);
+            let Some((at, player)) = eating.zip(self.player_mut(session)) else {
+                continue;
+            };
+            let held = (player.inventory.container(ContainerKind::Class))
+                .and_then(|class| class.get(at))
+                .map_or(0, |slot| slot.count);
+            // Nothing is left to take, or the count is 0.
+            let taken = player
+                .inventory
+                .take(ContainerKind::Class, at, count.min(held));
+            let Ok(update) = taken else {
+                continue;
+            };
+            let quick_slots =
+                (!update.quick_slots.is_empty()).then(|| player.inventory.quick_slots_json());
+            let account = player.account;
+            self.note_inventory(account, &update, quick_slots);
+            events.extend(self.gear_outcome(session, update, &[]));
+        }
+        events
+    }
+
     /// What the sponges thrown in `world` took at its tick ([`crate::instance::Soak`]): their
     /// block change, then each thrower's blocks into its inventory with no cube.
     fn soak_sponges(&mut self, world: WorldId, now: Instant) -> Vec<Outgoing> {
@@ -5280,6 +5399,22 @@ impl Registry {
             let item = content.prefabs.get(&opened.loot);
             let tags = item.map(|item| item.tags.as_slice()).unwrap_or_default();
             let loot = item.and_then(|item| item.loot);
+            // A boss's own chest's pays as it does to who breaks the chest
+            // ([`Registry::drop_broken_chests`]), its own path a tag too.
+            if opened.chest {
+                let tags: Vec<String> = tags.iter().chain([&opened.loot]).cloned().collect();
+                let fell = Fell {
+                    source: crate::loot_tags::Source::Chest,
+                    tags: &tags,
+                    loot,
+                    at,
+                    roll_at: (opened.difficulty as usize, zone),
+                    biome,
+                };
+                events.extend(self.drop_each(world, &fell, &[session], now, "a key's"));
+                events.push(souls);
+                continue;
+            }
             // A Shadow Tower floor's vault deals its loot item's pieces, 7, by its tag's gear rows,
             // whose rarities go by difficulty. Any other deals them as a broken chest does its own,
             // and a gear row gives one more.
@@ -5364,6 +5499,7 @@ impl Registry {
                     rotation: spec.rotation,
                     owner: None,
                     item: None,
+                    made_in: None,
                     tilt: spec.tilt,
                 };
                 match store.objects().place(world, &new) {
@@ -5397,6 +5533,7 @@ impl Registry {
             rotation: spec.rotation,
             owner: None,
             item: None,
+            made_in: None,
             tilt: spec.tilt,
         };
         match store.objects().place(world, &new) {
@@ -7693,6 +7830,7 @@ impl Registry {
                     tilt: spec.tilt,
                     owner,
                     item: None,
+                    made_in: None,
                 });
             }
         }

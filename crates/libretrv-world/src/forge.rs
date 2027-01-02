@@ -425,9 +425,11 @@ fn allows(
             gear::allows(piece, def, upgrade, content)
         }
         ItemData::Gem(gem) => gems::allows(gem, def, request, content),
-        ItemData::Plain | ItemData::Fish(_) | ItemData::Reliquary(_) | ItemData::Upgraded(_) => {
-            false
-        }
+        ItemData::Plain
+        | ItemData::Fish(_)
+        | ItemData::Reliquary(_)
+        | ItemData::Upgraded(_)
+        | ItemData::Linked(_) => false,
     }
 }
 
@@ -453,7 +455,11 @@ fn apply(
             gems::tier_up(gem, content);
         }
         ItemData::Gem(gem) => gems::apply(gem, def, request, &mut dice, content),
-        ItemData::Plain | ItemData::Fish(_) | ItemData::Reliquary(_) | ItemData::Upgraded(_) => {}
+        ItemData::Plain
+        | ItemData::Fish(_)
+        | ItemData::Reliquary(_)
+        | ItemData::Upgraded(_)
+        | ItemData::Linked(_) => {}
     }
     gem_upgrade_result::SUCCESS
 }

@@ -210,11 +210,11 @@ pub fn crafting_complete() -> RawMessage {
     .to_raw()
 }
 
-/// `$Crafting_ProfessionSkillIncreasedFormat` of the profession `name`, each item made one notice with
-/// the skill after it: the last `made` of them up to `skill`.
-pub fn skill_raised(name: &str, skill: u32, made: u32) -> impl Iterator<Item = RawMessage> {
+/// `$Crafting_ProfessionSkillIncreasedFormat` of the profession `name`, one notice for each point the
+/// skill rose, with the skill after it: the last `by` of them up to `skill`.
+pub fn skill_raised(name: &str, skill: u32, by: u32) -> impl Iterator<Item = RawMessage> {
     let name = format!("$Profession_DisplayName_{name}");
-    (skill.saturating_sub(made) + 1..=skill).map(move |skill| {
+    (skill.saturating_sub(by) + 1..=skill).map(move |skill| {
         wire::WorldLocNotification {
             key: "$Crafting_ProfessionSkillIncreasedFormat".to_owned(),
             unknown_3: Some(-65_536),

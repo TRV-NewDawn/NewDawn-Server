@@ -822,6 +822,81 @@ fn stash_commits_with_payment() {
     assert_eq!(inventory.count_of(CARD), 1);
 }
 
+/// A club bought in the club window: its flux and the club are stored in one commit. With too
+/// little flux, a taken name or its player in no world, there is no club and no flux is taken.
+#[test]
+fn bought_club_and_flux_commit_together() {
+    use libretrv_content::tables::{ItemCatalog, ItemDef};
+    use libretrv_store::NewClub;
+
+    const FLUX: &str = "item/crafting/flux";
+    let flux = ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(FLUX)
+    };
+    let content = crafting_content(bench(&[]), Vec::new());
+    let content = content.with_items(ItemCatalog::from_items(vec![flux]));
+    let mut f = Fixture::start_with_content(None, synthetic(), None, FIRST_ID, Arc::new(content));
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (_rx, _) = f.join(1, alice, 42);
+    let stack = [libretrv_world::ItemStack::new(FLUX, 700)];
+    for account in [alice, bob] {
+        (f.host)
+            .grant_items(
+                &mut f.store,
+                Actor::server(),
+                "test",
+                account,
+                &stack,
+                "test",
+            )
+            .unwrap();
+    }
+    f.host.flush_all(&mut f.store).unwrap();
+    let stored = |f: &mut Fixture, account| -> u32 {
+        let rows = f.store.items().load(account).unwrap();
+        let flux = rows.iter().filter(|row| row.prefab == FLUX);
+        flux.map(|row| row.count).sum()
+    };
+    let held = |f: &Fixture| {
+        let inventory = f.host.registry.inventory(SessionId(1)).unwrap();
+        inventory.count_of(FLUX)
+    };
+    let new = |creator, name: &str| NewClub {
+        name: name.into(),
+        kind: 1,
+        creator,
+        primary: false,
+        position: 0,
+        joined_at: 1_000,
+        template: 1,
+    };
+    let buy = |f: &mut Fixture, account, name: &str, price| {
+        (f.host).create_with_flux(&mut f.store, account, price, &new(account, name))
+    };
+
+    let short = buy(&mut f, alice, "Zq Crew", 701);
+    assert!(matches!(short, CardTake::NoCard));
+    assert!(f.store.clubs().list().unwrap().is_empty());
+    assert_eq!((held(&f), stored(&mut f, alice)), (700, 700));
+
+    let made = buy(&mut f, alice, "Zq Crew", 300);
+    assert!(matches!(made, CardTake::Made(_)));
+    assert_eq!(f.store.clubs().list().unwrap().len(), 1);
+    // No flush ran: the flux went in the club's own commit.
+    assert_eq!((held(&f), stored(&mut f, alice)), (400, 400));
+
+    let taken = buy(&mut f, alice, "zq crew", 300);
+    assert!(matches!(taken, CardTake::NameTaken));
+    assert_eq!((held(&f), stored(&mut f, alice)), (400, 400));
+
+    let away = buy(&mut f, bob, "Zq Two", 300);
+    assert!(matches!(away, CardTake::Failed));
+    assert_eq!(stored(&mut f, bob), 700);
+    assert_eq!(f.store.clubs().list().unwrap().len(), 1);
+}
+
 /// A crafted recipe, class or collectable is granted once, and one no player may own (a fish key
 /// no fish prefab has) never; a real fish joins at the Loot Collector
 /// (`loot_collector_fish_pays_ver1_rule_and_mastery`).

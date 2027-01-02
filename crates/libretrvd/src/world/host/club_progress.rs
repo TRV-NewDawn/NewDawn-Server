@@ -39,6 +39,18 @@ impl WorldHost {
         self.post_club(ClubPost::Log { club, entries })
     }
 
+    /// Logs the blocks the clubs' worlds counted long enough at `now`, and those of a world its
+    /// last player left.
+    pub(super) fn follow_club_blocks(&mut self, now: std::time::Instant) {
+        let at_ms = self.registry.wall_ms(now);
+        for (club, mut entries) in self.registry.take_club_blocks(now) {
+            for entry in &mut entries {
+                entry.at_ms = at_ms;
+            }
+            self.club_log(club, entries);
+        }
+    }
+
     /// Tells `club`'s online members its state again, after a change of the book's made here.
     pub(crate) fn club_state_told(&self, club: ClubId) -> bool {
         self.post_club(ClubPost::State { club })
@@ -137,8 +149,9 @@ impl WorldHost {
         }
     }
 
-    /// Tells `session`'s player, a member of `club`, its whole log, a frame per part.
-    pub(crate) fn tell_club_log(&mut self, session: SessionId, club: ClubId) {
+    /// Tells `session`'s player, a member of `club`, its whole log, a frame per part, with what
+    /// developers did marked if `marks`.
+    pub(crate) fn tell_club_log(&mut self, session: SessionId, club: ClubId, marks: bool) {
         let (Some(clubs), Some(member)) = (&self.clubs, self.members.get(&session)) else {
             return;
         };
@@ -153,7 +166,7 @@ impl WorldHost {
             let Some(club) = book.club(club).filter(is_member) else {
                 return;
             };
-            crate::protocol::club_log(club)
+            crate::protocol::club_log(club, marks)
         };
         self.send_own(session, parts.into_iter().map(|part| vec![part]).collect());
     }

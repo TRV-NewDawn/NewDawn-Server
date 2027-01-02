@@ -63,6 +63,8 @@ pub struct MinigamesData {
     pub offset: [i32; 3],
     /// The cell of the hub's portal.
     pub portal_at: [i32; 3],
+    /// The quarter turns it stands at.
+    pub portal_turn: u8,
     /// The slot types of the bar a player may not use in a game.
     pub locked_slots: Vec<u64>,
     /// The PvP matches.
@@ -87,6 +89,8 @@ pub struct PvpData {
     pub mastery: u32,
     /// The cell of the hub's portal while a match's lobby takes players.
     pub portal_at: [i32; 3],
+    /// The quarter turns it stands at.
+    pub portal_turn: u8,
     /// How long an opened match's lobby waits for its first player.
     pub open_s: f64,
     /// How long the lobby takes players once its mode's `min` are in.
@@ -264,9 +268,10 @@ pub struct PvpPowerups {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PvpQueueRules {
-    /// The hub's portal whose use queues, and its cell.
+    /// The hub's portal whose use queues, its cell and the quarter turns it stands at.
     pub portal: String,
     pub portal_at: [i32; 3],
+    pub portal_turn: u8,
     /// The modes a match of it is drawn from.
     pub modes: Vec<String>,
     /// How long the queue waits for more players than its smallest match needs, in seconds.

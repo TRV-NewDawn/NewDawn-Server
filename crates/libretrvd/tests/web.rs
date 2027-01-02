@@ -4326,7 +4326,10 @@ async fn a_network_player_takes_the_account_they_have() {
     );
     let characters = "/launcher/network/characters";
     let (status, told) = launcher(&harness, characters, "pass=anna").await;
-    assert_eq!((status, &told["characters"]), (200, &opened["characters"]));
+    let told = &told["characters"][0];
+    assert_eq!((status, &told["shown"]), (200, &"Newbie".into()));
+    assert_eq!(told["name"], opened["characters"][0]["name"]);
+    assert_eq!(&told["reached"], reached);
     let (_, nobody) = launcher(&harness, characters, "pass=bert").await;
     assert_eq!(nobody["characters"], serde_json::json!([]));
     let session = opened["session"].as_str().unwrap();

@@ -181,6 +181,10 @@ pub fn class_of_entitlement(name: &str) -> Option<&'static str> {
     class_of_grant(name).or_else(|| stems.find(|s| s.eq_ignore_ascii_case(stem)))
 }
 
+/// What an image that is the drawn model of an item begins with, its path after it
+/// (`prefab:item/fishing/lure`): the client draws it as in a bag.
+pub const ITEM_IMAGE: &str = "prefab:";
+
 /// The name of the image of the class of file stem `stem`: the name [`IMAGE_NAMES`] gives, else
 /// the stem.
 #[must_use]
@@ -888,7 +892,9 @@ mod tests {
                     missing.push(key.clone());
                 }
             }
-            if image.is_empty() || install.entry(image).is_some() {
+            let drawn = image.strip_prefix(ITEM_IMAGE);
+            let file = drawn.map_or_else(|| image.clone(), |item| format!("prefabs/{item}.binfab"));
+            if image.is_empty() || install.entry(&file).is_some() {
                 images += 1;
             } else {
                 no_image.push(image.clone());

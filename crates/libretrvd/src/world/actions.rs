@@ -1850,11 +1850,13 @@ impl Actions {
                     || def.club_card.is_some()
                     || def.dragon_soul.is_some()
                     || def.terraform.is_some()
+                    || renames(def)
             })
         }) {
             // A lockbox: the client opens its window and sends an `Upgrade` per open
             // (crate::world::game); the official server sent nothing for the begin. Nor for a
-            // terraformer's: a cancel would close the map its zone is picked on.
+            // terraformer's: a cancel would close the map its zone is picked on. Nor for a
+            // Name Change Card's or a Club Rename Tag's: a cancel would close its window.
             true
         } else if text.is_some_and(|item| {
             let def = context.items.get(item);
@@ -3237,6 +3239,17 @@ fn ride_frames(
     );
 }
 
+/// Whether `item` opens a window for a new name, a player's or a club's
+/// (`crate::renames`). Its `ResetName` is what uses it.
+fn renames(item: &ItemDef) -> bool {
+    [
+        net_event::NAME_CHANGER_COMPONENT,
+        net_event::CLUB_RENAMER_COMPONENT,
+    ]
+    .iter()
+    .any(|own| item.components.contains(own))
+}
+
 /// Whether the item `item` moves as a conveyance kind of `barred`, a bit each: one holding 0xA0
 /// whose s1 f5 names such a kind (`FUN_140771060` reads it).
 pub(crate) fn rides_barred(item: &ItemDef, barred: u8) -> bool {
@@ -4381,6 +4394,55 @@ rings:
         assert!(on(2, "item/zq_ringbox").own.is_empty(), "a ring box waits");
         let pureforged = "item/consumable/gearcrafting/vault/hat";
         assert!(on(3, pureforged).own.is_empty(), "a Pureforged item waits");
+    }
+
+    /// The use of a Club Rename Tag or a Name Change Card isn't cancelled, which would close its
+    /// window at once.
+    #[test]
+    fn a_renamers_window_stays_open() {
+        use libretrv_content::tables::ItemDef;
+        let with = |path: &str, components| ItemDef {
+            components,
+            ..ItemDef::new(path)
+        };
+        let items = ItemCatalog::from_items(vec![
+            with("item/clubrenamer", vec![net_event::CLUB_RENAMER_COMPONENT]),
+            with(
+                "item/namechanger_notrade",
+                vec![net_event::NAME_CHANGER_COMPONENT],
+            ),
+            with("item/zq_plain", Vec::new()),
+        ]);
+        let prefabs = Prefabs::from_prefabs([]);
+        let lootboxes = LootboxBook::default();
+        let mut f = Fixture::new();
+        let context = Context {
+            entity: ENTITY,
+            clock: &f.clock,
+            home: Some(HOME),
+            now: f.now,
+            objects: &f.objects,
+            blocks: &BlockCatalog::default(),
+            keys: &f.keys,
+            items: &items,
+            prefabs: &prefabs,
+            lootboxes: &lootboxes,
+            recipes: &RecipeBook::default(),
+            loot_tags: LootTags::builtin(),
+            engine: &f.engine,
+            component: None,
+            catalog: None,
+            kind: WorldKind::Hub,
+        };
+        let begin = net_event::BEGIN_OR_QUEUE_INTERACTION;
+        let mut on = |counter, path| {
+            let params = [Param::Int64(500), Param::Int64(counter), text(path)];
+            f.actions.on_event(&context, begin, &params).unwrap()
+        };
+        assert!(on(1, "item/clubrenamer").own.is_empty());
+        assert!(on(2, "item/namechanger_notrade").own.is_empty());
+        let plain = on(3, "item/zq_plain");
+        assert_eq!(plain.own, own(protocol::cancel_interaction(ENTITY, 3)));
     }
 
     #[test]

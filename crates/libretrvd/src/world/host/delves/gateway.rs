@@ -17,6 +17,9 @@ use crate::delves::{Ask, DeskLink, Queue};
 use crate::protocol::delves::gateway::{self as wire, GatewayFields, field};
 use crate::world::net_event::{self, Param};
 
+/// Told to who places a gateway anywhere else. The client has no text for it.
+const OWN_LOT_ONLY: &str = "You can only place this on your own cornerstone.";
+
 /// The gateways of one host, their answers due, and the desk.
 #[derive(Debug, Default)]
 pub(crate) struct Gateways {
@@ -151,7 +154,9 @@ impl WorldHost {
             stone.owner == account && stone.band.contains(cell.x, cell.y, cell.z)
         }) {
             debug!(%session, "a gateway outside its placer's own lot; the cell back");
-            self.show_cells(&[session], world, &[cell.to_array()]);
+            self.put_back(world, session, &[cell.to_array()], object.item.as_bytes());
+            let line = crate::protocol::world_line(OWN_LOT_ONLY);
+            self.deliver_frame(session, vec![line], Delivery::Reliable);
             return true;
         }
         let link = self
@@ -160,7 +165,7 @@ impl WorldHost {
             .clone()
             .expect("a gateway kind came from the link");
         if link.queue_of(account).is_some() {
-            self.show_cells(&[session], world, &[cell.to_array()]);
+            self.put_back(world, session, &[cell.to_array()], object.item.as_bytes());
             self.refuse_gateway(session, Refusal::AlreadyQueued, &[]);
             return true;
         }
@@ -169,7 +174,7 @@ impl WorldHost {
         let min = per_depth() * min_depth as f32;
         if max < min {
             debug!(%session, item = kind.item, "a gateway past its placer's depth; the item stays");
-            self.show_cells(&[session], world, &[cell.to_array()]);
+            self.put_back(world, session, &[cell.to_array()], object.item.as_bytes());
             let refund = wire::notice(data.refund_key(kind.tier), &[], true);
             self.deliver_frame(session, vec![refund], Delivery::Reliable);
             return true;
@@ -190,7 +195,7 @@ impl WorldHost {
             Ok(placement) => placement,
             Err(error) => {
                 debug!(%session, %error, "a gateway's placement refused; the cell back");
-                self.show_cells(&[session], world, &[cell.to_array()]);
+                self.put_back(world, session, &[cell.to_array()], object.item.as_bytes());
                 return true;
             }
         };

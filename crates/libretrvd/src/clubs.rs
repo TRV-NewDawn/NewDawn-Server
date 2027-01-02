@@ -5,18 +5,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLockReadGuard};
 
-use libretrv_store::{AccountId, Actor, StoreError};
+use libretrv_store::{AccountId, Actor, ClubRecord, StoreError};
 use libretrv_world::club_world::{ClubTemplate, ClubZone};
 use libretrv_world::clubs::lines::Line;
 use libretrv_world::clubs::{
-    Ask, Badge, Book, ClubId, ClubRefusal, Command, Invitee, ListWay, LogEntry, Permission, Plan,
-    Rank, RankWay, SharedClubs, lines,
+    Ask, Badge, Book, ClubId, ClubRefusal, ClubType, Command, Invitee, ListWay, LogEntry,
+    Permission, Plan, Rank, RankWay, SharedClubs, lines,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::{debug, info, warn};
 
 use crate::net::lock;
-use crate::protocol::{self, clubs as wire};
+use crate::protocol::{self, ClubAnswer, clubs as wire};
 use crate::server::Shared;
 use crate::sessions::Session;
 use crate::world::host::{CardTake, FixtureBlueprints, ItemRename};
@@ -623,7 +623,7 @@ pub(crate) async fn create(
     let planned = clubs
         .read()
         .plan(account, command, crate::travel::unix_now());
-    let mut plan = match (planned, held) {
+    let plan = match (planned, held) {
         (Ok(plan), Some(_)) if plan.create.is_some() => plan,
         (Err(refusal), _) => return refused(refusal),
         _ => return refused(ClubRefusal::NoCard),
@@ -644,6 +644,89 @@ pub(crate) async fn create(
             return back(true);
         }
     };
+    founded(shared, session, record, plan, ask).await;
+    back(false);
+}
+
+/// The making of a club of `kind` named `name` that is paid in the club window. It is answered as
+/// a Club Card's.
+fn purchase(kind: ClubType, name: &str) -> Command {
+    Command::Create {
+        name: name.to_owned(),
+        card: Some(kind),
+        by_card: true,
+    }
+}
+
+/// Whether `account` may make a club of `kind` named `name` now, its flux aside. Nothing is kept
+/// for it: [`buy`] judges anew.
+pub(crate) fn judge(shared: &Shared, account: AccountId, kind: ClubType, name: &str) -> ClubAnswer {
+    let now = crate::travel::unix_now();
+    let planned = shared.clubs.read().plan(account, purchase(kind, name), now);
+    planned.map_or_else(ClubAnswer::from, |_| ClubAnswer::Fine)
+}
+
+/// Makes a club of `kind` named `name` for `session`'s player, for its price in flux. What the
+/// client says counts for nothing but these two: the price is the server's own, and the flux is
+/// taken from what the server knows the player to hold, in the commit that stores the club.
+pub(crate) async fn buy(
+    shared: &Arc<Shared>,
+    session: &Arc<Session>,
+    kind: ClubType,
+    name: &str,
+) -> ClubAnswer {
+    let clubs = &shared.clubs;
+    let _gate = clubs.gate.lock().await;
+    let account = session.account.id;
+    let command = purchase(kind, name);
+    let ask = command.ask();
+    let (planned, price) = {
+        let book = clubs.read();
+        let planned = book.plan(account, command, crate::travel::unix_now());
+        (planned, book.data().prices.of(kind))
+    };
+    let plan = match planned {
+        Ok(plan) => plan,
+        Err(refusal) => {
+            shared.telemetry.refused(&refusal);
+            info!(%account, %refusal, "club purchase refused");
+            return refusal.into();
+        }
+    };
+    let Some(new) = plan.create.clone() else {
+        return ClubAnswer::Failed;
+    };
+    let host = shared.host_of(account);
+    let made =
+        host.call_world(move |store, world| world.create_with_flux(store, account, price, &new));
+    let record = match made.await {
+        Ok(CardTake::Made(record)) => *record,
+        Ok(CardTake::NameTaken) => return ClubAnswer::NameTaken,
+        Ok(CardTake::NoCard) => {
+            info!(%account, price, "club purchase refused: too little flux");
+            return ClubAnswer::NoFlux;
+        }
+        Ok(CardTake::Failed) | Err(_) => {
+            warn!("a bought club could not be stored; refused");
+            return ClubAnswer::Failed;
+        }
+    };
+    info!(%account, price, "club bought");
+    founded(shared, session, record, plan, ask).await;
+    ClubAnswer::Fine
+}
+
+/// Takes the stored new club `record` of `plan` into the book, writes its log's first entries and
+/// tells the clients. The caller holds the gate.
+async fn founded(
+    shared: &Arc<Shared>,
+    session: &Session,
+    record: ClubRecord,
+    mut plan: Plan,
+    ask: Ask,
+) {
+    let clubs = &shared.clubs;
+    let account = session.account.id;
     let club = record.club.id;
     clubs
         .book
@@ -666,7 +749,6 @@ pub(crate) async fn create(
     }
     info!(account = %account, %club, "club created");
     done(shared, session, &plan, ask);
-    back(false);
 }
 
 /// What a world host asks of the club service ([`serve_posts`]).
@@ -748,6 +830,13 @@ async fn planned(
 /// club request (`libretrv_world::clubs` module `log`). Whether they were stored.
 pub(crate) async fn log(shared: &Arc<Shared>, club: ClubId, entries: Vec<LogEntry>) -> bool {
     let now = crate::travel::unix_now();
+    for entry in &entries {
+        let actor = AccountId(entry.actor);
+        if let Some(session) = shared.registry.in_world(actor) {
+            let mut book = (shared.clubs.book.write()).unwrap_or_else(PoisonError::into_inner);
+            book.name_logged(club, actor, session.label());
+        }
+    }
     planned(shared, |book| book.plan_log(club, entries, now))
         .await
         .is_some()

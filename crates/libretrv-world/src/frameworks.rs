@@ -65,6 +65,7 @@ impl Instance {
                 were.push(was);
             }
         }
+        self.club_blocks_placed(editor, changes.len());
         let placed = changes.iter().map(|change| change.pos).collect();
         Ok((self.tell_replaced(changes, &were, None), placed))
     }

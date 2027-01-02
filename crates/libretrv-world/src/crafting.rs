@@ -8,6 +8,7 @@ use std::time::Instant;
 use libretrv_content::tables::{
     ClassGear, ItemCatalog, Recipe, RecipeItem, Requirement, Station, profession, recipe_item_type,
 };
+use libretrv_store::WorldId;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
@@ -16,7 +17,9 @@ use crate::effects::Via;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::gearcraft::Subject as Crafter;
 use crate::geom::Position;
-use crate::inventory::{ContainerKind, Inventory, InventoryRefusal, InventoryUpdate};
+use crate::inventory::{
+    ContainerKind, Inventory, InventoryRefusal, InventoryUpdate, ItemData, WorldLink,
+};
 use crate::loot::ItemStack;
 use crate::moves::owner_and_others;
 use crate::registry::Registry;
@@ -152,8 +155,8 @@ pub struct CraftProgress {
     pub done: u32,
     /// The player's skill in each profession, for a profession recipe.
     pub skills: Option<[u32; PROFESSIONS]>,
-    /// The profession whose skill the items made raised, and its skill now.
-    pub raised: Option<(i64, u32)>,
+    /// The profession whose skill the items made raised, its skill now, and by how much it rose.
+    pub raised: Option<(i64, u32, u32)>,
     /// The history of a recipe with a reset kind, by its kind, when items were made.
     pub histories: BTreeMap<i64, History>,
     /// The profession of each tier the items made took the skill past ([`profession`]); the host
@@ -722,6 +725,8 @@ impl Registry {
             return Vec::new();
         };
         let others: Vec<SessionId> = instance.sessions().filter(|&to| to != session).collect();
+        // Only a club's world, a vault club's too, is there to go back to for good.
+        let club = instance.kind().is_club().then(|| instance.id());
         let Some(player) = self.player_mut(session) else {
             return Vec::new();
         };
@@ -756,6 +761,7 @@ impl Registry {
                     content: &content,
                     gearcraft: gearcraft.as_ref(),
                     given,
+                    club,
                 };
                 make(&mut player.inventory, recipe, steps, &maker)
             }
@@ -785,10 +791,11 @@ impl Registry {
             && let (Some(skill), Ok(of)) = (crafting.skills.get_mut(at), i64::try_from(at))
         {
             let before = content.professions.level(of, *skill);
-            *skill = skill.saturating_add(made);
+            let was = *skill;
+            *skill = content.professions.after(&recipe_id, was, made);
             let passed = content.professions.level(of, *skill) - before;
             tiers = vec![of; passed];
-            raised = (made > 0).then_some((of, *skill));
+            raised = (*skill > was).then(|| (of, *skill, *skill - was));
         }
         let mut histories = BTreeMap::new();
         if let Some(recipe) = recipe.filter(|recipe| recipe.reset != 0 && made > 0) {
@@ -1053,12 +1060,17 @@ pub(crate) fn reaches(at: Position, stands: Position, content: &WorldContent) ->
     distance <= 2.0 * reach
 }
 
+/// The Worldlink Portal: "This portal will take you to the world in which it was crafted."
+const WORLDLINK: &str = "placeable/portal/specific_world";
+
 /// What the items of a step are made with: the content, a gearcraft's roll, and the ids and the
 /// time, Unix milliseconds, of what they give.
 struct Maker<'a> {
     content: &'a WorldContent,
     gearcraft: Option<&'a Gearcraft>,
     given: (&'a EntityIds, i64),
+    /// The club's world they are made in, which a Worldlink Portal keeps.
+    club: Option<WorldId>,
 }
 
 /// Makes the items of `recipe` that would be counted at `steps` in `inventory`, each its
@@ -1116,7 +1128,15 @@ fn make_one(
     let results = recipe.results.iter().filter(|_| plain);
     let results = results.filter(|result| delivery(result, items) == Some(Delivery::Bag));
     let results = results.filter(|result| row_count(result) > 0);
-    let results = results.map(|result| ItemStack::new(result.prefab.clone(), row_count(result)));
+    let results = results.map(|result| {
+        let stack = ItemStack::new(result.prefab.clone(), row_count(result));
+        match maker.club {
+            Some(WorldId(world)) if result.prefab.eq_ignore_ascii_case(WORLDLINK) => {
+                stack.with_data(ItemData::Linked(WorldLink { world }))
+            }
+            _ => stack,
+        }
+    });
     for stack in pieces.into_iter().chain(results) {
         update.merge(inventory.add(&stack, items, ids, now)?);
     }

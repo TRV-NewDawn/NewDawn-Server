@@ -1022,6 +1022,7 @@ fn hut_file(unknown: bool) -> String {
             cell: [6, 50, 6],
             turn: 1,
             item: None,
+            made_in: None,
             tilt: 0,
         }],
     };

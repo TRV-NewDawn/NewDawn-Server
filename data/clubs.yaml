@@ -8,6 +8,10 @@ clubs_most: 5
 members_most: 750
 # The Club Card's prompt takes 30 characters (FUN_140230a30) and the rule [A-Za-z0-9 ] (0x141351bd0).
 name_most: 30
+# What a new club costs in the club window, in flux: a club and a vault club. The server alone
+# reads these: a client is told them, and never says what it pays. 103-457 made the cards at the
+# Builder's Crafting Bench for the same flux, and 200 Golden Souls more for a club.
+prices: {club: 25000, vault: 5000}
 # a MOTD's length.
 motd_most: 200
 # seconds between two invites of one player to one club, counted from the earlier invite
@@ -82,9 +86,15 @@ vault_objects:
 # The club log, the record's f7 (the class; seen the forms, the recording). The store keeps a
 # club's newest `kept` entries (wiki 2015 "2,000 lines"); its record carries the newest `shown` (a
 # mature club's record held its last 203, seen 1), as trvd sends the whole record at each change.
+# Blocks, plants, harvests and waterings by the same player within `grouped_s` seconds of an entry's
+# time add to its count (New Dawn's choice: an entry each filled the log). The blocks placed and
+# broken in the club's world are counted for `blocks_wait_s` seconds, then logged together: plain
+# blocks as one number, placed objects such as a crafting bench by their names.
 log:
   kept: 2000
   shown: 200
+  grouped_s: 600
+  blocks_wait_s: 20
 
 # Club experience, the record's f15 (within the level), f16 (the level, by the install's
 # prefabs/club/levels), f21 (the day's) and f25 (the daily cap applies). A club adventure's

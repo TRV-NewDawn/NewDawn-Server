@@ -113,13 +113,14 @@ kills:
   - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}, strength: mini_boss}
   - {role: large, boss: moray_shadowmage, quest: quest_kill_moraymage_dungeon, adds: {foxspirit_shadowfish: 2}}
   - {role: large, boss: pentapod_shadowcaster, quest: quest_kill_pentapod_dungeon, adds: {foxspirit_shadowfish: 2}}
-  # The leviathans of its vale. Seen: the lobster alone at 11, the jellyfish alone at 13, one of the three at 14 and 15, by
-  # their signs, chests and births (15 vales). Inferred: the manta alone at 12.
-  - {role: large, boss: worldboss/lobster, quest: geode_worldboss_lobster, strength: wave_boss, levels: [11, 14, 15],
+  # The leviathans of its vale, each called by the Cursed Skulls at its spot (`skulls`). Seen: the lobster alone at 11, the
+  # jellyfish alone at 13, one of the three at 14 and 15, by their signs, chests and births (15 vales). Inferred: the manta
+  # alone at 12.
+  - {role: large, boss: worldboss/lobster, quest: geode_worldboss_lobster, strength: wave_boss, skulls: true, levels: [11, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {11: gameplay/chest_quest_worldboss_lobster}}
-  - {role: large, boss: worldboss/manta, quest: geode_worldboss_manta, strength: wave_boss, levels: [12, 14, 15],
+  - {role: large, boss: worldboss/manta, quest: geode_worldboss_manta, strength: wave_boss, skulls: true, levels: [12, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {12: gameplay/chest_quest_worldboss_manta}}
-  - {role: large, boss: worldboss/jellyfish, quest: geode_worldboss_jellyfish, strength: wave_boss, levels: [13, 14, 15],
+  - {role: large, boss: worldboss/jellyfish, quest: geode_worldboss_jellyfish, strength: wave_boss, skulls: true, levels: [13, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {13: gameplay/chest_quest_worldboss_jellyfish}}
   # The captures' names (0xC0 f21 beside 0xC2 f0, 20 quests); their roles and adds unknown.
   - {role: any, boss: beetle_jade_boss, quest: quest_kill_beetles_jade}   # Seen in the captures

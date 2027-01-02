@@ -396,6 +396,7 @@ impl WorldHost {
                 json!({"kind": "reliquary", "charge": reliquary.charge})
             }
             ItemData::Upgraded(upgrades) => json!({"kind": "upgraded", "upgrades": upgrades.nodes}),
+            ItemData::Linked(link) => json!({"kind": "linked", "world": link.world}),
         }
     }
 

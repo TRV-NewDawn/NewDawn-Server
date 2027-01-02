@@ -1259,8 +1259,8 @@ fn whole_log_told_to_members() {
     }
     drain(&mut to_master);
     drain(&mut to_visitor);
-    f.host.tell_club_log(SessionId(MASTER), club);
-    f.host.tell_club_log(SessionId(VISITOR), club);
+    f.host.tell_club_log(SessionId(MASTER), club, false);
+    f.host.tell_club_log(SessionId(VISITOR), club, true);
     let is_log = |m: &RawMessage| m.type_id == crate::protocol::CLUB_LOG;
     assert!(!drain(&mut to_visitor).iter().any(is_log));
     let told: Vec<_> = drain(&mut to_master).into_iter().filter(is_log).collect();
@@ -1279,6 +1279,146 @@ fn whole_log_told_to_members() {
     let newest = rows(&told[0]).lines().next().unwrap().to_owned();
     let cells: Vec<_> = newest.split('\t').collect();
     assert_eq!((cells.len(), cells[0], cells[9]), (10, "450", "a b"));
+    // Older clients don't know the marks, so only who asks gets them.
+    assert!(told.iter().all(|m| m.field(3).is_none()));
+    {
+        let mut book = clubs.write().unwrap();
+        book.set_developer(master, true);
+        let entries = [LogKind::MotdChanged.at(450).by(master)];
+        let plan = book.plan_log(club, entries, 0).unwrap();
+        book.apply(&plan);
+    }
+    f.host.tell_club_log(SessionId(MASTER), club, true);
+    let told: Vec<_> = drain(&mut to_master).into_iter().filter(is_log).collect();
+    let marked = |m: &RawMessage| m.field(3)?.value.as_bytes().map(|bytes| bytes.to_vec());
+    let marked: Vec<_> = told.iter().map(marked).collect();
+    assert_eq!(marked, [Some(b"451".to_vec()), Some(Vec::new())]);
+}
+
+/// An admin takes items out of a club's chests: the players there are told, the store has it at
+/// once, and the club's log says so without a name. Without the club's world here, the stored
+/// items are read.
+#[test]
+fn admin_takes_items_from_club_chests() {
+    use libretrv_content::tables::{ItemCatalog, ItemDef};
+    use libretrv_store::ChestRow;
+    use libretrv_world::clubs::LogKind;
+    use libretrv_world::{GrantError, InventoryRefusal};
+
+    const ORE: &str = "item/zq_ore";
+    let items = ItemCatalog::from_items(vec![ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        name_key: "$Zq_Ore".into(),
+        ..ItemDef::new(ORE)
+    }]);
+    let content = Arc::new(Arc::unwrap_or_clone(tables::placeholder()).with_items(items));
+    let (mut f, [master, ..], club, world, _) = clubs_fixture_over(content);
+    let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_club_posts(posts);
+    for (officer, slot, count) in [(false, 2, 5), (true, 0, 3)] {
+        let ore = ChestRow {
+            slot,
+            prefab: ORE.into(),
+            count,
+            data: None,
+        };
+        let mut chests = f.store.club_chest_items();
+        chests.write(club, officer, &[ore], &[]).unwrap();
+    }
+    let held = |f: &mut Fixture, world| -> Vec<(bool, u32, u32)> {
+        let slots = f.host.club_chests(&mut f.store, club, world).unwrap();
+        (slots.iter())
+            .map(|slot| (slot.officer, slot.slot, slot.count))
+            .collect()
+    };
+    assert_eq!(held(&mut f, world), [(false, 2, 5), (true, 0, 3)]);
+    assert_eq!(held(&mut f, WorldId(9_999)), [(false, 2, 5), (true, 0, 3)]);
+    let mut to_master = join_in(&mut f, world, MASTER, master);
+    drain(&mut to_master);
+    _ = logs_posted(&mut posted);
+
+    let admin = Actor::server();
+    let take = |f: &mut Fixture, officer, slot, count| {
+        (f.host).take_from_club_chest(&mut f.store, admin, world, officer, slot, count)
+    };
+    let some = take(&mut f, false, 2, Some(2)).unwrap();
+    assert_eq!((some.prefab.as_str(), some.count), (ORE, 2));
+    assert!(
+        (drain(&mut to_master).iter()).any(|m| m.type_id == wire::WorldEntityUpdate::TYPE_ID),
+        "the player there is told"
+    );
+    assert_eq!(take(&mut f, true, 0, None).unwrap().count, 3);
+    let stored = f.store.club_chest_items().load(club, false).unwrap();
+    assert_eq!((stored.len(), stored[0].count), (1, 3));
+    let stored = f.store.club_chest_items().load(club, true).unwrap();
+    assert!(stored.is_empty());
+    assert_eq!(held(&mut f, world), [(false, 2, 3)]);
+
+    let many = take(&mut f, false, 2, Some(4)).unwrap_err();
+    let bad_count = InventoryRefusal::BadCount;
+    assert!(matches!(many, GrantError::Refused(why) if why == bad_count));
+    let none = take(&mut f, true, 0, None).unwrap_err();
+    assert!(matches!(none, GrantError::Refused(why) if why == InventoryRefusal::NoItem));
+
+    let mut logged = Vec::new();
+    while let Ok(post) = posted.try_recv() {
+        if let crate::clubs::ClubPost::Log { entries, .. } = post {
+            let entries = entries.into_iter();
+            logged.extend(entries.map(|e| (e.kind, e.actor, e.count, e.text, e.dev)));
+        }
+    }
+    let (chest, officers) = (
+        LogKind::ChestItemRemoved.id(),
+        LogKind::OfficerChestItemRemoved.id(),
+    );
+    let name = || "$Zq_Ore".to_owned();
+    let wanted = [(chest, 0, 2, name(), true), (officers, 0, 3, name(), true)];
+    assert_eq!(logged, wanted);
+}
+
+/// The blocks a member places and breaks in the club's world are logged together, once they waited
+/// or as the last player leaves; the hub's are not logged.
+#[test]
+fn blocks_changed_in_club_world_are_logged() {
+    use libretrv_world::clubs::LogKind;
+    const OBJECT: &str = "placeable/deco/placeholder_plant";
+    let (mut f, [master, ..], club, world, _) = clubs_fixture();
+    let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_club_posts(posts);
+    let _told = join_in(&mut f, world, MASTER, master);
+    let session = SessionId(MASTER);
+    let tool = f.host.tool;
+    let now = Instant::now();
+    for dx in 2..5 {
+        let (_, under) = beside_spawn(&f, world, dx);
+        let broken = f.host.registry.break_block(session, under, tool, now);
+        assert!(broken.unwrap().change.is_some());
+    }
+    let (at, _) = beside_spawn(&f, world, 7);
+    (f.host.registry)
+        .place_object(&mut f.store, session, OBJECT, at, 0)
+        .unwrap();
+    f.host.follow_club_blocks(now);
+    f.host.follow_club_blocks(now + Duration::from_secs(19));
+    assert_eq!(logs_posted(&mut posted), [], "they wait");
+    f.host.follow_club_blocks(now + Duration::from_secs(20));
+    let (placed, broken) = (LogKind::BlocksPlaced.id(), LogKind::BlocksDestroyed.id());
+    let wanted = [(club, placed, master.0, 1), (club, broken, master.0, 3)];
+    assert_eq!(logs_posted(&mut posted), wanted);
+
+    let (_, under) = beside_spawn(&f, world, 5);
+    let last = f.host.registry.break_block(session, under, tool, now);
+    assert!(last.unwrap().change.is_some());
+    f.host.leave(&mut f.store, session);
+    assert_eq!(logs_posted(&mut posted), [(club, broken, master.0, 1)]);
+
+    let visitor = f.account("Zqvisitor");
+    f.join(4, visitor, 44);
+    let (_, under) = beside_spawn(&f, f.hub, 40);
+    _ = (f.host.registry).break_block(SessionId(4), under, tool, now);
+    f.host.leave(&mut f.store, SessionId(4));
+    assert_eq!(logs_posted(&mut posted), []);
 }
 
 /// Armor bought for 450 Clubits and placed in Combat 1,
@@ -2211,7 +2351,13 @@ fn rank_contest_pays_members() {
     let players = PlayerBuilder::synthetic();
     let catalog = Catalog::load(class_page(), StoreData::builtin(), &content, &players);
     f.host.set_catalog(Arc::new(catalog.unwrap()));
-    let contests = Contests::load(&content.leaderboards, &content.claims, |_| None);
+    // The shipped contests name no board of Power Rank; one that did would pay by it.
+    let file = format!(
+        "{{daily: [], weekly: [1100], first_week: 0, weeks: [[]], \
+         rewards: [{{boards: [1100], tiers: [[{KEY}, 1, 10, 5000]]}}]}}"
+    );
+    let file = serde_norway::from_str(&file).unwrap();
+    let contests = Contests::of(&file, &content.leaderboards, &content.claims, |_| None);
     assert_eq!(contests.boards(), BTreeSet::from([1100]), "listed weekly");
     f.host.set_contests(&mut f.store, Some(Arc::new(contests)));
     f.host.registry.set_wall_clock(Instant::now(), WEDNESDAY);
@@ -3358,4 +3504,91 @@ fn placed_club_portals_lead_to_clubs() {
         to: crate::travel::Destination::Club(crew),
     };
     assert_eq!(asked.try_recv().ok(), Some(trip));
+}
+
+/// A Worldlink Portal leads to the club's world it was crafted in, wherever it is placed, and
+/// still does once it was taken up again. One made elsewhere leads nowhere.
+#[test]
+fn worldlink_portal_leads_where_it_was_made() {
+    use libretrv_content::tables::{
+        ItemCatalog, ItemDef, Recipe, RecipeBook, RecipeItem, recipe_item_type,
+    };
+
+    const PORTAL: &str = "placeable/portal/specific_world";
+    const SPAWN: &str = "placeable/portal/specific_world_interactive";
+    const RECIPE: &str = "recipe_zq_worldlink";
+    let mut content = Arc::unwrap_or_clone(tables::placeholder());
+    let def = ItemDef {
+        category: "Building".into(),
+        stackable: true,
+        ..ItemDef::new(PORTAL)
+    };
+    content.items = ItemCatalog::from_items(vec![def]).into();
+    content.objects = libretrv_world::ObjectCatalog::from_pairs([(PORTAL.into(), SPAWN.into())]);
+    content.recipes = RecipeBook::from_recipes([Recipe {
+        id: RECIPE.into(),
+        results: vec![RecipeItem {
+            prefab: PORTAL.into(),
+            count: 1,
+            kind: recipe_item_type::PREFAB,
+            ..RecipeItem::default()
+        }],
+        batch_max: 1,
+        ..Recipe::default()
+    }]);
+    let (mut f, [master, member, _], _, world, vault) = clubs_fixture_over(Arc::new(content));
+    let (trips, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_trips(trips);
+    let club = f.host.clubs.as_ref().unwrap().read().unwrap();
+    let vault_club = club.club_of_world(vault).unwrap();
+    drop(club);
+    join_in(&mut f, vault, MASTER, master);
+    let _to_member = f.join(MEMBER, member, 40 + MEMBER);
+
+    // The Master makes one in the vault club's world, the member one in the hub.
+    let now = Instant::now();
+    for session in [MASTER, MEMBER] {
+        f.host
+            .begin_craft(&mut f.store, SessionId(session), RECIPE, 1, 0, now);
+    }
+    f.host.think(&mut f.store, now + Duration::from_millis(100));
+    let made_in = |f: &Fixture, session| {
+        let bag = f.host.registry().inventory(SessionId(session)).unwrap();
+        let held: Vec<_> = (bag.items())
+            .filter(|(.., slot)| slot.item.prefab == PORTAL)
+            .map(|(.., slot)| slot.item.data.made_in())
+            .collect();
+        held
+    };
+    assert_eq!(made_in(&f, MASTER), [Some(vault)]);
+    assert_eq!(made_in(&f, MEMBER), [None]);
+
+    // Placed in the other club's world, it leads back to the vault club's.
+    f.host.leave(&mut f.store, SessionId(MASTER));
+    join_in(&mut f, world, MASTER, master);
+    let (at, _) = beside_spawn(&f, world, 3);
+    let object = libretrv_world::ObjectItem {
+        item: PORTAL.into(),
+        spawn: SPAWN.into(),
+    };
+    (f.host.registry)
+        .place_held_object(&mut f.store, SessionId(MASTER), &object, at, (0, 0))
+        .unwrap();
+    assert!(made_in(&f, MASTER).is_empty());
+    let placed = f.host.registry().instance(world).unwrap().objects();
+    let placed: Vec<_> = placed.filter(|object| object.cell == at).collect();
+    assert_eq!(placed[0].made_in, Some(vault));
+    let subject = i64::try_from(placed[0].entity.expect("it can be used").0).unwrap();
+    f.host
+        .world_interaction(&mut f.store, SessionId(MASTER), subject, 7);
+    let trip = crate::travel::Trip {
+        account: master,
+        to: crate::travel::Destination::Club(vault_club),
+    };
+    assert_eq!(asked.try_recv().ok(), Some(trip));
+
+    (f.host.registry)
+        .remove_object(&mut f.store, SessionId(MASTER), at, now)
+        .unwrap();
+    assert_eq!(made_in(&f, MASTER), [Some(vault)]);
 }

@@ -179,7 +179,7 @@ fn row_keyed_by_social_id() {
     assert_eq!(row.get(0, 11), Some(&Val::I64(account.0)));
 }
 
-/// The join bars every ride (the map holds no ride rule tag; seen [1, 1, 1, 1]) and locks slot
+/// The join bars every ride (seen [1, 1, 1, 1]) and locks slot
 /// types 1, 2 and 3 (0x14 f7). A begin of an ability at one of them is no begin of the bar's,
 /// while the basic attack's still is.
 #[test]
@@ -416,8 +416,8 @@ fn every_hub_stands_its_portals() {
     }
 }
 
-/// The queue's portal leaves its place when something stands there: it goes along the portals'
-/// row, on the plaza, clear of the other portals.
+/// The queue's portal leaves its place when something stands there: it goes along its row, on the
+/// same level, clear of the other portals.
 #[test]
 fn queue_portal_finds_free_ground() {
     let CoinGame { mut f, .. } = coin_game();

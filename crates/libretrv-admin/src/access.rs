@@ -172,7 +172,7 @@ pub const EVENT_HOST_METHODS: [&str; 31] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 56] = [
+pub const READ_ONLY_METHODS: [&str; 57] = [
     "world.map",
     "showcase.list",
     "showcase.picture",
@@ -218,6 +218,7 @@ pub const READ_ONLY_METHODS: [&str; 56] = [
     "world.areas",
     "club.list",
     "club.show",
+    "club.chests",
     "club.detached",
     "challenge.show",
     "pvp.show",

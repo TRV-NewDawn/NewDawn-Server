@@ -20,6 +20,10 @@ pub const STAT_RANGE_PATHS: [(i64, &str); 4] = [
     ),
 ];
 
+/// New Dawn's own rules in the coin games (mode 2), in place of the file's 55 and no limit on jumps:
+/// each stat and the value everyone has, MovementSpeed and Jump. The client has the same.
+pub const COIN_GAME_STATS: [(usize, f32); 2] = [(8, 50.0), (9, 2.0)];
+
 /// One stat's row.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct StatRange {
@@ -35,6 +39,17 @@ pub struct StatRange {
 }
 
 impl StatRange {
+    /// The row that makes any value of `stat` this one.
+    #[must_use]
+    pub fn always(stat: usize, value: f32) -> Self {
+        Self {
+            stat,
+            floor: value,
+            cap: value,
+            ..Self::default()
+        }
+    }
+
     /// `v` rescaled (`FUN_14081d3b0`).
     #[must_use]
     pub fn rescale(&self, v: f32) -> f32 {
@@ -111,7 +126,12 @@ impl StatRanges {
         let mut modes = BTreeMap::new();
         for (mode, path) in STAT_RANGE_PATHS {
             if install.entry(path).is_some() {
-                modes.insert(mode, Self::parse(&install.read(path)?));
+                let mut rows = Self::parse(&install.read(path)?);
+                if mode == 2 {
+                    let own = COIN_GAME_STATS.map(|(stat, value)| StatRange::always(stat, value));
+                    rows.extend(own.map(|row| (row.stat, row)));
+                }
+                modes.insert(mode, rows);
             }
         }
         Ok(Self { modes })
@@ -143,8 +163,10 @@ mod tests {
         );
         assert_eq!(health.curve, Some((15_000.0, 5.8)));
         assert!(health.raise);
-        // The minigames' movement speed is 55 whatever the player's.
-        assert_eq!(ranges.mode(2).unwrap()[&8].rescale(130.0), 55.0);
+        // In the coin games everyone walks at 50 and jumps twice.
+        assert_eq!(ranges.mode(2).unwrap()[&8].rescale(130.0), 50.0);
+        assert_eq!(ranges.mode(2).unwrap()[&9].rescale(7.0), 2.0);
+        assert_eq!(ranges.mode(2).unwrap()[&9].rescale(1.0), 2.0);
         assert_eq!(ranges.mode(0), None);
     }
 }

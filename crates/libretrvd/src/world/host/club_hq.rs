@@ -156,6 +156,43 @@ impl WorldHost {
         update(object.entity?.0, label_of(Some(target)))
     }
 
+    /// The club whose world a placed Worldlink Portal was made in; `None` once it is gone.
+    fn worldlink(&self, object: &ObjectView) -> Option<Target> {
+        let world = object.made_in?;
+        let clubs = self.clubs.as_ref()?;
+        let book = clubs
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let club = book.clubs().find(|club| club.world == world)?;
+        Some(Target {
+            club: club.id,
+            world: protocol::wire_world_id(world.0),
+            name: club.world_name().to_owned(),
+        })
+    }
+
+    /// What follows the spawn of the placed object `object` where it is a Worldlink Portal that
+    /// leads somewhere.
+    pub(super) fn worldlink_state(&self, object: &ObjectView) -> Option<RawMessage> {
+        let target = self.worldlink(object)?;
+        update(object.entity?.0, label_of(Some(&target)))
+    }
+
+    /// Where a begin on `subject` takes `session`'s player when it is a Worldlink Portal: the
+    /// world it was made in, entered as any way into a club's world is.
+    pub(super) fn worldlink_portal(
+        &self,
+        session: SessionId,
+        subject: i64,
+    ) -> Option<crate::travel::Destination> {
+        let subject = u64::try_from(subject).ok()?;
+        let instance = self.registry.instance(self.registry.world_of(session)?)?;
+        let object = (instance.objects())
+            .find(|object| object.entity.is_some_and(|entity| entity.0 == subject))?;
+        let target = self.worldlink(object)?;
+        Some(crate::travel::Destination::Club(target.club))
+    }
+
     /// What each of [`WorldHost::club_portals`] leads to now.
     fn club_picks(&mut self, store: &mut Store) -> Vec<Option<Target>> {
         let picks = &data().picks;

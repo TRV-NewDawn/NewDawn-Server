@@ -37,13 +37,16 @@ reach: {across: 1.5, below: 1.75, above: 1.5}
 # Where a map stands: the archive blueprint unturned, its own origin at this cell, as on the
 # official server.
 offset: [64, 90, 64]
-# The cell of the hub's portal while a coin game's challenge runs. The official one spawned at
-# (63.5, 85, 56.5), where two signs leave room for one portal alone; this row, 3 blocks further in,
-# takes the queue's beside it.
-portal_at: [63, 85, 59]
+# The cell of the hub's portal while a coin game's challenge runs, and its quarter turns: 0 faces south, 1 west,
+# 2 north and 3 east. Chosen here: on the path north of the plaza, between the two groups of crafting benches,
+# facing the plaza. The official one spawned at (63.5, 85, 56.5), on the plaza. A portal needs two blocks free on
+# each side, and Gemsly stands at (64, 82, 33).
+portal_at: [64, 82, 36]
+portal_turn: 0
 # The bar's slot types a player may not use in a game (the join's own 0x14 f7 locked 1 PrimaryAbility,
 # 2 Ability1 and 3 Ability2; the client disables a locked slot's item). The basic attack (17) and dodge (20)
-# stay, as the official game left them; mounts and wings are barred by the map (its ride rule tags).
+# stay, as the official game left them; mounts, mag riders, wings and boats
+# are barred in every game, and everyone walks at 50 and jumps twice (libretrv-content's stat_ranges).
 locked_slots: [1, 2, 3]
 
 # The PvP matches an admin opens (`trvctl pvp open`, "PvP match"). A match is played on a PvP map of
@@ -94,7 +97,9 @@ pvp:
   # free-for-all.
   queue:
     portal: placeable/portal/pvp_matchmaker_interactive
-    portal_at: [67, 85, 59]
+    # Chosen here: on the path beside the events' ground, where January's gym and boxing ring stand, facing the plaza.
+    portal_at: [91, 82, 70]
+    portal_turn: 1
     modes: [dm_10, ctf_5v5, teamdm_5v5]
     gather_s: 20         # a guess: how long two or more in the queue wait for others
     leaver_s: 600        # a guess: how long the queue takes nobody who left a match early (the text
@@ -103,8 +108,9 @@ pvp:
   map: 'e_g_pvp_arena[teekaym]'
   # The TRV mastery the hub portal asks (MetaLevel 10 in the portals' 0x1DE).
   mastery: 10
-  # The cell of the hub's portal while a match's lobby takes players (across the plaza from the queue's).
-  portal_at: [67, 85, 68]
+  # The cell of the hub's portal while a match's lobby takes players, beside the queue's, and its quarter turns.
+  portal_at: [91, 82, 75]
+  portal_turn: 1
   # How long an opened match's lobby waits for its first player before its world goes.
   open_s: 600
   lobby_s: 30          # Seen f6 30.0, from the moment enough players are in; sooner once full

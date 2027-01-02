@@ -3330,6 +3330,12 @@ impl WorldHost {
         {
             return;
         }
+        // A Worldlink Portal: the club's world it was made in (`club_hq`).
+        if let Some(to) = self.worldlink_portal(session, subject)
+            && self.take_trip(session, to)
+        {
+            return;
+        }
         // A cave portal of the geode hub (`geode::travel`): its trip, or cancelled.
         if let geode::Route::Handled(went) = geode::travel::portal_begin(self, session, subject) {
             if !went {
@@ -4441,6 +4447,8 @@ impl WorldHost {
             }
             Err(error) => debug!(session = %session, %error, "leave of a player not in a world"),
         }
+        // An empty world may rest before its blocks are due.
+        self.follow_club_blocks(now);
         if member.dropped > 0 {
             info!(
                 account = %member.account,
@@ -5879,6 +5887,7 @@ impl WorldHost {
         self.send_bursts();
         self.send_terraform_areas(now);
         self.follow_club_gardens();
+        self.follow_club_blocks(now);
         self.stream_waiting();
         self.send_far();
         let routed = Instant::now();
@@ -7733,39 +7742,49 @@ impl WorldHost {
                 tool,
             } => {
                 let block = build::item_block(&self.registry.content().blocks, &item);
-                // A drag's line, refused whole past its cap (crate::world::build); the editor
-                // placed the line up to the tool's own cap.
+                // A drag's line up to its cap, as the editor has put it down.
                 let cells = match to {
-                    None => Some(vec![pos]),
+                    None => vec![pos],
                     Some(to) => build::line_cells(pos, to, self.line_cap(session, &item, block)),
                 };
-                let shown = cells.clone().unwrap_or_else(|| {
-                    to.and_then(|to| build::line_cells(pos, to, build::MAX_LINE))
-                        .unwrap_or_else(|| vec![pos])
-                });
+                let in_reach = match to {
+                    None => build::within_reach(at, pos),
+                    Some(to) => build::line_within_reach(at, pos, to),
+                };
                 let placeable = |cell: &[i32; 3]| {
                     let free = (self.registry.instance(world))
                         .is_some_and(|instance| instance.replaceable(build::block_pos(*cell)));
                     let allowed =
                         to.is_none() || self.registry.may_place(session, build::block_pos(*cell));
                     let ruled = self.placement_refused(session, &item, *cell).is_none();
-                    free && allowed && ruled && build::within_reach(at, *cell)
+                    free && allowed && ruled
                 };
-                match (block, cells) {
-                    (Some(block), Some(cells)) if cells.iter().all(placeable) => {
+                match block {
+                    Some(block) if in_reach && !cells.is_empty() && cells.iter().all(placeable) => {
+                        let mut all = true;
                         for cell in cells {
-                            self.place_block(world, session, cell, block, &item, tool);
+                            all &= self.place_block(world, session, cell, block, &item, tool);
+                        }
+                        if !all {
+                            self.held_back(session, &item);
                         }
                     }
-                    (block, cells) => {
+                    block => {
+                        // Without any to place, the whole line the editor may have put down.
+                        let shown = match to {
+                            Some(to) if cells.is_empty() => {
+                                build::line_cells(pos, to, build::MAX_LINE)
+                            }
+                            _ => cells,
+                        };
                         debug!(
                             session = %session,
                             places_a_block = block.is_some(),
-                            capped = cells.is_none(),
+                            in_reach,
                             cells = shown.len(),
                             "block placement refused; the editor gets the cells back"
                         );
-                        self.show_cells(&[session], world, &shown);
+                        self.put_back(world, session, &shown, &item);
                         let rule = |cell: &[i32; 3]| self.placement_refused(session, &item, *cell);
                         if shown
                             .iter()
@@ -8166,6 +8185,20 @@ impl WorldHost {
             .object_at(build::block_pos(pos))
     }
 
+    /// A placement of the held item at `item` was refused: its placer gets `cells` back as the world
+    /// holds them, and the item in its bag.
+    fn put_back(&mut self, world: WorldId, session: SessionId, cells: &[[i32; 3]], item: &[u8]) {
+        self.show_cells(&[session], world, cells);
+        self.held_back(session, item);
+    }
+
+    /// Tells `session`'s player what its build bag holds of `item` ([`Registry::show_held`]).
+    fn held_back(&mut self, session: SessionId, item: &[u8]) {
+        let item = String::from_utf8_lossy(item);
+        let told = self.registry.show_held(session, &item);
+        self.route(told, None);
+    }
+
     /// A held item's object placed on `pos` ([`BuildRequest::PlaceObject`]): spawned from the prefab
     /// the item names, through libretrv-world's guard, one of the item taken from the build bag
     /// ([`Registry::place_held_object`]); every player of the world is shown it (route).
@@ -8185,18 +8218,18 @@ impl WorldHost {
             .and_then(|item| self.registry.content().objects.item(item).cloned());
         let Some(object) = object else {
             debug!(session = %session, "the held item places no object; the placer gets the cell back");
-            self.show_cells(&[session], world, &[pos]);
+            self.put_back(world, session, &[pos], item);
             return;
         };
         if !build::within_reach(at, pos) {
             debug!(session = %session, "object placement out of reach; the placer gets the cell back");
             self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
-            self.show_cells(&[session], world, &[pos]);
+            self.put_back(world, session, &[pos], item);
             return;
         }
         if let Some(rule) = self.placement_refused(session, item, pos) {
             debug!(session = %session, rule, "object placement against its placement rules; the placer gets the cell back");
-            self.show_cells(&[session], world, &[pos]);
+            self.put_back(world, session, &[pos], item);
             return;
         }
         // A Delve Gateway stands live in its placer's lot (`delves::gateway`).
@@ -8228,7 +8261,7 @@ impl WorldHost {
                     }
                     other => warn!(session = %session, error = %other, "object placement failed"),
                 }
-                self.show_cells(&[session], world, &[pos]);
+                self.put_back(world, session, &[pos], item);
             }
         }
     }
@@ -8279,6 +8312,7 @@ impl WorldHost {
             ) {
                 Ok(removed) => {
                     debug!(session = %session, object = %object.id, "object taken by an admin");
+                    self.registry.note_admin_break(session, &object.path);
                     self.route(removed.events, None);
                 }
                 Err(error) => warn!(%error, "an admin's pick-up failed"),
@@ -8307,7 +8341,7 @@ impl WorldHost {
         use crate::world::stamp;
         let refused = |host: &mut Self, why: &str| {
             debug!(session = %session, name, why, "a framework refused; the placer gets the cell back");
-            host.show_cells(&[session], world, &[pos]);
+            host.put_back(world, session, &[pos], item);
         };
         let Some(blueprint) = blueprint else {
             return refused(self, "its blueprint does not read");
@@ -8335,7 +8369,7 @@ impl WorldHost {
             }
             Err(error) => {
                 debug!(session = %session, name, %error, "a framework refused; the placer gets the cell back");
-                self.show_cells(&[session], world, &[pos]);
+                self.put_back(world, session, &[pos], item);
             }
         }
     }
@@ -8383,7 +8417,7 @@ impl WorldHost {
     /// takes one from the build bag ([`Registry::place_held_block`]) and ends any wear of the
     /// cell when it changes it. The others learn of a change through its events
     /// ([`WorldHost::route`]). The editor gets the cell as the world now holds it
-    /// ([`WorldHost::edited`]).
+    /// ([`WorldHost::edited`]). Whether the block was placed.
     fn place_block(
         &mut self,
         world: WorldId,
@@ -8392,7 +8426,7 @@ impl WorldHost {
         block: BlockId,
         item: &[u8],
         tool: u32,
-    ) {
+    ) -> bool {
         // `block` came from this path, so it is UTF-8.
         let item = String::from_utf8_lossy(item);
         // The building tool's rotation and value in the cell's data word (crate::world::build).
@@ -8409,10 +8443,10 @@ impl WorldHost {
             &item,
             word,
         );
-        if placed
+        let changed = placed
             .as_ref()
-            .is_ok_and(|applied| applied.change.is_some())
-        {
+            .is_ok_and(|applied| applied.change.is_some());
+        if changed {
             self.registry.forget_wear(world, build::block_pos(pos));
         }
         if let Err(WorldError::EditRejected(refused)) = &placed
@@ -8421,6 +8455,7 @@ impl WorldHost {
             self.max_gardening_told(session);
         }
         self.edited(world, session, pos, placed);
+        changed
     }
 
     /// The block tool takes the block at `pos` away, confirmed broken by the client or worn out.

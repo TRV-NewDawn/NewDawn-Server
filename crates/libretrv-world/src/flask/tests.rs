@@ -698,6 +698,113 @@ fn crucible_vial_restores_charge() {
     assert!(told.iter().position(spawned).unwrap() > at_line);
 }
 
+const RUNE: &str = "item/crafting/runecrafting/stone/test_rune";
+const RUNE_LISTENER: &str = "effects/runecrafting/test_rune_spawner";
+const RUNE_SPLITTER: &str = "effects/runecrafting/test_splitter";
+const RUNE_LOOT: &str = "effects/runecrafting/test_fragments";
+const RUNE_USED: &str = "effects/runecrafting/test_consume";
+const FRAGMENT: &str = "item/crafting/runecrafting/rune_fragment";
+
+/// A Blank Rune (the install's `rune_blank` wears a 0x2A2 of s2.f1 whose chain drops the tag
+/// `rune_break_runefragment_tag_t1` and takes one with a 0x81C): a cleared dungeon takes one of the
+/// stack and drops its fragment, another soon after takes none, and the last one leaves the slot empty.
+#[test]
+fn rune_breaks_after_a_dungeon() {
+    use crate::inventory::{ContainerKind, Inventory};
+    use libretrv_content::tables::{ApplyEffects, ItemCatalog, ItemDef, PickupDrop, UseUp};
+    use libretrv_content::tables::{USE_UP_COMPONENT, slot_type};
+    let listener = EffectDetail::PlayerEvent(PlayerEvent {
+        applies: crate::test_rig::by_holder(RUNE_SPLITTER),
+        on_magic_find: false,
+        on_dungeon_done: true,
+        cooldown: 5.0,
+        chance: 1.0,
+    });
+    let splitter = EffectDetail::Apply(ApplyEffects {
+        effects: vec![prefab_key(RUNE_LOOT), prefab_key(RUNE_USED)],
+        ..ApplyEffects::default()
+    });
+    let taken = EffectDetail::UseUp(UseUp {
+        slot_type: slot_type::EDIBLE,
+        count: 1,
+        names_items: false,
+    });
+    let loot = Prefab {
+        tags: vec!["rune_break_runefragment_tag_t1".into()],
+        ..prefab(
+            RUNE_LOOT,
+            0x1D4,
+            base(f32::MIN),
+            EffectDetail::Drop(PickupDrop::default()),
+        )
+    };
+    let prefabs = vec![
+        drink(0.3, false),
+        prefab(
+            RUNE_LISTENER,
+            PLAYER_EVENT_COMPONENT,
+            base(f32::MIN),
+            listener,
+        ),
+        prefab(RUNE_SPLITTER, 0x5C, base(f32::MIN), splitter),
+        prefab(RUNE_USED, USE_UP_COMPONENT, base(f32::MIN), taken),
+        loot,
+    ];
+    let rune = AbilityUse {
+        path: prefab_key(RUNE),
+        components: vec![ITEM_EFFECTS_USE],
+        slot_type: Some(slot_type::EDIBLE),
+        kind: UseKind::ItemEffects(ItemEffects {
+            effects: vec![prefab_key(RUNE_LISTENER)],
+            casts: false,
+        }),
+        ..AbilityUse::default()
+    };
+    let item = |path: &str| ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(path)
+    };
+    let items = ItemCatalog::from_items(vec![item(RUNE), item(FRAGMENT)]);
+    let mut rig = Rig::with(vec![vial(&[]), rune], prefabs, &[], |content| {
+        content.with_items(items)
+    });
+    let slot = rig.registry.eating(OWNER).unwrap();
+    let (items, ids) = (
+        Arc::clone(&rig.registry.content().items),
+        rig.registry.entity_ids().clone(),
+    );
+    let inventory = &mut rig.registry.player_mut(OWNER).unwrap().inventory;
+    *inventory = Inventory::new();
+    let runes = crate::loot::ItemStack::new(RUNE, 2);
+    inventory.add(&runes, &items, &ids, 0).unwrap();
+    let (kind, at, _) = inventory.items().next().unwrap();
+    let worn = (ContainerKind::Class, slot);
+    inventory.move_across((kind, at), worn, 2, &ids).unwrap();
+    let (id, path) = rig.registry.class_food(OWNER).unwrap();
+    let now = rig.at(0);
+    (rig.registry).wear(OWNER, vec![(id, path)], Vec::new(), now);
+
+    let (hub, player) = (rig.hub, rig.player);
+    // The runes left and the fragments in the bag after a dungeon done at `ms`.
+    let clear = |rig: &mut Rig, ms: u64| {
+        let now = rig.at(ms);
+        let instance = rig.registry.instance_mut(hub).unwrap();
+        instance.sim.hear_dungeon_done(player, now);
+        rig.registry.decay(now);
+        let inventory = &rig.registry.player(OWNER).unwrap().inventory;
+        [RUNE, FRAGMENT].map(|item| inventory.count_of(item))
+    };
+    assert_eq!(clear(&mut rig, 100), [1, 1]);
+    // The rune's own 5 s.
+    assert_eq!(clear(&mut rig, 1_000), [1, 1]);
+    for ms in (1_050..10_000).step_by(50) {
+        rig.registry.tick(rig.at(ms));
+    }
+    assert_eq!(clear(&mut rig, 10_000), [0, 2]);
+    assert!(rig.registry.class_food(OWNER).is_none());
+}
+
 const EYE_EMBLEM: &str = "collections/flask/test_effect_minionspawn_rangedphysical";
 const DECOY_EMBLEM: &str = "collections/flask/test_effect_decoy";
 const EYE_LISTENER: &str = "abilities/test/use_flask_minionspawn_floateye_physical";

@@ -77,6 +77,11 @@ const CHUNK_EDGE: i32 = 16;
 /// Most cells a dragged line places (build 457 `FUN_14077ef20`).
 pub(crate) const MAX_LINE: usize = 20;
 
+/// How far the first cell of a dragged line may lie from the player's feet as it lets go. The client
+/// asks for [`BUILD_REACH`] there only as the drag begins, and a player who walks along the line
+/// leaves it behind by as much as the line is long.
+pub(crate) const LINE_REACH: f32 = BUILD_REACH + MAX_LINE as f32;
+
 /// The block kind a line of which is one cell (build 457 `FUN_14077ef20`: type 177).
 pub(crate) const SINGLE_KIND: u16 = 177;
 
@@ -231,11 +236,11 @@ pub(crate) fn placed_word(material_data: u32, tool: u32) -> u32 {
     (material_data & !TOOL_MASK) | (tool & TOOL_MASK)
 }
 
-/// The cells a dragged line from `from` to `to` places, in order, at most `cap`: the client's own
-/// walk (build 457 `FUN_140903c60` with `FUN_140780050`). It takes each cell crossed by the segment
-/// between the corners' centres. It steps along the axis whose next boundary is nearest (ties to y,
-/// then z before x).
-pub(crate) fn line_cells(from: [i32; 3], to: [i32; 3], cap: usize) -> Option<Vec<[i32; 3]>> {
+/// The cells a dragged line from `from` to `to` places, in order, the first `cap` of a longer one,
+/// as the client puts them down: its own walk (build 457 `FUN_140903c60` with `FUN_140780050`). It
+/// takes each cell crossed by the segment between the corners' centres. It steps along the axis
+/// whose next boundary is nearest (ties to y, then z before x).
+pub(crate) fn line_cells(from: [i32; 3], to: [i32; 3], cap: usize) -> Vec<[i32; 3]> {
     let mut cells: Vec<[i32; 3]> = Vec::new();
     // The visit: false once the cap is reached, the walk then stopped.
     let mut visit = |cell: [i32; 3]| {
@@ -245,8 +250,8 @@ pub(crate) fn line_cells(from: [i32; 3], to: [i32; 3], cap: usize) -> Option<Vec
         cells.push(cell);
         true
     };
-    let walked = if from == to {
-        visit(from)
+    if from == to {
+        visit(from);
     } else {
         let start = from.map(|at| at as f32 + 0.5);
         let end = to.map(|at| at as f32 + 0.5);
@@ -291,10 +296,8 @@ pub(crate) fn line_cells(from: [i32; 3], to: [i32; 3], cap: usize) -> Option<Vec
             }
             walked = visit(cell);
         }
-        walked
-    };
-    let short = cells.len() == cap && cells.last() != Some(&to);
-    (walked && !short).then_some(cells)
+    }
+    cells
 }
 
 /// The quarter turns of `SetPlacement`'s orientation int, +90 degrees each.
@@ -397,6 +400,12 @@ pub(crate) fn block_changes_with(
 /// Whether the centre of the block at `pos` lies within [`BUILD_REACH`] of `at`.
 pub(crate) fn within_reach(at: [f32; 3], pos: [i32; 3]) -> bool {
     within(at, pos, BUILD_REACH)
+}
+
+/// Whether a player at `at` may let go of a line dragged from `from` to `to`: its far end within
+/// [`BUILD_REACH`] and its first cell within [`LINE_REACH`].
+pub(crate) fn line_within_reach(at: [f32; 3], from: [i32; 3], to: [i32; 3]) -> bool {
+    within_reach(at, to) && within(at, from, LINE_REACH)
 }
 
 /// Whether the centre of the block at `pos` lies within [`CLAIM_REACH`] of `at`.
@@ -526,20 +535,18 @@ mod tests {
         assert_eq!(tool_bits(2, 3), 0x1A00_0000);
         assert_eq!(placed_word(0xFF2C_7001, tool_bits(2, 3)), 0xFA2C_7001);
         // Seven cells along x, in order.
-        let cells = line_cells([0, 5, 0], [6, 5, 0], 20).unwrap();
+        let cells = line_cells([0, 5, 0], [6, 5, 0], 20);
         assert_eq!(cells, (0..7).map(|x| [x, 5, 0]).collect::<Vec<_>>());
         // Backwards too, and a single cell.
-        assert_eq!(line_cells([2, 0, 0], [0, 0, 0], 3).unwrap().len(), 3);
-        assert_eq!(line_cells([1, 2, 3], [1, 2, 3], 1), Some(vec![[1, 2, 3]]));
-        // A cap short of the second corner refuses the whole line.
-        assert_eq!(line_cells([0, 5, 0], [6, 5, 0], 5), None);
-        assert_eq!(
-            line_cells([0, 5, 0], [6, 5, 0], 7).map(|c| c.len()),
-            Some(7)
-        );
-        assert_eq!(line_cells([0, 0, 0], [0, 0, 0], 0), None);
+        assert_eq!(line_cells([2, 0, 0], [0, 0, 0], 3).len(), 3);
+        assert_eq!(line_cells([1, 2, 3], [1, 2, 3], 1), [[1, 2, 3]]);
+        // A cap short of the second corner takes the first cells, as the client does.
+        assert_eq!(line_cells([0, 5, 0], [6, 5, 0], 5), cells[..5]);
+        assert_eq!(line_cells([0, 5, 0], [6, 5, 0], 7), cells);
+        assert_eq!(line_cells([0, 5, 0], [40, 5, 0], MAX_LINE).len(), MAX_LINE);
+        assert!(line_cells([0, 0, 0], [0, 0, 0], 0).is_empty());
         // A diagonal crosses through edges: the tie steps y before x, so each cell touches the last.
-        let diagonal = line_cells([0, 0, 0], [2, 2, 0], 20).unwrap();
+        let diagonal = line_cells([0, 0, 0], [2, 2, 0], 20);
         assert_eq!(
             diagonal,
             [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 2, 0], [2, 2, 0]]
@@ -548,6 +555,16 @@ mod tests {
             let steps: i32 = (0..3).map(|i| (pair[1][i] - pair[0][i]).abs()).sum();
             assert_eq!(steps, 1);
         }
+    }
+
+    #[test]
+    fn line_reach_follows_who_walks_along() {
+        let to = [0, 5, 0];
+        // Let go beside the far end, the start nineteen blocks behind.
+        assert!(line_within_reach([0.5, 5.0, 0.5], [-19, 5, 0], to));
+        // The far end out of reach, and a start no walk along the line leaves behind.
+        assert!(!line_within_reach([-14.0, 5.0, 0.5], [-19, 5, 0], to));
+        assert!(!line_within_reach([0.5, 5.0, 0.5], [-40, 5, 0], to));
     }
 
     #[test]

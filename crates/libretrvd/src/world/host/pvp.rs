@@ -1035,7 +1035,7 @@ impl WorldHost {
                     let spec = ObjectSpec {
                         path: portal.clone(),
                         cell,
-                        rotation: 0,
+                        rotation: data.portal_turn,
                         tilt: 0,
                     };
                     events.extend(self.registry.stand_object(store, hub, &spec));

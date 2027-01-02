@@ -2965,6 +2965,40 @@ impl Backend {
                 let found = book.club(club).ok_or_else(|| no_club(&params.club))?;
                 to_result(&club_report(&book, found))
             }
+            Request::ClubChests(params) => {
+                let club = self.club(&params.club)?;
+                let (world, summary) = {
+                    let book = self.shared.clubs.read();
+                    let found = book.club(club).ok_or_else(|| no_club(&params.club))?;
+                    (found.world, club_summary(found))
+                };
+                let slots = Self::run_on(self.host_of_world(world), move |store, host| {
+                    host.club_chests(store, club, world).map_err(JobError::from)
+                })
+                .await?;
+                to_result(&libretrv_admin::results::ClubChests {
+                    club: summary,
+                    slots,
+                })
+            }
+            Request::ClubChestRemove(params) => {
+                let club = self.club(&params.club)?;
+                let world = {
+                    let book = self.shared.clubs.read();
+                    let found = book.club(club).ok_or_else(|| no_club(&params.club))?;
+                    found.world
+                };
+                // Served for it if nobody is there, so that no other thread loads the chest
+                // meanwhile.
+                let taken = self
+                    .on_world(WorldRef::Id(admin_world(world)), move |store, host| {
+                        let (officer, slot) = (params.officer, params.slot);
+                        host.take_from_club_chest(store, actor, world, officer, slot, params.count)
+                            .map_err(JobError::from)
+                    })
+                    .await?;
+                to_result(&taken)
+            }
             Request::ClubDisband(params) => {
                 let club = self.club(&params.club)?;
                 let summary = {

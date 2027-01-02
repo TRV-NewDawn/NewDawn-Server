@@ -460,6 +460,8 @@ pub struct ClubData {
     pub members_most: usize,
     /// The longest club or rank name (30).
     pub name_most: usize,
+    /// What a new club costs.
+    pub prices: ClubPrices,
     /// The longest MOTD.
     pub motd_most: usize,
     /// Seconds between two invites of one player to one club.
@@ -494,6 +496,27 @@ pub struct ClubData {
     pub heroes: crate::club_heroes::HeroData,
 }
 
+/// What a new club costs in flux (data/clubs.yaml `prices`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubPrices {
+    /// A club's.
+    pub club: u32,
+    /// A vault club's.
+    pub vault: u32,
+}
+
+impl ClubPrices {
+    /// That of a club of `kind`.
+    #[must_use]
+    pub fn of(self, kind: ClubType) -> u32 {
+        match kind {
+            ClubType::World => self.club,
+            ClubType::Storage => self.vault,
+        }
+    }
+}
+
 /// How long a club's log is (data/clubs.yaml `log`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -502,6 +525,11 @@ pub struct LogLengths {
     pub kept: u32,
     /// The entries its record carries.
     pub shown: usize,
+    /// For how many seconds more of the same by the same player adds to one entry.
+    pub grouped_s: u32,
+    /// How many seconds the blocks placed and broken in its world are counted before they are
+    /// logged.
+    pub blocks_wait_s: u64,
 }
 
 #[derive(Deserialize)]
@@ -510,6 +538,7 @@ struct ClubsFile {
     clubs_most: usize,
     members_most: usize,
     name_most: usize,
+    prices: ClubPrices,
     motd_most: usize,
     invite_cooldown_s: i64,
     primary_cooldown_s: i64,
@@ -572,6 +601,9 @@ impl ClubData {
                 file.name_most
             )));
         }
+        if file.prices.club == 0 || file.prices.vault == 0 {
+            return Err(fault("prices: a club is never free".to_owned()));
+        }
         if file.log.kept == 0 || file.experience.boost_base <= 0 {
             return Err(fault("log.kept or experience.boost_base is 0".to_owned()));
         }
@@ -594,6 +626,7 @@ impl ClubData {
             clubs_most: file.clubs_most,
             members_most: file.members_most,
             name_most: file.name_most,
+            prices: file.prices,
             motd_most: file.motd_most,
             invite_cooldown_s: file.invite_cooldown_s,
             primary_cooldown_s: file.primary_cooldown_s,
@@ -1623,6 +1656,8 @@ pub struct Book {
     power_ranks: BTreeMap<AccountId, i64>,
     /// The club levels ([`Book::set_levels`]).
     levels: libretrv_content::tables::ClubLevels,
+    /// The accounts of developers ([`Book::set_developer`]).
+    developers: BTreeSet<AccountId>,
 }
 
 type Ruled<T> = Result<T, ClubRefusal>;
@@ -1638,6 +1673,7 @@ impl Book {
             primary_at: BTreeMap::new(),
             power_ranks: BTreeMap::new(),
             levels: libretrv_content::tables::ClubLevels::default(),
+            developers: BTreeSet::new(),
         }
     }
 
@@ -3042,6 +3078,114 @@ mod tests {
             book.plan_awol(club, |_| false, now).is_none(),
             "b was seen a day ago"
         );
+    }
+
+    /// More of the same by the same player adds to its entry for a while, in the store too. What
+    /// only counts is grouped so; a chest's lines and another player's stay apart.
+    #[test]
+    fn log_adds_more_of_the_same_to_one_entry() {
+        let mut store = Store::open_in_memory().unwrap();
+        let operator = Actor::Admin { uid: 1, pid: 1 };
+        let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
+        let [a, b] = ["zq-a", "zq-b"].map(&mut allow);
+        let data = Data::builtin().clubs().clone();
+        let mut book = Book::new(data.clone());
+        ask(&mut store, &mut book, a, create("Zq Crew")).unwrap();
+        let club = book.clubs_of(a)[0];
+        let first = book.club(club).unwrap().log.next;
+        let mut log = |entries: Vec<LogEntry>| {
+            let plan = book.plan_log(club, entries, 1_000).unwrap();
+            let changes = &plan.changes;
+            (store.clubs().write(Actor::server(), None, changes)).unwrap();
+            book.apply(&plan);
+        };
+        let window = i64::from(data.log.grouped_s) * 1_000;
+        let plants = |at, by, count| {
+            let entry = LogKind::GardenDestructionCommon.at(at).by(by);
+            entry.count(count)
+        };
+        let chest = |at| {
+            let entry = LogKind::ChestItemRemoved.at(at).by(a).count(1);
+            entry.text("$zq_item")
+        };
+        log(vec![plants(0, a, 1)]);
+        // Two in one plan, with another player's and a chest's between them.
+        log(vec![
+            plants(10, a, 1),
+            plants(20, b, 1),
+            chest(30),
+            chest(40),
+            plants(50, a, 2),
+            LogKind::BlocksPlaced.at(60).by(a).count(5),
+        ]);
+        log(vec![plants(window - 1, a, 1)]);
+        log(vec![plants(window, a, 1)]);
+        log(vec![plants(window + 1, a, 1)]);
+        let (plant, item) = (
+            LogKind::GardenDestructionCommon.id(),
+            LogKind::ChestItemRemoved.id(),
+        );
+        let wanted = [
+            (0, plant, a.0, 0, 5),
+            (1, plant, b.0, 20, 1),
+            (2, item, a.0, 30, 1),
+            (3, item, a.0, 40, 1),
+            (4, LogKind::BlocksPlaced.id(), a.0, 60, 5),
+            (5, plant, a.0, window, 2),
+        ];
+        let logged = |book: &Book| -> Vec<(i64, u8, i64, i64, i64)> {
+            let entries = book.club(club).unwrap().log.entries.iter();
+            entries
+                .filter(|(seq, _)| *seq >= first)
+                .map(|(seq, e)| (seq - first, e.kind, e.actor, e.at_ms, e.count))
+                .collect()
+        };
+        assert_eq!(logged(&book), wanted);
+        assert_eq!(logged(&Book::load(&mut store, data).unwrap()), wanted);
+    }
+
+    /// What a developer does is marked as theirs, in the store too, and not grouped with what they
+    /// did as a player. What was logged before keeps its mark.
+    #[test]
+    fn log_marks_what_developers_do() {
+        let mut store = Store::open_in_memory().unwrap();
+        let operator = Actor::Admin { uid: 1, pid: 1 };
+        let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
+        let [a, b] = ["zq-a", "zq-b"].map(&mut allow);
+        let data = Data::builtin().clubs().clone();
+        let mut book = Book::new(data.clone());
+        ask(&mut store, &mut book, a, create("Zq Crew")).unwrap();
+        let club = book.clubs_of(a)[0];
+        let first = book.club(club).unwrap().log.next;
+        let placed = |at, by| LogKind::BlocksPlaced.at(at).by(by).count(1);
+        let mut log = |book: &mut Book, entry: LogEntry| {
+            let plan = book.plan_log(club, [entry], 1_000).unwrap();
+            let changes = &plan.changes;
+            (store.clubs().write(Actor::server(), None, changes)).unwrap();
+            book.apply(&plan);
+        };
+        log(&mut book, placed(0, a));
+        book.set_developer(a, true);
+        log(&mut book, placed(1, a));
+        log(&mut book, placed(2, a));
+        log(&mut book, placed(3, b));
+        // Over the panel, without a name.
+        log(&mut book, LogKind::ChestItemRemoved.at(4).count(1).dev());
+        book.set_developer(a, false);
+        log(&mut book, placed(5, a));
+        let wanted = [
+            (a.0, 2, false),
+            (a.0, 2, true),
+            (b.0, 1, false),
+            (0, 1, true),
+        ];
+        let logged = |book: &Book| -> Vec<(i64, i64, bool)> {
+            let entries = book.club(club).unwrap().log.entries.iter();
+            let entries = entries.filter(|(seq, _)| *seq >= first);
+            entries.map(|(_, e)| (e.actor, e.count, e.dev)).collect()
+        };
+        assert_eq!(logged(&book), wanted);
+        assert_eq!(logged(&Book::load(&mut store, data).unwrap()), wanted);
     }
 
     /// `SetWorldTextId`: a rank with Terraform gives the club's world a text ID, logged 18 with

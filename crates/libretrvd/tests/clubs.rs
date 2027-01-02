@@ -8,13 +8,13 @@ use libretrv_admin::Request;
 use libretrv_admin::results::ClubSummary;
 use libretrv_client::{Event, Session};
 use libretrv_codec::generated::exe_103_457 as wire;
-use libretrv_codec::{Blob, Message, RawMessage};
+use libretrv_codec::{Blob, Message, RawField, RawMessage};
 use libretrv_content::tables::{ClubType, ItemCatalog, ItemDef};
 use libretrv_entity::{EntityView, ObjectView, UpdateView, Val};
 use libretrv_store::{AccountId, Actor, ItemRow, MemberRow, NewClub, Store};
 use libretrv_world::inventory::ContainerKind;
-use libretrvd::protocol::WorldDefinition;
 use libretrvd::protocol::clubs::{CLUB_CLASS, CLUB_COMPONENT, club_channel_name};
+use libretrvd::protocol::{self, WorldDefinition};
 use libretrvd::reading::parse_player_line;
 use libretrvd::world::net_event::{self, Param};
 
@@ -559,6 +559,109 @@ async fn the_window_ranks_kicks_and_disbands() {
     let mut admin = harness.admin().await;
     let clubs: Vec<ClubSummary> = admin.call_as(&Request::ClubList).await.unwrap();
     assert!(clubs.is_empty());
+}
+
+const FLUX: &str = "item/crafting/flux";
+
+/// Sends an order for a club and gives the answer's code. `more` are fields a changed client adds.
+async fn order(conn: &mut Client, kind: i64, name: &str, more: &[RawField]) -> i128 {
+    let mut fields = vec![
+        RawField::int(0, 1),
+        RawField::int(1, kind),
+        RawField::text(2, name),
+    ];
+    fields.extend_from_slice(more);
+    let type_id = protocol::CLUB_ORDER;
+    conn.send(&RawMessage { type_id, fields }).await;
+    loop {
+        let message = conn.next().await;
+        if message.type_id == protocol::CLUB_ANSWER {
+            let told = message.field(1).unwrap().value.as_bytes().unwrap();
+            assert_eq!(&told[..], name.as_bytes());
+            return message.field(3).unwrap().value.as_int().unwrap();
+        }
+    }
+}
+
+/// A changed client cannot make a club cheaper: a price, a balance or a discount it sends counts
+/// for nothing, and orders in a burst do nothing. Each club made has cost its price.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bought_clubs_cost_what_the_server_says() {
+    let flux = ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(FLUX)
+    };
+    let placeholder = Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    let content = placeholder.with_items(ItemCatalog::from_items(vec![flux]));
+    let prepare = |store: &mut Store| {
+        accounts(store);
+        for (account, count) in [(1, 34_999), (2, 4_999)] {
+            let row = ItemRow {
+                container: ContainerKind::Adventure.index(),
+                slot: 0,
+                prefab: FLUX.to_owned(),
+                count,
+                data: None,
+            };
+            store
+                .items()
+                .write(AccountId(account), &[row], &[])
+                .unwrap();
+        }
+    };
+    let harness = Harness::start_with(Options {
+        world_content: Some(Arc::new(content)),
+        prepare: Some(Box::new(prepare)),
+        ..Options::default()
+    })
+    .await;
+    let mut a = enter(&harness, GLYPH_A, EMAIL_A, 71).await;
+    let mut b = enter(&harness, GLYPH_B, EMAIL_B, 72).await;
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(300));
+
+    let type_id = protocol::CLUB_PRICES_REQUEST;
+    let fields = vec![RawField::int(0, 1)];
+    a.world.send(&RawMessage { type_id, fields }).await;
+    let prices = loop {
+        let message = a.world.next().await;
+        if message.type_id == protocol::CLUB_PRICES {
+            break message;
+        }
+    };
+    let price = |number| prices.field(number).unwrap().value.as_int();
+    assert_eq!((price(0), price(1)), (Some(25_000), Some(5_000)));
+
+    // B is 1 short of a vault club, whatever it claims.
+    let lies = [
+        RawField::int(4, 0),
+        RawField::int(5, 99_999_999),
+        RawField::int(6, -5_000),
+    ];
+    assert_eq!(order(&mut b.world, 1, "Zq Free", &lies).await, 5);
+    pause().await;
+    assert_eq!(order(&mut b.world, 0, "Zq Free", &[]).await, 5);
+
+    // A only asks first, which costs nothing, then pays 25,000 and 5,000 of its 34,999.
+    let asks = [RawField::int(3, 1)];
+    assert_eq!(order(&mut a.world, 0, "Zq Crew", &asks).await, 0);
+    assert_eq!(order(&mut a.world, 0, "Zq Crew", &[]).await, 7, "too soon");
+    pause().await;
+    assert_eq!(order(&mut a.world, 0, "Zq Crew", &[]).await, 0);
+    pause().await;
+    assert_eq!(order(&mut a.world, 1, "zq crew", &[]).await, 2, "taken");
+    pause().await;
+    assert_eq!(order(&mut a.world, 1, "no_signs", &[]).await, 1);
+    pause().await;
+    assert_eq!(order(&mut a.world, 1, "Zq Vault", &[]).await, 0);
+    pause().await;
+    assert_eq!(order(&mut a.world, 1, "Zq More", &lies).await, 5);
+
+    let mut admin = harness.admin().await;
+    let clubs: Vec<ClubSummary> = admin.call_as(&Request::ClubList).await.unwrap();
+    let mut names: Vec<_> = clubs.iter().map(|club| club.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Zq Crew", "Zq Vault"]);
 }
 
 /// The permission grid's box answers as the official server does (the club capture): a world

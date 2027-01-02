@@ -2188,6 +2188,18 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }),
         Command::Club(ClubCommand::List) => Request::ClubList,
         Command::Club(ClubCommand::Show { club }) => Request::ClubShow(ClubParams { club }),
+        Command::Club(ClubCommand::Chests { club }) => Request::ClubChests(ClubParams { club }),
+        Command::Club(ClubCommand::ChestRemove {
+            club,
+            slot,
+            officer,
+            count,
+        }) => Request::ClubChestRemove(libretrv_admin::ClubChestRemoveParams {
+            club,
+            officer,
+            slot,
+            count,
+        }),
         Command::Club(ClubCommand::Disband { club }) => Request::ClubDisband(ClubParams { club }),
         Command::Club(ClubCommand::Detached) => Request::ClubDetached,
         Command::Club(ClubCommand::Restore { club, master }) => {
@@ -2762,6 +2774,8 @@ fn print_result(
             render::clubs(out, list)
         }),
         Request::ClubShow(_) => show(out, err, value, render::club),
+        Request::ClubChests(_) => show(out, err, value, render::club_chests),
+        Request::ClubChestRemove(_) => show(out, err, value, render::club_chest_taken),
         Request::ClubDisband(_) => show(out, err, value, render::club_disbanded),
         Request::ClubDetached => show(out, err, value, |out, list: &Vec<DetachedClub>| {
             render::detached_clubs(out, list)
@@ -3513,6 +3527,11 @@ mod tests {
                 "params": {"account": "Rick", "count": 1, "prefab": "item/zq_potion"}},
             "item remove 3 chest2 7 --count 2" => {"method": "inventory.remove",
                 "params": {"account": 3, "container": "chest2", "count": 2, "slot": 7}},
+            "club chests 7" => {"method": "club.chests", "params": {"club": "7"}},
+            "club chest-remove 7 4" => {"method": "club.chest_remove",
+                "params": {"club": "7", "officer": false, "slot": 4}},
+            "club chest-remove 'Zq Crew' 4 --officer --count 2" => {"method": "club.chest_remove",
+                "params": {"club": "Zq Crew", "count": 2, "officer": true, "slot": 4}},
             // Words are looked up first; a path that is no prefab is refused.
             "item grant 3 'zq potion'" =>
                 {"kind": "holdable", "resolve": "zq potion", "then": {"account": 3, "count": 1}},

@@ -473,6 +473,9 @@ pub struct PlayerBuilder {
     /// The world content's item catalog, which the containers' item bodies read
     /// ([`PlayerBuilder::with_world`]).
     items: Arc<tables::ItemCatalog>,
+    /// The world content's power ranks, which the collections' two sums read
+    /// ([`PlayerBuilder::with_power_ranks`]).
+    ranks: tables::PowerRankTable,
     /// The fuel pickers' tier items ([`PlayerBuilder::with_tiers`]).
     tiers: Tiers,
     /// The charges 0x174 of the items whose use consumes them, the flasks, by key
@@ -879,6 +882,7 @@ impl PlayerBuilder {
             scale: libretrv_world::data::Data::builtin().player_scale(),
             recipes: Vec::new(),
             items: Arc::default(),
+            ranks: tables::PowerRankTable::default(),
             tiers: Tiers::default(),
             charged: BTreeMap::new(),
         };
@@ -910,6 +914,7 @@ impl PlayerBuilder {
             scale: libretrv_world::data::Data::builtin().player_scale(),
             recipes: Vec::new(),
             items: Arc::default(),
+            ranks: tables::PowerRankTable::default(),
             tiers: Tiers::default(),
             charged: BTreeMap::new(),
         }
@@ -944,7 +949,8 @@ impl PlayerBuilder {
     /// This builder with the world content's attacks ([`PlayerBuilder::with_attacks`]) and
     /// player scale, so that a player is drawn at the scale its throws are worked out at. With
     /// the recipes every player knows ([`PlayerBuilder::with_recipes`]) and the item catalog
-    /// ([`PlayerBuilder::with_items`]), its fuel pickers' tiers ([`PlayerBuilder::with_tiers`])
+    /// ([`PlayerBuilder::with_items`]), the power ranks ([`PlayerBuilder::with_power_ranks`]), its
+    /// fuel pickers' tiers ([`PlayerBuilder::with_tiers`])
     /// and its flasks' charges ([`PlayerBuilder::with_charges`]).
     #[must_use]
     pub fn with_world(self, content: &libretrv_world::WorldContent) -> Self {
@@ -954,6 +960,7 @@ impl PlayerBuilder {
                 .with_attacks(content.attacks.clone())
                 .with_recipes(content.recipes.defaults())
                 .with_items(Arc::clone(&content.items))
+                .with_power_ranks(content.power_ranks.clone())
                 .with_tiers(&content.abilities)
                 .with_charges(&content.abilities)
         }
@@ -1027,6 +1034,33 @@ impl PlayerBuilder {
     pub fn with_items(mut self, items: Arc<tables::ItemCatalog>) -> Self {
         self.items = items;
         self
+    }
+
+    /// This builder with `ranks` as the power ranks the collections' two sums read.
+    #[must_use]
+    pub fn with_power_ranks(mut self, ranks: tables::PowerRankTable) -> Self {
+        self.ranks = ranks;
+        self
+    }
+
+    /// The power rank of what `profile`'s player owns, 0x1BC's f17 and f18: that of the badges,
+    /// and that of the collectables, the dragons, which counts for an owned class alone
+    /// ([`libretrv_world::stats::collection_modifiers`]). The client only shows them, under
+    /// "from Dragons"; the stats carry the same power rank for the total.
+    fn collection_power(&self, profile: &PlayerProfile) -> [i64; 2] {
+        let mut power = [0; 2];
+        for def in self.owned(profile).filter_map(|path| self.items.get(path)) {
+            for (sum, bonus) in power
+                .iter_mut()
+                .zip([&def.badge_bonus, &def.collection_bonus])
+            {
+                let key = bonus.as_ref().map_or(0, |bonus| bonus.power_rank_key);
+                if key != 0 {
+                    *sum += self.ranks.get(key);
+                }
+            }
+        }
+        power
     }
 
     /// What the class abilities' attacks do to blocks, by prefab path.
@@ -1810,6 +1844,12 @@ impl PlayerBuilder {
         ] {
             if recent.entries().next().is_some() {
                 body.set(field, recent_map(recent))?;
+            }
+        }
+        // Written at 0 too: the client keeps what an update leaves out.
+        if !self.ranks.rows.is_empty() {
+            for (field, power) in [17, 18].into_iter().zip(self.collection_power(profile)) {
+                body.set(field, Val::Int(power))?;
             }
         }
         Ok(body)
@@ -5764,6 +5804,59 @@ mod tests {
 
     fn wires(changes: &[(u64, Vec<u8>)]) -> Vec<u64> {
         changes.iter().map(|(wire, _)| *wire).collect()
+    }
+
+    /// 0x1BC tells the power rank of the dragons a player owns (f18) and of its badges (f17), and
+    /// 0 once it owns none.
+    #[test]
+    fn collections_tell_the_dragons_power_rank() {
+        use libretrv_content::tables::{CollectionBonus, ItemCatalog, ItemDef, PowerRankTable};
+        let bonus = || {
+            Some(Box::new(CollectionBonus {
+                modifiers: Vec::new(),
+                power_rank_key: 500,
+                power_rank_label: String::new(),
+            }))
+        };
+        let mount = |n: u32| format!("collections/mount/{SYNTHETIC_MARK}_{n}");
+        let badge = "collections/badge/zq_top";
+        let dragon = |n| ItemDef {
+            collection_bonus: bonus(),
+            ..ItemDef::new(&mount(n))
+        };
+        let top = ItemDef {
+            badge_bonus: bonus(),
+            ..ItemDef::new(badge)
+        };
+        let builder = PlayerBuilder::synthetic()
+            .with_owned_only(14, vec![badge.to_owned()])
+            .with_items(Arc::new(ItemCatalog::from_items(vec![
+                dragon(1),
+                dragon(2),
+                top,
+            ])))
+            .with_power_ranks(PowerRankTable {
+                rows: BTreeMap::from([(500, 30)]),
+            });
+        let told = |owned: &[(i64, String)]| {
+            let mut collected = Collected {
+                no_stand_ins: true,
+                ..Collected::default()
+            };
+            for (kind, key) in owned {
+                collected.insert(*kind, key.clone());
+            }
+            let profile = PlayerProfile::new("Zq", 0, [0.0; 3]).with_collected(collected);
+            let body = builder.collections_body(&profile).unwrap();
+            let view = ComponentView::parse(0x1bc, &body).unwrap();
+            [17, 18].map(|field| view.get(0, field))
+        };
+        let power = |badges, dragons| [badges, dragons].map(|n| Some(Val::Int(n)));
+        // The first is everyone's from the start.
+        assert_eq!(told(&[]), power(0, 30));
+        assert_eq!(told(&[(2, mount(2))]), power(0, 60));
+        let all = [(2, mount(1)), (2, mount(2)), (14, badge.to_owned())];
+        assert_eq!(told(&all), power(30, 60));
     }
 
     #[test]

@@ -135,6 +135,9 @@ pub const RENEW_COMPONENT: u64 = 0x1C8;
 /// The removal, which ends some of its holder's held effects and is not held itself (index 379;
 /// `FUN_14069b650`; [`Remove`]).
 pub const REMOVE_COMPONENT: u64 = 0x2F6;
+/// The use-up, which takes some of an item its holder wears (a rune that breaks, a mantra that
+/// worked; [`UseUp`]).
+pub const USE_UP_COMPONENT: u64 = 0x81C;
 /// The fuel tiers, effects its holder's pool of one fuel type puts on by tier (index 231;
 /// `FUN_1406df160`, `FUN_1406dea80`; [`FuelTiers`]).
 pub const FUEL_TIERS_COMPONENT: u64 = 0x1CE;
@@ -2503,6 +2506,15 @@ impl Effect {
                 health: float(section(1), 0).unwrap_or(1.0),
                 energy: float(section(1), 1).unwrap_or(1.0),
             }),
+            USE_UP_COMPONENT => EffectDetail::UseUp(UseUp {
+                slot_type: whole(section(1), 2).unwrap_or(-1),
+                count: whole(section(1), 3).map_or(1, |count| u32::try_from(count).unwrap_or(0)),
+                names_items: [0, 1].into_iter().any(|field| {
+                    section(1)
+                        .items(field)
+                        .is_some_and(|items| !items.is_empty())
+                }),
+            }),
             SLOT_HIDE_COMPONENT => EffectDetail::SlotHide(SlotHide {
                 slot: whole(section(1), 2).unwrap_or(0),
                 reason: whole(section(1), 3).unwrap_or(0),
@@ -2715,6 +2727,7 @@ impl Effect {
             | EffectDetail::Animation(_)
             | EffectDetail::CooldownChange(_)
             | EffectDetail::SlotHide(_)
+            | EffectDetail::UseUp(_)
             | EffectDetail::Polymorph(_)
             | EffectDetail::Drain(_)
             | EffectDetail::Swap(_)
@@ -2997,6 +3010,8 @@ pub enum EffectDetail {
     Renew(Renew),
     /// 0x2F6: what it ends on its holder.
     Remove(Remove),
+    /// 0x81C: what it takes of its holder's.
+    UseUp(UseUp),
     /// 0x224: which variant a picker plays by the weapon.
     EquipmentAbility(EquipmentAbility),
     /// 0x1F4 in its `TransformerPrefab` mode.
@@ -3478,6 +3493,19 @@ impl PickupDrop {
             item,
         }
     }
+}
+
+/// What a 0x81C takes of its holder's items at its apply.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UseUp {
+    /// s1 f2: the slot type of the worn item it takes, the auto-use slot's 50 on every rune and
+    /// mantra.
+    pub slot_type: i64,
+    /// s1 f3: how many it takes.
+    pub count: u32,
+    /// Whether s1 f0 or f1 lists items it takes in place of a worn one (Luxion's Lands' tokens at
+    /// a death), which the engine does not run.
+    pub names_items: bool,
 }
 
 /// The gear rule in the 0x4E of a chest or a mob. What its fields mean is a guess from

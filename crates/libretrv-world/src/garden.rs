@@ -457,6 +457,7 @@ pub(crate) fn upkeep_view(
         rotation: ((6 - tending.facing % 4) % 4) as u8,
         tilt: 0,
         owner: Some(owner),
+        made_in: None,
         entity: Some(entity),
     }
 }

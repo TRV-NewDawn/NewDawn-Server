@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 260] = [
+pub const METHODS: [&str; 262] = [
     "status",
     "server.metrics",
     "server.net",
@@ -237,6 +237,8 @@ pub const METHODS: [&str; 260] = [
     "claims.grant_all",
     "club.list",
     "club.show",
+    "club.chests",
+    "club.chest_remove",
     "club.disband",
     "club.detached",
     "club.restore",
@@ -936,6 +938,15 @@ pub enum Request {
     /// returns a [`ClubReport`](crate::results::ClubReport).
     #[serde(rename = "club.show")]
     ClubShow(ClubParams),
+    /// `club.chests`: every item in a club's club chest and officer chest; returns
+    /// [`ClubChests`](crate::results::ClubChests).
+    #[serde(rename = "club.chests")]
+    ClubChests(ClubParams),
+    /// `club.chest_remove`: take `count` of the item in a slot of a club's chest away for good,
+    /// its whole stack without `count`. The club's log says so without a name. Returns what was
+    /// taken as a [`ClubChestSlot`](crate::results::ClubChestSlot).
+    #[serde(rename = "club.chest_remove")]
+    ClubChestRemove(ClubChestRemoveParams),
     /// `club.disband`: disband a club as its Master would, notifying its members and keeping its
     /// rows and world in the store; returns the club's last
     /// [`ClubSummary`](crate::results::ClubSummary).
@@ -2215,12 +2226,28 @@ pub struct ShutdownParams {
     pub cancel: bool,
 }
 
-/// Parameters of `club.show` and `club.disband`.
+/// Parameters of `club.show`, `club.chests` and `club.disband`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClubParams {
     /// The club, by id or by name (case aside).
     pub club: String,
+}
+
+/// Parameters of `club.chest_remove`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubChestRemoveParams {
+    /// The club, by id or by name (case aside).
+    pub club: String,
+    /// Take it from the officer chest, not the club chest.
+    #[serde(default)]
+    pub officer: bool,
+    /// The slot, from 0.
+    pub slot: u32,
+    /// How many; the whole stack when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
 }
 
 /// Parameters of `gear.restat`.
@@ -4214,6 +4241,8 @@ impl Request {
             Self::ClaimsGrantAll(_) => "claims.grant_all",
             Self::ClubList => "club.list",
             Self::ClubShow(_) => "club.show",
+            Self::ClubChests(_) => "club.chests",
+            Self::ClubChestRemove(_) => "club.chest_remove",
             Self::ClubDisband(_) => "club.disband",
             Self::ClubDetached => "club.detached",
             Self::ClubRestore(_) => "club.restore",
@@ -4424,6 +4453,7 @@ impl Request {
             | Self::TradeHistory(_)
             | Self::ClubList
             | Self::ClubShow(_)
+            | Self::ClubChests(_)
             | Self::ClubDetached
             | Self::AuthStatus
             | Self::ApiStatus
@@ -4556,6 +4586,7 @@ impl Request {
             | Self::CraftingSkill(_)
             | Self::MarketCancel(_)
             | Self::ClubDisband(_)
+            | Self::ClubChestRemove(_)
             | Self::ClubRestore(_)
             | Self::ClubPurge(_)
             | Self::AuthTicket(_)
@@ -4919,7 +4950,8 @@ impl Request {
             Self::InventoryGrant(params) if !(1..=GRANT_MAX).contains(&params.count) => Err(
                 InvalidValue::new(format!("count must be between 1 and {GRANT_MAX}")),
             ),
-            Self::InventoryRemove(InventoryRemoveParams { count: Some(0), .. }) => {
+            Self::InventoryRemove(InventoryRemoveParams { count: Some(0), .. })
+            | Self::ClubChestRemove(ClubChestRemoveParams { count: Some(0), .. }) => {
                 Err(InvalidValue::new("count must be at least 1"))
             }
             Self::GearGrant(params) => params.check(),
@@ -4939,9 +4971,10 @@ impl Request {
                     "listing must be a listing's id, {LISTING_ID_CHARS} hex digits and dashes"
                 )))
             }
-            Self::ClubShow(params) | Self::ClubDisband(params) => {
+            Self::ClubShow(params) | Self::ClubChests(params) | Self::ClubDisband(params) => {
                 check_free_text("club", &params.club)
             }
+            Self::ClubChestRemove(params) => check_free_text("club", &params.club),
             Self::ClubRestore(ClubRestoreParams { club: 0, .. })
             | Self::ClubPurge(ClubIdParams { club: 0 }) => {
                 Err(InvalidValue::new("club must be a club's id, 1 or more"))
@@ -6079,6 +6112,20 @@ mod tests {
                 json!({"method": "club.show", "params": {"club": "7"}}),
             ),
             (
+                Request::ClubChests(ClubParams { club: "7".into() }),
+                json!({"method": "club.chests", "params": {"club": "7"}}),
+            ),
+            (
+                Request::ClubChestRemove(ClubChestRemoveParams {
+                    club: "7".into(),
+                    officer: true,
+                    slot: 4,
+                    count: Some(2),
+                }),
+                json!({"method": "club.chest_remove",
+                       "params": {"club": "7", "officer": true, "slot": 4, "count": 2}}),
+            ),
+            (
                 Request::ClubDisband(ClubParams {
                     club: "Zq Crew".into(),
                 }),
@@ -7135,6 +7182,7 @@ mod tests {
             "crafting.skill",
             "market.cancel",
             "club.disband",
+            "club.chest_remove",
             "club.restore",
             "club.purge",
             "auth.ticket",

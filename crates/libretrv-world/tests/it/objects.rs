@@ -76,6 +76,7 @@ fn placed_object_occupies_cell() {
         cell,
         rotation: 1,
         owner: Some(alice),
+        made_in: None,
         entity: Some(EntityId(bob_entity.0 + 1)),
         tilt: 0,
     };

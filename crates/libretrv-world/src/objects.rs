@@ -9,7 +9,7 @@ use libretrv_content::blueprint::anchor_object_turns;
 use libretrv_content::kiwi::Cell;
 use libretrv_content::tables::PlaceableItems;
 use libretrv_store::{
-    AccountId, MAX_OBJECT_PATH, OBJECT_ROTATIONS, OBJECT_TILTS, ObjectId, PlacedObject,
+    AccountId, MAX_OBJECT_PATH, OBJECT_ROTATIONS, OBJECT_TILTS, ObjectId, PlacedObject, WorldId,
 };
 
 use crate::block::BlockCatalog;
@@ -52,6 +52,8 @@ pub struct ObjectView {
     pub tilt: u8,
     /// The account that placed it; `None` for the server.
     pub owner: Option<AccountId>,
+    /// The world its item was made in, where it leads back to it (a Worldlink Portal).
+    pub made_in: Option<WorldId>,
     /// The entity id it is shown with. It is drawn from the registry's counter the first time a
     /// player is shown it ([`crate::WorldEvent::ObjectPlaced`]), then the same while it stands.
     /// `None` until then. It is in memory only, so it is drawn again after a restart.
@@ -77,6 +79,7 @@ impl From<PlacedObject> for ObjectView {
             rotation: object.rotation,
             tilt: object.tilt,
             owner: object.owner,
+            made_in: object.made_in,
             entity: None,
         }
     }

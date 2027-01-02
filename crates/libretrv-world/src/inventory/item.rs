@@ -1,6 +1,7 @@
 //! What a slot holds: an item entity and its count.
 
 use libretrv_content::tables::{Appearance, GemStatRange, GemTiers, Modifier, StatRoll};
+use libretrv_store::WorldId;
 use serde::{Deserialize, Serialize};
 
 use super::DecayStatus;
@@ -46,8 +47,8 @@ impl Item {
 }
 
 /// What an item holds beyond its prefab's values. The store keeps it as JSON, `{"gear": ...}`,
-/// `{"gem": ...}`, `{"fish": ...}` or `{"upgraded": ...}` (`super::Inventory::fill`), a plain
-/// item as nothing.
+/// `{"gem": ...}`, `{"fish": ...}`, `{"upgraded": ...}` or `{"linked": ...}`
+/// (`super::Inventory::fill`), a plain item as nothing.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)] // a player's few hundred slots: the size costs little
@@ -65,6 +66,16 @@ pub enum ItemData {
     Reliquary(ReliquaryData),
     /// A module's or geode companion's unlocked upgrades ([`Upgrades`]).
     Upgraded(Upgrades),
+    /// A Worldlink Portal's world ([`WorldLink`]).
+    Linked(WorldLink),
+}
+
+/// The world an item was made in, which its portal leads back to once it is placed. Two of the
+/// same world stack.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldLink {
+    /// The world's id in the store.
+    pub world: i64,
 }
 
 /// A reliquary's charge, 0x386 section 1 field 1, which a cave's tagged loot fills up to its
@@ -165,7 +176,11 @@ impl ItemData {
         match self {
             Self::Gear(gear) => Some(gear.rarity),
             Self::Gem(gem) => gem.rarity,
-            Self::Plain | Self::Fish(_) | Self::Reliquary(_) | Self::Upgraded(_) => None,
+            Self::Plain
+            | Self::Fish(_)
+            | Self::Reliquary(_)
+            | Self::Upgraded(_)
+            | Self::Linked(_) => None,
         }
     }
 
@@ -175,6 +190,15 @@ impl ItemData {
     pub fn base_rarity(&self) -> Option<i64> {
         match self {
             Self::Gear(gear) => gear.base_rarity,
+            _ => None,
+        }
+    }
+
+    /// The world it was made in, where it leads back to it; `None` for any other item.
+    #[must_use]
+    pub fn made_in(&self) -> Option<WorldId> {
+        match self {
+            Self::Linked(link) => Some(WorldId(link.world)),
             _ => None,
         }
     }
@@ -195,9 +219,12 @@ impl ItemData {
     pub fn look(&self) -> Option<&libretrv_content::tables::Appearance> {
         match self {
             Self::Gear(gear) => gear.look.as_ref(),
-            Self::Gem(_) | Self::Plain | Self::Fish(_) | Self::Reliquary(_) | Self::Upgraded(_) => {
-                None
-            }
+            Self::Gem(_)
+            | Self::Plain
+            | Self::Fish(_)
+            | Self::Reliquary(_)
+            | Self::Upgraded(_)
+            | Self::Linked(_) => None,
         }
     }
 
@@ -210,7 +237,11 @@ impl ItemData {
                 gem.settle(tiers);
                 return;
             }
-            Self::Plain | Self::Fish(_) | Self::Reliquary(_) | Self::Upgraded(_) => return,
+            Self::Plain
+            | Self::Fish(_)
+            | Self::Reliquary(_)
+            | Self::Upgraded(_)
+            | Self::Linked(_) => return,
         };
         gear.secondaries = i64::try_from(gear.rolls.len() - gear.leading()).unwrap_or_default();
         if gear.form == 0 {

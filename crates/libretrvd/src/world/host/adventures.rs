@@ -642,7 +642,7 @@ impl WorldHost {
     /// adventure's completions chl1031 c4 fr1752 and c1101b c4 fr1587. The stars: DW c6.
     pub(super) fn world_quests_done(&mut self, store: &mut Store, ended: &[QuestEnded]) {
         for (session, name, chest) in ended {
-            self.count_quest(*session, *chest);
+            self.count_quest(*session, name.as_deref(), *chest);
             if let Some(role) = chest {
                 self.quest_reward(store, *session, *role);
             }

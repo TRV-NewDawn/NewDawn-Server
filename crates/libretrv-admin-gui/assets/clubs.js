@@ -2,6 +2,7 @@
 import {
   actions, can, duration, el, empty, facts, go, link, load, number, page, people, playerLink, plural, read, refresh, section, table, tag, toast, when, worlds,
 } from './ui.js';
+import { ask, itemName, itemNode, live, nameItems } from './give.js';
 
 const kind = (club) => (club.vault ? 'Vault club' : 'Club with a world');
 
@@ -120,6 +121,57 @@ function memberTable({ members, ranks }, byId, invited) {
   });
 }
 
+function removeFromChest(club, row, again) {
+  const name = itemName(row.prefab);
+  ask({
+    title: `Remove ${name}?`, method: 'club.chest_remove', submit: 'Remove',
+    text: `The ${row.officer ? 'officer' : 'club'} chest of ${club.name} has ${number(row.count)} in this slot. What you remove is gone for good. The club's log shows it as done by DEV, without your name.`,
+    fixed: { club: String(club.id), officer: row.officer, slot: row.slot },
+    fields: row.count > 1 ? [{ name: 'count', type: 'int', label: 'How many', optional: true, min: 1, max: row.count, placeholder: `All ${number(row.count)}` }] : [],
+    done: (taken) => `Removed ${number(taken.count)} ${name}.`,
+    then: again,
+  });
+}
+
+function chests(club) {
+  const get = () => read('club.chests', { club: String(club.id) });
+
+  // Players move things meanwhile, so the slot is read again before it is touched.
+  const remove = async (row, again) => {
+    try {
+      const { slots: held } = await get();
+      const now = held.find((s) => s.officer === row.officer && s.slot === row.slot);
+      if (now && now.prefab === row.prefab) { removeFromChest(club, now, again); return; }
+      toast('That slot holds something else now.', 'refused');
+    } catch (error) {
+      toast(error.message, 'refused');
+    }
+    again();
+  };
+
+  const draw = ({ slots: held }, again) => {
+    const body = el('div', { class: 'described' }, [false, true].map((officer) => {
+      const rows = held.filter((s) => s.officer === officer);
+      const title = officer ? 'Officer chest' : 'Club chest';
+      return el('div', { class: 'described-part' },
+        el('h3', {}, `${title}, ${plural(rows.length, 'slot')}`),
+        table({
+          rows, filter: true, more: 10, none: `The ${title.toLowerCase()} is empty.`,
+          columns: [
+            { title: 'Item', value: (s) => itemNode(s.prefab), main: true },
+            { title: 'Count', value: (s) => number(s.count), end: true },
+            { title: 'Slot', value: (s) => number(s.slot), end: true },
+            { title: 'Path', value: (s) => s.prefab },
+          ],
+          buttons: can('club.chest_remove') ? (s) => el('button', { type: 'button', class: 'quiet', onclick: () => remove(s, again) }, 'Remove') : undefined,
+        }));
+    }));
+    nameItems(body, held.map((s) => s.prefab));
+    return body;
+  };
+  return live(get, draw, { lines: 4 }).node;
+}
+
 function oneClub({ report, byId, world }) {
   const { club, ranks } = report;
   const real = ranks.filter((r) => r.rank > 2 || allowed(r.permissions).length).sort((a, b) => b.rank - a.rank);
@@ -128,6 +180,7 @@ function oneClub({ report, byId, world }) {
     facts([['Kind', kind(club)], ['Members', number(club.members)], ['Invited', number(club.invites)], ['World', world(club.world)]]),
     section({ title: 'Members' }, memberTable(report, byId, false)),
     club.invites ? section({ title: 'Invited' }, memberTable(report, byId, true)) : null,
+    can('club.chests') ? section({ title: 'Chests', text: 'What its two chests hold now.' }, chests(club)) : null,
     section({ title: 'What each rank may do' }, table({
       rows: real,
       columns: [
@@ -162,6 +215,7 @@ export const routes = { clubs, 'clubs/:id': club };
 export const places = [
   { title: 'Clubs', words: 'guild list members ranks permissions', href: '#/clubs', method: 'club.list' },
   { title: 'A club\'s members and ranks', words: 'guild permissions show open a club', href: '#/clubs', method: 'club.show' },
+  { title: 'Remove an item from a club chest', words: 'guild officer chest delete take away slot items', href: '#/clubs', method: 'club.chest_remove' },
   { title: 'Disband a club', words: 'guild delete close end', href: '#/clubs', method: 'club.disband' },
   { title: 'Restore a disbanded club', words: 'guild undo bring back master', href: '#/clubs', method: 'club.restore' },
   { title: 'Purge a disbanded club', words: 'guild delete for good world', href: '#/clubs', method: 'club.purge' },

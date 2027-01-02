@@ -21,9 +21,11 @@ use crate::combat::{
 use crate::content::WorldContent;
 use crate::converters::MINIGAME_WORLD_TYPE;
 use crate::data::Xp;
+use crate::dummies::DUMMY_TAG;
 use crate::dungeons::KitClass;
 use crate::effects::{
     EFFECT_HIT_FLAG, EffectHit, Heard, Incoming, MAX_EFFECT_HITS, NO_CASTER, SpawnRequest, Via,
+    has_tag,
 };
 use crate::events::{EntityId, Outgoing, SessionId, Tombstone, WorldEvent};
 use crate::mobs::base_stats;
@@ -1087,7 +1089,13 @@ impl Sim {
         // Its clamp, but on a hit of flag 2 (`FUN_1408c1350`).
         let clamp = mind.clamp.filter(|_| struck.hit.damage.flags & 2 == 0);
         let amount = clamp.map_or(amount, |clamp| clamp.taken(amount, max));
+        let dummy = (self.ents.tags.get(&target)).is_some_and(|tags| has_tag(tags, DUMMY_TAG));
         let (health_after, died, provoked) = match vitals.lower(amount, MOB_LEAST) {
+            // A target dummy is whole again instead (its own `dummy_death_save`).
+            None if dummy => {
+                vitals.restore(max);
+                (max, false, false)
+            }
             Some(left) => (
                 left,
                 false,
@@ -1105,7 +1113,7 @@ impl Sim {
             }
         };
         // For the damage meter: the health it really lost, a summon's hit its owner's.
-        let loss = before - health_after;
+        let loss = if dummy { amount } else { before - health_after };
         if loss.is_finite()
             && loss > 0.0
             && let Some((session, _)) = self.player_of(dealer.root)
@@ -1144,7 +1152,7 @@ impl Sim {
         if !self.ninjas.gathers(&event) {
             out.events.extend(self.to_all(&event));
         }
-        if !died {
+        if !died && !dummy {
             out.events
                 .extend(self.knock_mob(struck, (before - health_after, max)));
         }

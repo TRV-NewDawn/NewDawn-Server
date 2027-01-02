@@ -582,6 +582,13 @@ fn gateway_group_and_refund_rules() {
         .count_of(DEEP);
     assert_eq!(held, 1);
 
+    // Outside the own lot: nothing placed, why, and the item told again, as the client took it.
+    assert_eq!(place(&mut f, PRIVATE, [100, 41, 63]), None);
+    let told = drain(&mut to_alice);
+    let why = protocol::world_line("You can only place this on your own cornerstone.");
+    assert!(told.contains(&why));
+    assert_eq!(deltas(&told, 41, 0x192).len(), 1);
+
     // A full throttle: the gateway stands bricked (s8, s17 1), nobody queued, its owner told the
     // minutes: (35 + 1 - 35)/(35/6000) s = 171 s, 3 minutes.
     let mut record = DelveRecord::load(&mut f.store, alice).unwrap();

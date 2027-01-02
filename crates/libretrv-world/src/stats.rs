@@ -1031,9 +1031,11 @@ pub fn item_modifiers(
     let stats = match data {
         ItemData::Gear(gear) => gear.stats.as_slice(),
         ItemData::Gem(gem) => gem.stats.as_slice(),
-        ItemData::Plain | ItemData::Fish(_) | ItemData::Reliquary(_) | ItemData::Upgraded(_) => {
-            prefab_stats.unwrap_or_default()
-        }
+        ItemData::Plain
+        | ItemData::Fish(_)
+        | ItemData::Reliquary(_)
+        | ItemData::Upgraded(_)
+        | ItemData::Linked(_) => prefab_stats.unwrap_or_default(),
     };
     let mut modifiers: Vec<Modifier> = stats
         .iter()

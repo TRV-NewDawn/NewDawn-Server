@@ -702,6 +702,12 @@ impl WorldHost {
         self.store_extra(store, account, PRIVILEGE_KEY, &privilege)?;
         // The carry limits pass staff, as their client lets them (libretrv_world::item_limits).
         self.registry.set_privilege(account, privilege);
+        if let Some(clubs) = &self.clubs {
+            let mut book = clubs
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            book.set_developer(account, privilege >= DEVELOPER_PRIVILEGE);
+        }
         let session = self
             .session_of_account(account)
             .filter(|session| self.registry.world_of(*session).is_some());

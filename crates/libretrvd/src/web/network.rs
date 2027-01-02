@@ -348,8 +348,8 @@ pub(super) async fn ban(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &
     )
 }
 
-/// `POST /launcher/network/characters`: what each character of the player of the `pass` has
-/// reached here.
+/// `POST /launcher/network/characters`: each character of the player of the `pass`, with its
+/// In-Game Name and what it has reached here.
 pub(super) async fn characters(
     shared: &Arc<Shared>,
     web: &Web,
@@ -358,7 +358,10 @@ pub(super) async fn characters(
 ) -> Response {
     match known(shared, web, client, form.text("pass")).await {
         Ok(player) => {
-            let all = launcher_account::figures(shared, &player.accounts()).await;
+            let mut all = launcher_account::figures(shared, &player.accounts()).await;
+            for (told, one) in all.iter_mut().zip(&player.characters) {
+                told["shown"] = json!(one.shown);
+            }
             Response::json(200, &json!({ "characters": all }))
         }
         Err((status, why)) => Response::text(status, why),

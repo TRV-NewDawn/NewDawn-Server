@@ -50,7 +50,7 @@ use crate::geom::{BlockPos, ChunkGeometry, ChunkPos, Position, Rotation};
 use crate::guard::{self, BlockPermit, EditCause, EditTarget, PlotPermit, Protection, Rules};
 use crate::inventory::Inventory;
 use crate::liquids::Liquid;
-use crate::loot::LootClock;
+use crate::loot::{ItemStack, LootClock};
 use crate::mobs::{Act, MobSeed, MobView, mob_place, settle};
 use crate::motion::{Blocks, Terrain as _};
 use crate::objects::{self, MAX_WORLD_OBJECTS, ObjectSpec, ObjectView};
@@ -81,6 +81,7 @@ pub(crate) use sim::Sim;
 mod rest;
 pub(crate) use rest::Keepsake;
 pub use rest::Rest;
+mod club_blocks;
 mod club_garden;
 mod sponges;
 mod terraform;
@@ -687,6 +688,7 @@ fn harvest_view(object: &crate::adventure::harvest::HarvestObject) -> ObjectView
         rotation: object.rotation,
         tilt: 0,
         owner: None,
+        made_in: None,
         entity: Some(entity),
     }
 }
@@ -730,6 +732,8 @@ pub struct Instance {
     pub(crate) walkers: crate::npcs::Walkers,
     /// Where its Good Karma NPCs are looked for, in a world that has them.
     karma: Option<crate::npcs::GoodKarma>,
+    /// The placed target dummies, each shown as a mob ([`crate::dummies`]).
+    pub(crate) dummies: crate::dummies::Dummies,
     /// The Origin Portal Potion's open portals ([`crate::town_portal`]).
     pub(crate) town_portals: crate::town_portal::TownPortals,
     /// The cell a player's object holds under it, its item's material (crate::objects): what the
@@ -780,6 +784,8 @@ pub struct Instance {
     pub(crate) geode: Option<Box<crate::geode::Cave>>,
     /// A club's world's garden (crate::club_garden).
     pub(crate) club_garden: crate::club_garden::ClubGarden,
+    /// The blocks a club's world's players changed, for its log.
+    club_blocks: club_blocks::ClubBlocks,
     /// What a move below the world does ([`crate::void_rescue`]).
     pub(crate) void_rescue: crate::void_rescue::VoidRescue,
     /// The grass and dirt around its players ([`crate::grow`]).
@@ -1025,6 +1031,7 @@ impl Instance {
         let karma = karma.map(|ground| crate::npcs::GoodKarma::new(ground));
         let walkers =
             crate::npcs::Walkers::with_entry(&config.entry_walkers, objects.keys().copied());
+        let dummies = crate::dummies::Dummies::among(&content, objects.values());
         let spawner =
             crate::spawner::Spawner::with_buried(store.worlds().dead_residents(world.id)?);
         let world_type = crate::converters::world_type(world.kind);
@@ -1058,6 +1065,7 @@ impl Instance {
             object_cells,
             walkers,
             karma,
+            dummies,
             town_portals: crate::town_portal::TownPortals::default(),
             anchors,
             in_range: BTreeSet::new(),
@@ -1079,6 +1087,7 @@ impl Instance {
             critters: crate::critters::Critters::default(),
             club: None,
             club_garden: crate::club_garden::ClubGarden::default(),
+            club_blocks: club_blocks::ClubBlocks::default(),
             void_rescue: crate::void_rescue::VoidRescue::default(),
             turf,
             waders: crate::liquids::Waders::default(),
@@ -3079,7 +3088,9 @@ impl Instance {
         if let Some(cell) = anchor {
             self.anchors.insert(object.cell, cell);
         }
-        let drawn = self.content.objects.record(&object.path).is_some();
+        // A target dummy's mob is shown in its place.
+        let drawn = self.content.objects.record(&object.path).is_some()
+            || self.dummies.placed(&self.content, &object);
         let shown: Vec<SessionId> = self
             .sessions()
             .filter(|&session| self.has_column(session, object.cell))
@@ -3195,11 +3206,12 @@ impl Instance {
         session: SessionId,
         pick: impl Fn(&ObjectView) -> bool,
     ) -> Vec<Outgoing> {
-        let (ids, walkers) = (&self.sim.ids, &self.walkers);
+        let (ids, walkers, dummies) = (&self.sim.ids, &self.walkers, &self.dummies);
         let catalog = &self.content.objects;
         self.objects
             .values_mut()
             .filter(|object| pick(object) && catalog.record(&object.path).is_none())
+            .filter(|object| !dummies.holds(object.id))
             .flat_map(|object| {
                 object.entity.get_or_insert_with(|| ids.next());
                 // A walking creature away from home is sent its position (crate::npcs).
@@ -3216,7 +3228,7 @@ impl Instance {
         &mut self,
         owner: AccountId,
         spec: ObjectSpec,
-        item: Option<String>,
+        item: Option<ItemStack>,
     ) -> Option<(ObjectView, Vec<Outgoing>)> {
         let entity = self.sim.ids.next();
         let cornerstone = self.plots.own_at_mut(owner, spec.cell)?;
@@ -3225,10 +3237,10 @@ impl Instance {
     }
 
     /// The item the fixture `id` was placed from, `Some` for a fixture here.
-    pub(crate) fn fixture_item(&self, id: ObjectId) -> Option<Option<String>> {
+    pub(crate) fn fixture_item(&self, id: ObjectId) -> Option<Option<ItemStack>> {
         let object = self.objects.get(&id).filter(|object| object.is_fixture())?;
         let cornerstone = self.plots.at(object.cell)?.cornerstone.as_deref()?;
-        Some(cornerstone.fixture(id)?.item.clone())
+        Some(cornerstone.fixture(id)?.stack())
     }
 
     /// Takes a placed object (removed from the store already, a fixture from its cornerstone now)
@@ -3243,7 +3255,9 @@ impl Instance {
         }
         self.object_cells.remove(&object.cell);
         let held = self.anchors.remove(&object.cell).is_some();
-        let entity = object.entity;
+        // A target dummy's mob goes as a mob does, at the next tick.
+        let dummy = self.dummies.taken(id);
+        let entity = object.entity.filter(|_| !dummy);
         debug!(world = %self.world.id, object = %id, "object removed");
         let gone = WorldEvent::ObjectRemoved {
             id,
@@ -4435,9 +4449,16 @@ impl Instance {
             heart = self.raise_heart(origin, &dungeon);
             (roster.boss, roster.elites, roster.enemies) = (None, Vec::new(), Vec::new());
         }
-        if mobless || five_star.is_some() {
+        // The leviathans' arena has its signs and the bench its key is made at.
+        let arena = biome == crate::worlds::Biome::VugWorldBoss && room.is_none();
+        if mobless || five_star.is_some() || arena {
             match ground.map(|ground| ground.dungeon_objects(&dungeon)) {
-                Some(Ok(objects)) => self.runs.standing.extend(objects),
+                Some(Ok(mut objects)) => {
+                    if arena {
+                        objects.retain(|object| object.path.ends_with("_interactive"));
+                    }
+                    self.runs.standing.extend(objects);
+                }
                 Some(Err(error)) => {
                     warn!(world = %self.world.id, kit = %dungeon.kit.name, %error, "a dungeon's stations do not read");
                 }
@@ -4518,13 +4539,20 @@ impl Instance {
             .boss
             .filter(|&at| skulls_at(at).is_none())
             .and_then(|at| Some((planned(at, bosses, BOSS_DRAW)?, at)));
+        // The boss its spot's skulls call (crate::skulls), which leaves its chest as one born here.
+        let called = |at: &[i32; 3]| {
+            let mut spots = skull_spots.iter();
+            spots.any(|(spot, skulls)| spot == at && skulls.calls_boss)
+        };
+        let called_kind =
+            (roster.boss.filter(called)).and_then(|at| planned(at, bosses, BOSS_DRAW));
         // Each boss is affixed from the layers' level, as the open ground's world bosses and
         // quest elites (crate::mobs::affixes). Every official Drowned World boss, a large
         // kit's too, is tagged `dungeon boss` with mods and the * 1.5.
         let layers = self.content.data.spawn_layers();
         // A boss whose kill row names its own chest leaves that chest
         // (crate::kill_quests::own_chest).
-        if let Some((kind, _)) = boss_kind {
+        if let Some(kind) = boss_kind.map(|(kind, _)| kind).or(called_kind) {
             let large = MobRole::boss_of(dungeon.class) == MobRole::DungeonBoss;
             chest = crate::kill_quests::own_chest(&content.data, kind, (large, level), chest);
         }
@@ -5491,6 +5519,9 @@ impl Instance {
                 self.lock_invasion_vault(id, origin);
                 offer = Some(at);
             }
+            if let Prop::OwnChest(..) = prop {
+                self.lock_own_chest(id, prop, origin);
+            }
             debug!(world = %self.world.id, ?prop, ?at, "a dungeon's prop");
             if prop.is_portal() {
                 events.extend(self.portal_shown(id));
@@ -5622,7 +5653,11 @@ impl Instance {
                 | Prop::InvasionVault
                 | Prop::FiveStar(_, crate::five_star::Part::Vault),
             ) => (self.runs.vaults.get(&id)).is_some_and(crate::locks::Vault::waits),
-            Some(prop) if prop.is_chest() => self.sim.takes_hits(id),
+            // A chest that takes a key too is done once everyone it was left for used one.
+            Some(prop) if prop.is_chest() => {
+                let vault = self.runs.vaults.get(&id);
+                self.sim.takes_hits(id) && vault.is_none_or(crate::locks::Vault::waits)
+            }
             Some(Prop::Offer) => self.runs.machines.contains_key(&id),
             _ => false,
         }
@@ -6258,6 +6293,7 @@ impl Instance {
         self.runs.fallen.extend(fallen);
         events.extend(self.tick_converters(now));
         events.extend(self.tick_walkers(now));
+        events.extend(self.tick_dummies(now));
         events.extend(self.tick_town_portals(now));
         events.extend(self.tick_liquids(now));
         // After the effects' ends, so that a copy ended at this tick is given again.
@@ -7316,9 +7352,14 @@ impl Instance {
             let reason = permit.err().unwrap_or(RejectReason::Unbreakable);
             return Err(self.object_rejection(pos, reason));
         }
+        // A plant's line in a club's log is its garden's.
+        let is_planted = self.club_garden.plants.contains_key(&pos);
         let applied = self.edit(session, pos, Block::Air, cause)?;
         if applied.change.is_none() {
             return Ok(applied);
+        }
+        if !is_planted {
+            self.club_block_broken(account);
         }
         self.sim.wear.forget(pos);
         let mut events = match rest {

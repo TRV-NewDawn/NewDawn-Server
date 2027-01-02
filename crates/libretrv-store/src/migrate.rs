@@ -113,6 +113,8 @@ const MIGRATIONS: &[Migration] = &[
     migration!(89, "0089_updates.sql"),
     migration!(90, "0090_login_pcs.sql"),
     migration!(91, "0091_commons.sql"),
+    migration!(92, "0092_club_log_dev.sql"),
+    migration!(93, "0093_object_worlds.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.

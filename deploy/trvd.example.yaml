@@ -571,7 +571,7 @@ api:
 #   application: "100000000000000001"
 #   secret_file: /etc/trvd/discord_client_secret
 
-# The features that are on; the others are off. `trvctl feature list` shows them all with what each needs, and
+# The features that are on; the others are off, but for launcher_count, which starts on. `trvctl feature list` shows them all with what each needs, and
 # `trvctl feature on` and `off` switch them over this while trvd runs, as the admin page's Server > Features does.
 # name_change, devices, trusted_browsers, passkeys, device_mails, data_download, account_deletion, themes,
 # launcher_account, bug_reports, mod_bans, discord_bot, discord_connect, appeals, redeem_page, invite_links, app_requests, openid, charts,

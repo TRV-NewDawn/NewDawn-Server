@@ -10,7 +10,7 @@ use super::{Book, ClubId, ClubRefusal, Plan, Rank, zone_masks};
 
 /// A log line's type, the client's 1 to 54 (`FUN_14059bdb0` and the `$ClubLogLine_*`
 /// keys). 14 to 17 are the chest lines (`FUN_14059af90`). 19 and 20 are guessed from their
-/// keys' order.
+/// keys' order; they are a placed object's, such as a Cube Converter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum LogKind {
@@ -77,6 +77,29 @@ impl LogKind {
         self as u8
     }
 
+    /// Whether entries of the type `kind` only count what somebody did, so that several can be one.
+    const fn is_count(kind: u8) -> bool {
+        const KINDS: [LogKind; 9] = [
+            LogKind::BlocksDestroyed,
+            LogKind::BlocksPlaced,
+            LogKind::SpecialBlockDestroyed,
+            LogKind::SpecialBlockCreated,
+            LogKind::GardenDestructionCommon,
+            LogKind::GardenDestructionRare,
+            LogKind::GardenHarvestCommon,
+            LogKind::GardenHarvestRare,
+            LogKind::GardenUpkeep,
+        ];
+        let mut at = 0;
+        while at < KINDS.len() {
+            if KINDS[at].id() == kind {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// An entry of this type at `at_ms` (Unix ms), every field else at its default.
     #[must_use]
     pub fn at(self, at_ms: i64) -> LogEntry {
@@ -119,8 +142,12 @@ impl ClubLog {
         }
     }
 
-    /// Takes in the entry `seq`, keeping the newest `kept`.
+    /// Takes in the entry `seq`, in place of the one of that number, keeping the newest `kept`.
     pub(crate) fn push(&mut self, seq: i64, entry: LogEntry, kept: u32) {
+        if let Ok(at) = self.entries.binary_search_by_key(&seq, |(seq, _)| *seq) {
+            self.entries[at].1 = entry;
+            return;
+        }
         self.next = self.next.max(seq + 1);
         self.entries.push_back((seq, entry));
         while self.entries.len() > kept as usize {
@@ -215,6 +242,25 @@ pub(crate) fn zone_text(key: u32) -> String {
 }
 
 impl Book {
+    /// Names `account`, which `club`'s log is about to name, if it is no member.
+    pub fn name_logged(&mut self, club: ClubId, account: AccountId, name: Option<&str>) {
+        if let Some(found) = self.clubs.get_mut(&club)
+            && !found.members.contains_key(&account)
+        {
+            let name = name.map(str::to_owned);
+            found.log.names.insert(account, name);
+        }
+    }
+
+    /// Notes that `account` is a developer, or no longer: [`Book::log_change`] marks what it does.
+    pub fn set_developer(&mut self, account: AccountId, is_one: bool) {
+        if is_one {
+            self.developers.insert(account);
+        } else {
+            self.developers.remove(&account);
+        }
+    }
+
     /// Adds `entry` to `club`'s log in `plan`: its sequence number the club's next
     /// after those `plan` adds already; the club's state told with the plan.
     pub fn log(&self, plan: &mut Plan, club: ClubId, entry: LogEntry) {
@@ -225,14 +271,51 @@ impl Book {
 
     /// The change that adds `entry` to `club`'s log after the club's entries and those `changes`
     /// already add: [`Book::log`] for a list of changes outside a [`Plan`] (the fixtures'
-    /// auto-pay).
+    /// auto-pay). One that only counts adds to the newest of its kind, player and text that is at
+    /// most `log.grouped_s` older, which keeps its number and time. What a developer does is marked
+    /// as theirs.
     #[must_use]
-    pub fn log_change(&self, changes: &[ClubChange], club: ClubId, entry: LogEntry) -> ClubChange {
-        let planned = (changes.iter())
-            .filter(|change| matches!(change, ClubChange::Log { row, .. } if row.club == club))
-            .count();
-        let next = self.club(club).map_or(1, |found| found.log.next);
-        let seq = next + i64::try_from(planned).unwrap_or(i64::MAX);
+    pub fn log_change(
+        &self,
+        changes: &[ClubChange],
+        club: ClubId,
+        mut entry: LogEntry,
+    ) -> ClubChange {
+        entry.dev |= self.developers.contains(&AccountId(entry.actor));
+        let planned = || {
+            changes.iter().rev().filter_map(|change| match change {
+                ClubChange::Log { row, .. } if row.club == club => Some((row.seq, &row.entry)),
+                _ => None,
+            })
+        };
+        let log = self.club(club).map(|found| &found.log);
+        // What is planned stands before what the log holds, which it may replace.
+        let held = log.into_iter().flat_map(|log| log.entries.iter().rev());
+        let mut known = planned().chain(held.map(|(seq, entry)| (*seq, entry)));
+        let most = i64::from(self.data.log.grouped_s).saturating_mul(1_000);
+        let same = |old: &LogEntry| {
+            (old.kind, old.actor, old.target, old.detail, old.dev)
+                == (
+                    entry.kind,
+                    entry.actor,
+                    entry.target,
+                    entry.detail,
+                    entry.dev,
+                )
+                && old.text == entry.text
+                && (0..most).contains(&entry.at_ms.saturating_sub(old.at_ms))
+        };
+        let group = LogKind::is_count(entry.kind)
+            .then(|| known.find(|(_, old)| same(old)))
+            .flatten();
+        let (seq, entry) = if let Some((seq, old)) = group {
+            let count = old.count.saturating_add(entry.count);
+            (seq, old.clone().count(count))
+        } else {
+            let next = log.map_or(1, |log| log.next);
+            let after = planned().map(|(seq, _)| seq + 1).max();
+            (after.map_or(next, |after| after.max(next)), entry)
+        };
         let row = LogRow { club, seq, entry };
         let kept = self.data.log.kept;
         ClubChange::Log { row, kept }

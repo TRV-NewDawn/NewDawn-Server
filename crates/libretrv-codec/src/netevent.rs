@@ -9,8 +9,10 @@ use libretrv_schema::ParamKind;
 use crate::secret::Secret;
 use crate::wire::{Reader, Writer};
 
-/// Most parameters read from one blob. The client's events carry at most eleven
-/// (`NotifyStartQuest`); anything longer is refused rather than parsed.
+/// Most parameters read from one blob without a list. The client's events carry at most eleven
+/// (`NotifyStartQuest`); anything longer is refused rather than parsed. A list whose entries take
+/// several values goes on behind itself, as a bag's sort does with a slot and an item for each of
+/// up to 150: from a list on, only [`MAX_PARAMS_IN_ALL`] counts.
 pub const MAX_PARAMS: usize = 64;
 
 /// Most parameters read from one blob, counting those inside lists. This keeps memory bounded
@@ -251,8 +253,8 @@ pub enum ParamsError {
         /// The parameter's position.
         index: usize,
     },
-    /// More than [`MAX_PARAMS`] parameters, or more than [`MAX_PARAMS_IN_ALL`] counting those
-    /// inside lists.
+    /// More than [`MAX_PARAMS`] parameters without a list, or more than [`MAX_PARAMS_IN_ALL`]
+    /// counting those inside lists.
     #[error("more than {MAX_PARAMS} parameters, or {MAX_PARAMS_IN_ALL} counting those in lists")]
     TooMany,
     /// A list whose count is not a kind-1 parameter.
@@ -287,9 +289,10 @@ pub fn parse_params_as(blob: &[u8], signature: &[ParamKind]) -> Result<Vec<Param
     let mut reader = Reader::new(blob);
     let mut budget = MAX_PARAMS_IN_ALL;
     let mut params = Vec::new();
+    let mut listed = false;
     while !reader.is_empty() {
         let index = params.len();
-        if index >= MAX_PARAMS {
+        if index >= MAX_PARAMS && !listed {
             return Err(ParamsError::TooMany);
         }
         let param = if signature.get(index) == Some(&ParamKind::Result) {
@@ -297,6 +300,7 @@ pub fn parse_params_as(blob: &[u8], signature: &[ParamKind]) -> Result<Vec<Param
         } else {
             read_param(&mut reader, index, 0, &mut budget)?
         };
+        listed |= matches!(param, Param::List(_));
         params.push(param);
     }
     Ok(params)
@@ -812,6 +816,20 @@ mod tests {
         assert_eq!(parse_params(&many), Err(ParamsError::TooMany));
         let enough = encode_params(&vec![Param::Uint(0); MAX_PARAMS]);
         assert_eq!(parse_params(&enough).unwrap().len(), MAX_PARAMS);
+        // A full bag's sort: 150 pairs, half of their values in the list and half behind it.
+        let values: Vec<_> = (0..150)
+            .flat_map(|slot| [Param::Int(slot), Param::Int64(900 + slot)])
+            .collect();
+        let mut sort = vec![Param::Int(0), Param::Int(150)];
+        sort.push(Param::List(values[..150].to_vec()));
+        sort.extend_from_slice(&values[150..]);
+        assert_eq!(parse_params(&encode_params(&sort)).unwrap(), sort);
+        let mut endless = vec![Param::List(Vec::new())];
+        endless.resize(MAX_PARAMS_IN_ALL + 1, Param::Uint(0));
+        assert_eq!(
+            parse_params(&encode_params(&endless)),
+            Err(ParamsError::TooMany)
+        );
         let results = vec![ParamKind::Result; MAX_PARAMS + 1];
         let many = encode_params(&vec![
             Param::Result {

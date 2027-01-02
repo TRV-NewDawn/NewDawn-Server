@@ -627,6 +627,8 @@ impl WorldHost {
                         let state = state.or_else(|| self.gateway_state_of(object.entity));
                         // A club portal, where it leads (`club_hq`).
                         let state = state.or_else(|| self.club_portal_state(to, object));
+                        // A Worldlink Portal, the world it was made in.
+                        let state = state.or_else(|| self.worldlink_state(object));
                         spawn.map_or_else(Vec::new, |spawn| {
                             let frame = std::iter::once(spawn).chain(state);
                             vec![(frame.collect(), world)]
@@ -994,6 +996,13 @@ impl WorldHost {
                     return vec![(vec![spawn, life], world)];
                 }
                 let spawn = match lock {
+                    // A chest a key opens, which hits break too.
+                    Some(lock) if prop.is_chest() => {
+                        let lock = (&**lock, &begun(lock)[..]);
+                        protocol::locked_chest_spawn(
+                            entity.0, asset, *prop, *position, *health, lock,
+                        )
+                    }
                     Some(lock) => {
                         protocol::vault_spawn(entity.0, asset, *position, lock, &begun(lock))
                     }

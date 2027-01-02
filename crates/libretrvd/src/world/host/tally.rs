@@ -24,6 +24,8 @@ pub(super) const SLOTS: usize = PLAYER_METRICS.len();
 const WORDS: usize = SLOTS.div_ceil(64);
 const FEEDS: usize = Feed::ALL.len();
 const DAY_MS: i64 = 24 * 3_600_000;
+/// How the quests of the leviathans begin (data/world_quests.yaml).
+const LEVIATHAN_QUESTS: &str = "geode_worldboss_";
 /// The store's row of the last game day counted, its 11:00 UTC end in Unix ms.
 pub(crate) const LOGIN_DAY_ROW: i64 = 2000;
 /// The store's rows of the dragon souls: this plus the dragon.
@@ -72,6 +74,7 @@ enum Feed {
     InvaderKilled,
     PiecesSinceMagicFind,
     WorldBossKilled,
+    LeviathanCleared,
     GemStatsFull,
     GemsFull,
     ParagonClass,
@@ -101,7 +104,7 @@ enum Feed {
 
 impl Feed {
     /// Every feed, in declaration order: a new one is added here too.
-    const ALL: [Self; 60] = [
+    const ALL: [Self; 61] = [
         Self::Kill,
         Self::Death,
         Self::BlockBroken,
@@ -137,6 +140,7 @@ impl Feed {
         Self::InvaderKilled,
         Self::PiecesSinceMagicFind,
         Self::WorldBossKilled,
+        Self::LeviathanCleared,
         Self::GemStatsFull,
         Self::GemsFull,
         Self::ParagonClass,
@@ -204,6 +208,7 @@ impl Feed {
             Self::ClubExperience => "club_experience",
             Self::InvaderKilled => "invader_killed",
             Self::WorldBossKilled => "world_boss_killed",
+            Self::LeviathanCleared => "leviathan_cleared",
             Self::GemStatsFull => "gem_stats_full",
             Self::GemsFull => "gems_full",
             Self::DelveCleared => "delve_cleared",
@@ -997,8 +1002,17 @@ impl WorldHost {
 
     /// Counts a world quest that ended for `session`'s player by the role of the chest it left,
     /// `chest` (libretrv_world's `QuestCompleted`; seen, QuestsCompleted moves in the end's
-    /// frame, na c6 fr1274); a vault is no quest's (data/metrics.yaml's QuestsCompleted).
-    pub(super) fn count_quest(&mut self, session: SessionId, chest: Option<ChestRole>) {
+    /// frame, na c6 fr1274); a vault is no quest's (data/metrics.yaml's QuestsCompleted). A
+    /// leviathan's, by the quest's `name`, counts as its kill too.
+    pub(super) fn count_quest(
+        &mut self,
+        session: SessionId,
+        name: Option<&str>,
+        chest: Option<ChestRole>,
+    ) {
+        if name.is_some_and(|name| name.starts_with(LEVIATHAN_QUESTS)) {
+            self.feed(session, Feed::LeviathanCleared, 1, |_| true);
+        }
         if let Some(role) = chest {
             self.feed(session, Feed::QuestChest, 1, |c| c.roles.contains(&role));
         }
