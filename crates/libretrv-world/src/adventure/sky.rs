@@ -5,6 +5,7 @@
 mod carve;
 mod decor;
 pub mod fields;
+pub(super) mod fit;
 pub(super) mod islands;
 mod isles_highlands;
 mod isles_radiant;

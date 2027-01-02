@@ -113,7 +113,8 @@ pub struct LairRules {
     /// How far apart their anchors stand at least, the larger of x and z (0 for no bound).
     #[serde(default)]
     pub anchor_spacing: i32,
-    /// In an island world, the least share of a lair's ring over land, its anchor on land.
+    /// In an island world, the least share of a lair's ring over land level with it, its anchor on
+    /// land.
     #[serde(default)]
     pub land_ring: Option<f64>,
     /// The lair layers (f9) with a count and height rule of their own, by path.
@@ -300,6 +301,13 @@ pub(crate) fn lone_layout(kit: &Kit, turns: u8) -> Option<Layout> {
     })
 }
 
+/// How far over the sea's top a trader ship lies at most, in blocks (official ones ride 101 to 103).
+const ASHORE: i32 = 2;
+
+/// How far over or under a lair's floor the land around it lies at most where it holds the lair up
+/// ([`LairRules::land_ring`]).
+const LEVEL_WITH: i32 = 8;
+
 /// The top of the natural segment of `column` nearest the height `reference`, the higher of two
 /// as near. The column's cells rise: runs of cells but liquids, the runs touching joined.
 /// `None` for a column of none. The lairs' plugs fit the merged segment nearest the plug, rings
@@ -405,9 +413,15 @@ impl AdventureGround {
         let kit = pool_kit(&pool, |name| kits.named(name), unit(self.gem_draw(hex, 1)))?;
         let layout = (0..ASSEMBLY_TRIES).find_map(|n| assemble(kit, self.gem_draw(hex, 3 + n)))?;
         let plug = match self.sky.as_ref() {
-            // On its slab's natural top at its anchor, none over the void. The official
-            // rule is unknown; official plugs lie at 82 to 95.
-            Some(sky) => sky.land().natural_top(x, z)?.0,
+            // On its slab's natural top around it, none over the void. The official rule is
+            // unknown; official plugs lie at 82 to 95.
+            Some(sky) => {
+                let placed = PlacedDungeon::new(Arc::clone(kit), layout, [x, 0, z]);
+                let placed = placed.with_class(KitClass::Large);
+                // Its hex is a slab: it stands however steep that is.
+                let placed = self.on_island(sky, placed, None)?;
+                return Some(placed.with_box_record());
+            }
             None => {
                 // The square's tops every 8 blocks.
                 let low = [x, z].map(|v| v - LARGE_SQUARE / 2);
@@ -513,10 +527,7 @@ impl AdventureGround {
                         // Within the world's height: the conversion is exact.
                         lair.at_height(y.round() as i32 - record)
                     }
-                    (None, Some(sky)) => {
-                        let top = self.island_top(sky, &lair, rules.lairs.land_ring)?;
-                        lair.on_sea(top).with_whole_spans()
-                    }
+                    (None, Some(sky)) => self.on_island(sky, lair, rules.lairs.land_ring)?,
                     (None, None) => {
                         let ring = self.rings_of(&lair, &[2]);
                         if let Some(most) = wet_most.flatten() {
@@ -591,28 +602,49 @@ impl AdventureGround {
         low.map(|v| v - LARGE_SQUARE)
     }
 
-    /// The top a lair `lair` stands on in an island world. It is the median, over the block columns
+    /// `kit` standing on an island of the sky, which makes room for it and hangs rock around what
+    /// reaches under it ([`crate::adventure::sky::fit`]); `None` where the island does not hold it
+    /// ([`AdventureGround::island_top`]).
+    fn on_island(
+        &self,
+        sky: &crate::adventure::sky::SkyGround,
+        kit: PlacedDungeon,
+        land: Option<f64>,
+    ) -> Option<PlacedDungeon> {
+        let foot = self.sky_foot(&kit.kit, &kit.layout, false);
+        let root = self.sky_foot(&kit.kit, &kit.layout, true);
+        let kit = kit.with_foot(foot);
+        let (top, step) = self.island_top(sky, &kit, land)?;
+        let ramp = crate::adventure::sky::fit::ramp_of(step);
+        Some(kit.on_sea(top).with_ramp(ramp).with_root(root))
+    }
+
+    /// The top a lair `lair` stands on in an island world, and the largest step from it to the
+    /// land around the lair. It is the median, over the block columns
     /// 1 to 2 around its footprints, of the top of the natural segment nearest its anchor's natural
     /// top ([`nearest_top`]). `None` where its anchor stands over the void or less than `land` of
-    /// those columns hold land.
+    /// those columns hold land within [`LEVEL_WITH`] of it.
     fn island_top(
         &self,
         sky: &crate::adventure::sky::SkyGround,
         lair: &PlacedDungeon,
         land: Option<f64>,
-    ) -> Option<i32> {
+    ) -> Option<(i32, i32)> {
         let [x, _, z] = lair.origin;
         let (reference, _) = sky.land().natural_top(x, z)?;
         let ring = self.rings_of(lair, &[1, 2]);
         let mut tops: Vec<i32> = (ring.iter())
             .filter_map(|&[x, z]| nearest_top(&sky.land().column(x, z), reference))
             .collect();
-        // A ring of a few hundred columns: the conversions are exact.
-        if (tops.len() as f64) < land.unwrap_or(0.0) * ring.len() as f64 {
-            return None;
-        }
         tops.sort_unstable();
-        tops.get(tops.len() / 2).copied()
+        let top = tops.get(tops.len() / 2).copied()?;
+        let level = tops
+            .iter()
+            .filter(|&&other| (other - top).abs() <= LEVEL_WITH);
+        // A ring of a few hundred columns: the conversions are exact.
+        let held = level.count() as f64 >= land.unwrap_or(0.0) * ring.len() as f64;
+        let step = (tops.iter().map(|other| (other - top).abs())).max()?;
+        held.then_some((top, step))
     }
 
     /// Whether a lair in the air, `lair`, meets the natural ground of an island world, its ore
@@ -737,7 +769,12 @@ impl AdventureGround {
                     .map(|[x, z]| self.sea_top(x, z))
                     .collect();
                 tops.sort_unstable();
-                let ship = ship.on_sea(*tops.get(tops.len() / 2)?).with_whole_spans();
+                let top = *tops.get(tops.len() / 2)?;
+                // None lies on an island's hill, but for a beach.
+                if top > self.sea_level() + ASHORE {
+                    return None;
+                }
+                let ship = ship.on_sea(top).with_whole_spans();
                 self.in_height(&ship).ok()?;
                 let (low, high) = ship.extent();
                 let clear = placed.iter().all(|other| !other.meets(low, high, 1));

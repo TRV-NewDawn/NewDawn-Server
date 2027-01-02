@@ -280,6 +280,9 @@ pub struct ZoneLayout {
     /// The hexes the fixed zones name, to the index of the first that does: a world may have a
     /// thousand, which the client goes through one by one.
     fixed: HashMap<Hex, usize>,
+    /// The indices of the ring zones and of the weighted ones, a few among those thousand.
+    ringed: Vec<usize>,
+    weighted: Vec<usize>,
     /// The neighbourhoods of the hexes read so far, shared by the layout's clones.
     around: Arc<HexTable<Around>>,
 }
@@ -289,7 +292,14 @@ impl ZoneLayout {
     /// zones draw their hexes here, as the client draws them when it reads the zone list.
     #[must_use]
     pub fn new(spec: &ScenarioSpec, seed: u32) -> Self {
+        let placed = |placement: Placement| {
+            let all = spec.zones.iter().enumerate();
+            let those = all.filter(move |(_, zone)| zone.placement == placement);
+            those.map(|(at, _)| at).collect()
+        };
         Self {
+            ringed: placed(Placement::Ring),
+            weighted: placed(Placement::Weighted),
             grid: Grid::new(seed, spec),
             seed,
             zones: spec.zones.clone(),
@@ -462,11 +472,8 @@ impl ZoneLayout {
         } else {
             d
         };
-        let candidates: Vec<usize> = (0..self.zones.len())
-            .filter(|&i| {
-                let z = self.zones[i];
-                z.placement == Placement::Ring && z.a <= ring && ring <= z.b
-            })
+        let candidates: Vec<usize> = (self.ringed.iter().copied())
+            .filter(|&i| (self.zones[i].a..=self.zones[i].b).contains(&ring))
             .collect();
         if candidates.is_empty() {
             return None;
@@ -486,11 +493,8 @@ impl ZoneLayout {
 
     /// Step 4 of [`ZoneLayout::zone_of`] (`FUN_140947520`).
     fn weighted_zone(&self, hex: Hex, d: i32) -> Option<usize> {
-        let candidates: Vec<usize> = (0..self.zones.len())
-            .filter(|&i| {
-                let z = self.zones[i];
-                z.placement == Placement::Weighted && z.b <= d
-            })
+        let candidates: Vec<usize> = (self.weighted.iter().copied())
+            .filter(|&i| self.zones[i].b <= d)
             .collect();
         if candidates.is_empty() {
             return None;

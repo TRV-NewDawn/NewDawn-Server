@@ -57,7 +57,7 @@ pub struct Mob {
 pub struct GoodKarma {
     pub name: String,
     pub prefab: String,
-    /// The spawn layers whose zones bear it (`crate::npcs::good_karma`).
+    /// The spawn layers whose zones bear it (`crate::npcs`).
     #[serde(default)]
     pub layers: Vec<String>,
 }

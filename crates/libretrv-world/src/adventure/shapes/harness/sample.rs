@@ -184,12 +184,12 @@ impl Lcg {
     }
 }
 
-/// The sample of the path whose last part is `name`, from the official columns' `tiers` and
-/// `official` pure map columns (its fixture's), in `mode`; `excluded(ground, x, z)`
-/// leaves block columns out of the metrics.
+/// The sample of the path whose last part is `name`, from the official columns' `tiers` in worlds
+/// whose seeds `salt` is mixed into, and `official` pure map columns (its fixture's), in `mode`;
+/// `excluded(ground, x, z)` leaves block columns out of the metrics.
 pub(crate) fn take(
     name: &str,
-    tiers: &[u8],
+    (tiers, salt): (&[u8], u32),
     official: usize,
     mode: Mode,
     excluded: &(dyn Fn(&AdventureGround, i32, i32) -> bool + Sync),
@@ -224,7 +224,7 @@ pub(crate) fn take(
     let worlds = (0..mode.seeds())
         .map(|k| {
             let tier = tiers[k as usize % tiers.len()];
-            let seed = 7_919u32.wrapping_mul(k + 1) ^ 0x5EED_0000;
+            let seed = 7_919u32.wrapping_mul(k + 1) ^ 0x5EED_0000 ^ salt;
             let level = ZoneLevel::new(tier).expect("a recipe's tier");
             let mut ground =
                 AdventureGround::new(TierWorld::new(level, seed), ShellTemplate::blank())

@@ -16,7 +16,7 @@ highlands02:
   official_pure: 2252          # the official pure map columns: the full sample's size
   exclude: [spawn_plateau]
   quick:
-    soil_tree_pct:   {official: 99.2, relief: 84.6, tol: 8}            # grass and dirt as deep as the soil tree (design 2.1)
+    soil_tree_pct:   {official: 99.2, tol: 8}            # grass and dirt as deep as the soil tree (design 2.1)
     # One cave band and no tunnels: every void's first air at y 70 to 90 and its last 8 or more under the surface.
     stray_air_pct:   {official: 0, relief: 6.5, tol: 6.5}
     cliff_pct:       {official: 0.15, max: 0.4}           # steps of 9 or more between dry neighbours (survey 1.1)

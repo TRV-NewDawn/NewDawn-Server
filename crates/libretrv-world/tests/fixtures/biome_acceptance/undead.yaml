@@ -9,6 +9,7 @@
 # and props (kinds 6, 50, 51 on about 4 % of the deep cells); the sample has none.
 highlands_undead:
   status: active
+  worlds: 1
   tiers: [2, 3, 4, 6, 8, 10]        # the official columns' tiers
   official_pure: 3881               # the official pure map columns: the full sample's size
   exclude: [spawn_plateau]

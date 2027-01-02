@@ -13,7 +13,7 @@ use crate::columns::{COLUMN_EDGE, column_origin};
 use crate::worlds::Realm;
 
 /// The pipeline's version, in its ground's profile id: a change to what a stage makes bumps it.
-pub const ISLANDS_VERSION: u32 = 5;
+pub const ISLANDS_VERSION: u32 = 7;
 
 /// The block columns [`Kept`] keeps a generation through their kits (as the Sky Realm's
 /// ground keeps its own).
@@ -114,7 +114,7 @@ impl AdventureGround {
         if let Some(made) = self.isles.dry.get(&(x, z)) {
             return made;
         }
-        let mut cells = sky.natural(x, z);
+        let mut cells = self.fitted(sky, x, z);
         let plant = self.decorated(sky, &mut cells, x, z);
         let made = self.lots_and_kits(sky, cells, plant, x, z);
         let made = self.with_decor_records(sky, made, x, z);
@@ -185,7 +185,7 @@ impl AdventureGround {
         if spot != Spot::Top {
             return None;
         }
-        let (top, true) = sky.land().natural_top(x, z)? else {
+        let (top, true) = self.fitted_top(sky, x, z)? else {
             return None;
         };
         let ground = &sky.land().biome_at(x, z)?.row().ground;

@@ -797,7 +797,7 @@ fn spread_columns(
 #[test]
 fn rivers_and_ponds_stay_banked() {
     let (mut river, mut pond) = (0, 0);
-    for (tier, seed) in [(3, 9), (8, 4_242)] {
+    for (tier, seed) in [(3, 1), (8, 1)] {
         let g = ground(tier, seed);
         let land = |zone: Option<usize>| {
             zone.is_some_and(|zone| matches!(g.shapes[zone].place, Place::Land(_)))

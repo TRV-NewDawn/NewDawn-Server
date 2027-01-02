@@ -1797,7 +1797,7 @@ impl Ground for OpenGround<'_> {
             Some(sky) => {
                 let height = self.ground.height(x, z);
                 (place == Place::Ground)
-                    .then(|| sky.land().natural_top(x, z) == Some((height, true)))
+                    .then(|| self.ground.fitted_top(sky, x, z) == Some((height, true)))
                     .and_then(|top| top.then_some(height + 1))
             }
             None => {
@@ -2042,7 +2042,7 @@ mod tests {
         let table = Data::builtin().spawn_layers();
         let gap = table.points.gap as f32;
         let fae = &table.layers["fae_spawns"];
-        // The pirate-hat pebble's layer is placed on the sea floor (crate::npcs::good_karma).
+        // The pirate-hat pebble's layer is placed on the sea floor (crate::npcs).
         let mut karma = Data::builtin().good_karma().iter();
         let pebble = karma.find(|row| row.prefab.ends_with("pebble_piratehat"));
         let layer = &pebble.unwrap().layers[0];

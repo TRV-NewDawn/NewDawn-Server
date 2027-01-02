@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use libretrv_content::kiwi::Cell;
 
+use super::super::fractal;
 use super::super::shapes::toolbox::noise::Simplex;
-use super::super::{WATER_KIND, WATER_LIGHT, fractal};
 use super::fields::{self, Field, Outline, fractal_rank};
-use super::isles_radiant::{Candidate, Run, Scatter, Sites, direction, row, stack, unit};
+use super::isles_radiant::{Run, row, stack, unit};
 use super::land::{Cells, Land, Shape, Spec};
 use super::slabs::Ranked;
 use crate::columns::{COLUMN_EDGE, column_origin};
@@ -91,11 +91,6 @@ impl Mask {
         // A world's coordinate: exact in an f32.
         let point = |v: i32, o: f32| (v as f32 + o) / self.scale;
         self.node.eval2(point(x, ox), point(z, oz))
-    }
-
-    /// Its value at the block column (x, z) of the world of `seed`.
-    fn value(&self, seed: u64, x: i32, z: i32) -> f32 {
-        self.at(self.offset(seed), x, z)
     }
 
     /// The value at or above which `share` of the columns lie.
@@ -508,10 +503,6 @@ const DROP_SALT: u64 = 0x484C_5432;
 const LAKES_MASK: u64 = 0x4C4B_4D31;
 const LAKES_SOIL: u64 = 0x4C4B_5331;
 const LAKES_DEPTH: u64 = 0x4C4B_4B31;
-const PLATE_SALT: u64 = 0x4C4B_5031;
-const BEND_SALT: u64 = 0x4C4B_4231;
-const RIM_SALT: u64 = 0x4C4B_5231;
-const UNDER_SALT: u64 = 0x4C4B_5531;
 
 /// The uniform rank of the world's fractal of `salt` and `wave` at the block column (x, z).
 fn rank(seed: u64, salt: u64, wave: f64, x: i32, z: i32) -> f64 {
@@ -615,30 +606,6 @@ impl Depths {
     }
 }
 
-/// The pond plates' numbers (skylands.yaml says which are captured).
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PlateRow {
-    /// Where their centres fall.
-    scatter: Scatter,
-    /// The ellipse's long semi-axis, the least and the most.
-    size: [f64; 2],
-    /// Its long over its short semi-axis, the least and the most.
-    ratio: [f64; 2],
-    /// How far a noise bends the outline, a share of it, and the noise's wavelength.
-    bend: [f64; 2],
-    /// The water's level, the least and the most.
-    level: [i32; 2],
-    /// The least gap from the low ground's top to a plate's bottom.
-    clear: i32,
-    /// The rim's width, from the plate's edge to its water, as counted along x and z.
-    rim: Ranked,
-    /// The rim's width across it, a share of `rim`'s: those lines cross it slantwise.
-    slant: f64,
-    /// The stone's cells under the water.
-    under: Ranked,
-}
-
 /// Zone 6's numbers (skylands.yaml says which are captured).
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -659,22 +626,9 @@ struct LakesRow {
     edge_under: [f64; 3],
     /// The lowest `y` a cell takes.
     floor: i32,
-    plates: PlateRow,
     /// Where the numbers come from (the file's note).
     #[serde(rename = "src")]
     _src: String,
-}
-
-/// A pond plate: its ellipse, its water's level and the seed of its draws.
-#[derive(Debug, Clone, Copy)]
-struct Plate {
-    centre: [f64; 2],
-    /// Its semi-axes, `a` along `axis` (a unit vector).
-    a: f64,
-    b: f64,
-    axis: [f64; 2],
-    level: i32,
-    seed: u64,
 }
 
 /// Zone 6's model.
@@ -682,9 +636,6 @@ struct Lakes {
     row: LakesRow,
     field: Field,
     isles: Isles,
-    plates: Sites<Plate>,
-    /// The farthest a plate reaches from its centre.
-    reach: f64,
 }
 
 impl std::fmt::Debug for Lakes {
@@ -700,12 +651,9 @@ impl std::fmt::Debug for Lakes {
 impl Lakes {
     fn new(ground: &serde_norway::Value) -> Self {
         let row: LakesRow = row(ground, "islands_highlands_islandlakes_01");
-        let plates = &row.plates;
         Self {
             field: field(ground, &row.field),
             isles: Isles::new(row.mask, LAKES_MASK, Share::Flat(row.land), 0, true),
-            plates: Sites::new(plates.scatter),
-            reach: plates.size[1] * (1.0 + plates.bend[0]) + 1.0,
             row,
         }
     }
@@ -739,151 +687,20 @@ impl Lakes {
             cells: run.collect(),
         })
     }
-
-    /// The plate of the candidate `c` in the world of `seed`: its level at least
-    /// [`PlateRow::clear`] over the low ground's highest top under it (its mask and fields read
-    /// every 4 blocks).
-    fn plate(&self, seed: u64, c: Candidate) -> Plate {
-        let row = &self.row.plates;
-        let draw = |salt: u64| unit(mix(c.seed ^ salt));
-        let between = |[least, most]: [f64; 2], u: f64| least + (most - least) * u;
-        let a = between(row.size, draw(10));
-        let b = a / between(row.ratio, draw(11)).max(1.0);
-        let axis = direction(mix(c.seed ^ 12));
-        let [least, most] = row.level.map(f64::from);
-        // A y: the conversion is exact.
-        let level = between([least, most + 1.0], draw(13)).floor().min(most) as i32;
-        let mut plate = Plate {
-            centre: c.at,
-            a,
-            b,
-            axis,
-            level,
-            seed: c.seed,
-        };
-        let cut = self.isles.mask.cut(self.row.land);
-        let (mut highest, reach) = (i32::MIN, a.ceil() as i32 + 1);
-        // The centre's block: the conversions are exact.
-        let [cx, cz] = c.at.map(|v| v.floor() as i32);
-        for x in (cx - reach..=cx + reach).step_by(4) {
-            for z in (cz - reach..=cz + reach).step_by(4) {
-                if plate.ellipse(x, z).1 < 1.0 && self.isles.mask.value(seed, x, z) >= cut {
-                    let top = fields::highland(&self.field, seed, x, z)
-                        + self.row.soil.at(mix(seed ^ LAKES_SOIL), x, z);
-                    highest = highest.max(top);
-                }
-            }
-        }
-        // The deepest stone under its water: a handful of cells.
-        let deepest = row.under.from + row.under.shares.len().saturating_sub(1) as i32;
-        plate.level = plate.level.max(highest.saturating_add(row.clear + deepest));
-        plate
-    }
-
-    /// The plates of `ground` of `land` whose outline may reach the block column (x, z).
-    fn plates_near(&self, land: &Land, ground: usize, x: i32, z: i32) -> Vec<Plate> {
-        let seed = land.seed();
-        let make = |c: Candidate| {
-            // Whole blocks of a world's width: the conversions are exact.
-            let [cx, cz] = c.at.map(|v| v.floor() as i32);
-            (land.ground_at(cx, cz) == Some(ground)).then(|| self.plate(seed, c))
-        };
-        (self.plates).around(mix(seed ^ PLATE_SALT), x, z, self.reach, make)
-    }
-
-    /// `plate`'s run at the block column (x, z), if its outline holds it.
-    fn plate_run(&self, plate: &Plate, cells: &Cells, seed: u64, x: i32, z: i32) -> Option<Run> {
-        let row = &self.row.plates;
-        let (away, rho) = plate.ellipse(x, z);
-        let [bend, wave] = row.bend;
-        let edge = 1.0 + bend * fractal(mix(seed ^ plate.seed ^ BEND_SALT), x, z, wave);
-        if rho >= edge {
-            return None;
-        }
-        // Along the ray from the centre the edge lies at away * edge / rho.
-        let into = if rho > 0.0 {
-            away * (edge / rho - 1.0)
-        } else {
-            plate.b * edge
-        };
-        let width = f64::from(row.rim.at(mix(seed ^ RIM_SALT), x, z)) * row.slant;
-        let under = row.under.at(mix(seed ^ UNDER_SALT), x, z);
-        let level = plate.level;
-        let (stone, top) = if into >= width {
-            let water = Cell {
-                kind: WATER_KIND,
-                data: 0,
-                light: WATER_LIGHT,
-            };
-            (under, water)
-        } else {
-            // Within a plate: the conversion is exact.
-            ((into.floor() as i32 + 1).min(under), cells.grass)
-        };
-        // A handful of cells: the conversion is exact.
-        let mut run = vec![cells.stone; stone.max(0) as usize];
-        run.push(top);
-        Some(Run {
-            bottom: level - stone.max(0),
-            cells: run,
-        })
-    }
-}
-
-impl Plate {
-    /// The block column (x, z)'s distance from the centre and its ellipse radius (1 on the edge).
-    fn ellipse(&self, x: i32, z: i32) -> (f64, f64) {
-        let [cx, cz] = self.centre;
-        let (dx, dz) = (f64::from(x) + 0.5 - cx, f64::from(z) + 0.5 - cz);
-        let along = dx * self.axis[0] + dz * self.axis[1];
-        let across = dz * self.axis[0] - dx * self.axis[1];
-        let (u, v) = (along / self.a, across / self.b);
-        ((dx * dx + dz * dz).sqrt(), (u * u + v * v).sqrt())
-    }
 }
 
 impl Shape for Lakes {
     fn column(&self, land: &Land, ground: usize, x: i32, z: i32) -> Vec<(i32, Cell)> {
-        let (cells, seed) = (land.cells(ground), land.seed());
-        let plates: Vec<Run> = (self.plates_near(land, ground, x, z).iter())
-            .filter_map(|plate| self.plate_run(plate, &cells, seed, x, z))
-            .collect();
-        let mut runs = Vec::with_capacity(plates.len() + 1);
-        if let Some(mut low) = self.low(land, &cells, x, z) {
-            // Covered by a plate: no grass grows (captured: dirt on 74 % of covered tops).
-            if !plates.is_empty()
-                && let Some(top) = low.cells.last_mut()
-                && *top == cells.grass
-            {
-                *top = cells.dirt;
-            }
-            runs.push(low);
-        }
-        runs.extend(plates);
-        stack(runs)
-    }
-
-    fn plated(&self, land: &Land, ground: usize, x: i32, z: i32) -> bool {
-        let (cells, seed) = (land.cells(ground), land.seed());
-        (self.plates_near(land, ground, x, z).iter())
-            .any(|plate| self.plate_run(plate, &cells, seed, x, z).is_some())
+        let cells = land.cells(ground);
+        let run = self.low(land, &cells, x, z);
+        stack(run.into_iter().collect())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
-    use libretrv_content::tables::{
-        BlockPalette, PaletteEntry, PlaceableItem, PlaceableItems, PlacementMaterial,
-    };
-
     use super::*;
-    use crate::adventure::AdventureGround;
-    use crate::adventure::pools::LandPools;
-    use crate::block::BlockCatalog;
-    use crate::columns::ShellTemplate;
-    use crate::data::Data;
+    use crate::adventure::WATER_KIND;
     use crate::worlds::adventure2::SKYLANDS;
     use crate::worlds::{TierWorld, WorldKey, ZoneLevel};
     use crate::zones::ZoneLayout;
@@ -1111,135 +928,19 @@ mod tests {
         );
     }
 
-    /// A catalog of the water pools' five families (each a made-up placed item).
-    fn pool_catalog() -> BlockCatalog {
-        let paths = ["mix", "coral", "frog", "slug", "shark_rare"]
-            .map(|family| format!("placeable/fishingpools/water/normal_{family}"));
-        let items = PlaceableItems {
-            items: (paths.iter())
-                .map(|path| PlaceableItem {
-                    path: path.clone(),
-                    material: PlacementMaterial {
-                        block_type: 179,
-                        flags: 0,
-                        value: 0,
-                    },
-                    places: None,
-                    record: Vec::new(),
-                })
-                .collect(),
-        };
-        let bodies: Vec<Vec<u8>> = (paths.iter())
-            .map(|path| crate::adventure::decorations::prefab_body(path))
-            .collect();
-        let palette = BlockPalette {
-            entries: vec![PaletteEntry {
-                index: 0,
-                path: "blocks/stone".to_owned(),
-                block_type: None,
-                flags: None,
-                value: None,
-                raw: [Some(0), Some(0), Some(0)],
-            }],
-        };
-        let blocks = BlockCatalog::from_palette(&palette).unwrap();
-        let blocks = blocks.with_items(&items).unwrap();
-        let bodied = paths.iter().zip(&bodies).map(|(p, b)| (p.as_str(), &b[..]));
-        blocks.with_bodies(bodied, &items).unwrap()
-    }
-
-    /// The lakes' pond plates at the captured seed: one a 7,600 zone-6 columns +/- 30 % (1.31 a
-    /// 10,000, 4 plates). Still water lies on 74-84 % of the columns of a plate wholly in the
-    /// zone. The rest is its grass rim at the water's level (79 % in the capture), plated (no ore
-    /// seeds there). At least one fishing pool lies in their water, at its level with air over it
-    /// (the pipeline's layer services).
+    /// No pond hangs over the built-in Skylands' lands.
     #[test]
-    fn lakes_hold_pond_plates() {
-        let (land, layout) = world();
-        let lakes = Lakes::new(&WorldKey::of(SKYLANDS).unwrap().file().ground);
-        let hexes = hexes(&land, 6, 16);
-        let (mut columns, mut plates) = (0.0, HashMap::new());
-        for &hex in &hexes {
-            let ([lx, lz], side) = square(&layout, hex, 136);
-            let ours = |x: i32, z: i32| {
-                let square = |v: i32, low: i32| (low..low + side).contains(&v);
-                square(x, lx) && square(z, lz) && layout.column_hex(x, z) == hex
-            };
-            for i in (0..side).step_by(4) {
-                for j in (0..side).step_by(4) {
-                    if ours(lx + i, lz + j) {
-                        columns += 16.0;
-                    }
-                }
-            }
-            for i in (0..side).step_by(64) {
-                for j in (0..side).step_by(64) {
-                    for plate in lakes.plates_near(&land, 6, lx + i, lz + j) {
-                        let [cx, cz] = plate.centre.map(|v| v.floor() as i32);
-                        if ours(cx, cz) {
-                            plates.insert(plate.seed, plate);
-                        }
-                    }
-                }
+    fn no_water_hangs_in_the_sky() {
+        let (land, _) = world();
+        for hex in hexes(&land, 6, 40) {
+            let [sx, sz] = land.layout().site(hex).map(|v| v.floor() as i32);
+            for (x, z) in (-64..64)
+                .step_by(8)
+                .flat_map(|dx| (-64..64).step_by(8).map(move |dz| (sx + dx, sz + dz)))
+            {
+                let wet = |&(_, cell): &(i32, Cell)| cell.kind == WATER_KIND;
+                assert!(!land.column(x, z).iter().any(wet), "{x} {z}");
             }
         }
-        let density = plates.len() as f64 / columns * 10_000.0;
-        assert!(
-            (density - 1.31).abs() <= 0.4,
-            "{} plates, {density} a 10,000",
-            plates.len()
-        );
-        let water = |x: i32, y: i32, z: i32| {
-            land.column(x, z)
-                .iter()
-                .find(|&&(at, _)| at == y)
-                .map(|(_, c)| c.kind == WATER_KIND)
-        };
-        let (mut wet, mut rim, mut whole) = (0.0, 0.0, Vec::new());
-        let mut sorted: Vec<&Plate> = plates.values().collect();
-        sorted.sort_unstable_by_key(|plate| plate.seed);
-        for plate in sorted.into_iter().take(40) {
-            let [cx, cz] = plate.centre.map(|v| v.floor() as i32);
-            let reach = (plate.a * 1.2).ceil() as i32;
-            let span = || (-reach..=reach).step_by(2);
-            let inside = span()
-                .flat_map(|dx| span().map(move |dz| (cx + dx, cz + dz)))
-                .filter(|&(x, z)| plate.ellipse(x, z).1 < 1.2);
-            let inside: Vec<(i32, i32)> = inside.collect();
-            if inside.iter().any(|&(x, z)| land.ground_at(x, z) != Some(6)) {
-                continue;
-            }
-            whole.push(*plate);
-            for (x, z) in inside {
-                match water(x, plate.level, z) {
-                    Some(true) => wet += 1.0,
-                    Some(false) => {
-                        rim += 1.0;
-                        assert!(land.plated(x, z), "an unplated rim at {x}, {z}");
-                    }
-                    None => {}
-                }
-            }
-        }
-        assert!(whole.len() >= 10, "{} whole plates", whole.len());
-        let share = wet / (wet + rim);
-        assert!((0.74..=0.84).contains(&share), "water on {share}");
-        let ground = AdventureGround::new(tier_world(), ShellTemplate::blank()).unwrap();
-        let ground = ground.with_pools(LandPools::of(Data::builtin(), &pool_catalog()));
-        let mut pools = 0;
-        for plate in &whole {
-            let [cx, cz] = plate.centre.map(|v| v.floor() as i32);
-            let reach = plate.a.ceil() as i32;
-            for pool in ground.pools_in([cx - reach, cz - reach], [cx + reach, cz + reach]) {
-                let [x, y, z] = pool.at;
-                let stone = land.cells(6).stone.kind;
-                assert!(plates.values().any(|p| p.level == y), "{:?}", pool.at);
-                assert_eq!(ground.cell(x, y - 1, z).kind, stone, "{:?}", pool.at);
-                assert_eq!(ground.cell(x, y, z).kind, 179, "{:?}", pool.at);
-                assert_eq!(ground.cell(x, y + 1, z).kind, 0, "{:?}", pool.at);
-                pools += 1;
-            }
-        }
-        assert!(pools >= 1, "no pool on {} plates", whole.len());
     }
 }

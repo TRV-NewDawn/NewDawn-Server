@@ -1193,6 +1193,12 @@ impl Recipe {
                 // A weight of a few thousand at most: the conversion is exact.
                 rule.a = ((f64::from(rule.a) * climate::SEA_SHARE).ceil() as i32).max(1);
             }
+            let peaceful =
+                template.biome == Biome::Peaceful && rule.placement == Placement::Weighted;
+            if version >= 6 && peaceful {
+                // A weight of a few hundred at most: the conversion is exact.
+                rule.a = ((f64::from(rule.a) * climate::PEACEFUL_SHARE).ceil() as i32).max(1);
+            }
             let role = if template.is_start() {
                 ZoneRole::Start
             } else if rule.placement == Placement::Ring && Some(rule.b) == edge {

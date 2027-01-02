@@ -10,10 +10,13 @@ use libretrv_content::kiwi::Cell;
 use super::super::shapes::toolbox::fbm::fbm_at;
 use super::super::{OCTAVES, fractal};
 use super::fields::{self, Field, fractal_rank};
-use super::isles_radiant::{Candidate, Outline, Run, Scatter, Sites, direction, row, stack, unit};
+use super::isles_radiant::{
+    Bodied, Candidate, Outline, Run, Scatter, Sites, direction, goes_first, row, stack, unit,
+};
 use super::land::{Cells, Land, Shape, Spec, percentile};
 use crate::columns::COLUMN_EDGE;
 use crate::worldgen::mix;
+use crate::worlds::Biome;
 use crate::zones::Hex;
 
 /// `islands_undead_01`'s model (zone 8).
@@ -222,7 +225,7 @@ struct SmallRow {
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DiscRow {
-    /// Their sites' scatter: the least captured spacing between two centres.
+    /// Their sites' scatter.
     scatter: Scatter,
     /// Their area in block columns at the 0th, 10th, ..., 100th percentile.
     area: [f64; 11],
@@ -286,6 +289,9 @@ const RIM_SALT: u64 = 0x5553_4433;
 /// as radiant islands.
 pub(super) struct Discs {
     row: DiscRow,
+    /// The sheets' mask's wavelength and its value above which a column is a sheet's: its rank
+    /// 1 - cover.
+    mask: [f64; 2],
     sites: Sites<DiscSite>,
     /// The farthest a disc reaches from its centre.
     reach: f64,
@@ -312,13 +318,36 @@ pub(super) struct DiscSite {
     pub(super) seed: u64,
 }
 
+impl Bodied for DiscSite {
+    fn radius(&self) -> f64 {
+        self.outline.radius()
+    }
+
+    fn middle(&self) -> [f64; 2] {
+        self.outline.centre()
+    }
+}
+
 impl Discs {
     /// The discs of the file's `ground` block (`rows.islands_undead_small_01.discs`).
     pub(super) fn of(ground: &serde_norway::Value) -> Self {
-        let row = row::<SmallRow>(ground, "islands_undead_small_01").discs;
+        let SmallRow {
+            discs: row, sheets, ..
+        } = row(ground, "islands_undead_small_01");
+        let (mut low, mut high) = (-1.0, 1.0);
+        // The value of the fractal's rank 1 - cover, by halving.
+        for _ in 0..60 {
+            let middle = (low + high) / 2.0;
+            if fractal_rank(middle) < 1.0 - sheets.cover {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
         let reach = (row.area[10] * row.ratio[10] / std::f64::consts::PI).sqrt() + 1.0;
         Self {
             sites: Sites::new(row.scatter),
+            mask: [sheets.wave, high],
             row,
             reach,
         }
@@ -349,16 +378,50 @@ impl Discs {
         }
     }
 
-    /// The discs of the world of `seed` whose outline holds the block column (x, z), each with
-    /// how many columns in.
-    pub(super) fn holding(&self, seed: u64, x: i32, z: i32) -> Vec<(DiscSite, i32)> {
+    /// Whether the sheets' mask holds the block column (x, z) in the world of `seed`.
+    fn sheeted(&self, seed: u64, x: i32, z: i32) -> bool {
+        let [wave, threshold] = self.mask;
+        fractal(mix(seed ^ SHEET_SALTS[0]), x, z, wave) >= threshold
+    }
+
+    /// The discs of `land` whose outline may reach within `more` blocks of the block column
+    /// (x, z). They lie whole in the grounds that show them, and off the sheets.
+    pub(super) fn around(&self, land: &Land, x: i32, z: i32, more: f64) -> Vec<DiscSite> {
+        let seed = land.seed();
+        let make = |c| {
+            let site = self.site(c);
+            let free = |[x, z]: [i32; 2]| match land.biome_at(x, z) {
+                Some(Biome::IslandsUndeadSmall) => !self.sheeted(seed, x, z),
+                biome => biome == Some(Biome::RadiantIslands),
+            };
+            (site.outline.spots(self.sites.gap()).all(free)).then_some(site)
+        };
         let salt = mix(seed ^ DISC_SALT);
-        (self
-            .sites
-            .around(salt, x, z, self.reach, |c| Some(self.site(c)))
-            .into_iter())
-        .filter_map(|site| Some((site, site.outline.inside(x, z)?)))
-        .collect()
+        self.sites.around(salt, x, z, self.reach + more, make)
+    }
+
+    /// The discs of `land` whose outline holds the block column (x, z), each with
+    /// how many columns in. Where two would still meet, the larger holds its
+    /// ground.
+    pub(super) fn holding(&self, land: &Land, x: i32, z: i32) -> Vec<(DiscSite, i32)> {
+        let gap = self.sites.gap();
+        let discs = self.around(land, x, z, gap);
+        let parted = |disc: &DiscSite| {
+            let key = (disc.radius(), disc.seed);
+            !(discs.iter())
+                .filter(|other| goes_first((other.radius(), other.seed), key))
+                .any(|other| other.outline.near(x, z, gap))
+        };
+        (discs.iter())
+            .filter_map(|disc| Some((*disc, disc.outline.inside(x, z)?)))
+            .filter(|(disc, _)| parted(disc))
+            .collect()
+    }
+
+    /// Whether the block column (x, z) lies in one of the discs of `land` or within `gap` blocks
+    /// around it.
+    pub(super) fn near(&self, land: &Land, x: i32, z: i32, gap: f64) -> bool {
+        (self.around(land, x, z, gap).iter()).any(|disc| disc.outline.near(x, z, gap))
     }
 }
 
@@ -367,8 +430,6 @@ struct Small {
     sheets: SheetRow,
     discs: Discs,
     field: Field,
-    /// The sheets' mask's value above which a column is a sheet's: its rank 1 - cover.
-    threshold: f64,
     edges: Edges,
 }
 
@@ -385,21 +446,10 @@ impl std::fmt::Debug for Small {
 impl Small {
     fn new(ground: &serde_norway::Value) -> Self {
         let sheets = row::<SmallRow>(ground, "islands_undead_small_01").sheets;
-        // The value of the fractal's rank 1 - cover, by halving.
-        let (mut low, mut high) = (-1.0, 1.0);
-        for _ in 0..60 {
-            let middle = (low + high) / 2.0;
-            if fractal_rank(middle) < 1.0 - sheets.cover {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
         Self {
             sheets,
             discs: Discs::of(ground),
             field: undead_field(ground),
-            threshold: high,
             edges: Edges::default(),
         }
     }
@@ -493,11 +543,13 @@ impl Small {
     }
 
     /// The sheet's run at the block column (x, z), if a sheet holds it.
-    fn sheet(&self, cells: &Cells, seed: u64, x: i32, z: i32) -> Option<Run> {
+    fn sheet(&self, land: &Land, cells: &Cells, x: i32, z: i32) -> Option<Run> {
+        let seed = land.seed();
         let row = &self.sheets;
         let salt = |at: usize| mix(seed ^ SHEET_SALTS[at]);
-        let holds = |x: i32, z: i32| fractal(salt(0), x, z, row.wave) >= self.threshold;
-        if !holds(x, z) {
+        let holds = |x: i32, z: i32| self.discs.sheeted(seed, x, z);
+        // A tongue of one between a disc's tested spots ends where the disc's gap begins.
+        if !holds(x, z) || self.discs.near(land, x, z, self.discs.sites.gap()) {
             return None;
         }
         let rank = |at: usize, wave: f64| fractal_rank(fractal(salt(at), x, z, wave));
@@ -548,7 +600,7 @@ impl Shape for Small {
     fn column(&self, land: &Land, ground: usize, x: i32, z: i32) -> Vec<(i32, Cell)> {
         let seed = land.seed();
         let cells = land.cells(ground);
-        let holding = self.discs.holding(seed, x, z);
+        let holding = self.discs.holding(land, x, z);
         let ramp = if holding.is_empty() {
             1.0
         } else {
@@ -558,7 +610,7 @@ impl Shape for Small {
             .map(|(site, d)| self.disc(site, *d, ramp, &cells, seed, x, z))
             .collect();
         let discs = stack(discs);
-        let Some(sheet) = self.sheet(&cells, seed, x, z) else {
+        let Some(sheet) = self.sheet(land, &cells, x, z) else {
             return discs;
         };
         // The sheet after the discs: in a disc's body its soil stays, as dirt.
@@ -897,8 +949,9 @@ mod tests {
         assert_eq!(steps[steps.len() / 2], -2, "{} slab pairs", steps.len());
     }
 
-    /// The Cursed Islands (zones 9-10) at the captured seed: ground on 43.6 %, discs on 10.8 %
-    /// and sheets on 35.7 % of their columns, +/- 3 points. A disc's depth under its plane goes by
+    /// The Cursed Islands (zones 9-10) at the captured seed: ground on 56.8 %, discs on 8.2 %
+    /// and sheets on 48.6 % of their columns, +/- 3 points (43.6, 10.8 and 35.7 in the capture; they
+    /// lie closer here on purpose). A disc's depth under its plane goes by
     /// the distance to the nearest column of another (zone, alternate). Its share of the depth
     /// from 22 on is within 0.05 of .07/.17/.39/.60/.80/.97 at d 2/4/8/12/16/20. This is over
     /// discs with no other hex of their ground near.
@@ -906,13 +959,13 @@ mod tests {
     fn the_cursed_islands_taper_their_discs() {
         let (land, layout) = world();
         let small = Small::new(&WorldKey::of(SKYLANDS).unwrap().file().ground);
-        let (seed, cells) = (land.seed(), land.cells(10));
+        let cells = land.cells(10);
         let mut shares = [0.0_f64; 4];
         let mut sites: Vec<DiscSite> = Vec::new();
         for hex in hexes(&land, &[9, 10]) {
             for (x, z) in columns(&layout, hex, 10) {
-                let holding = small.discs.holding(seed, x, z);
-                let sheet = small.sheet(&cells, seed, x, z).is_some();
+                let holding = small.discs.holding(&land, x, z);
+                let sheet = small.sheet(&land, &cells, x, z).is_some();
                 let ground = !land.column(x, z).is_empty();
                 for (at, holds) in [true, ground, !holding.is_empty(), sheet]
                     .into_iter()
@@ -924,7 +977,7 @@ mod tests {
             }
         }
         let [all, ground, discs, sheets] = shares;
-        for (got, want) in [(ground, 0.436), (discs, 0.108), (sheets, 0.357)] {
+        for (got, want) in [(ground, 0.568), (discs, 0.082), (sheets, 0.486)] {
             assert!((got / all - want).abs() <= 0.03, "{shares:?}");
         }
         sites.sort_unstable_by_key(|site| site.seed);
@@ -966,9 +1019,9 @@ mod tests {
             for (x, z) in (cx - reach + margin..=cx + reach - margin)
                 .flat_map(|x| (cz - reach + margin..=cz + reach - margin).map(move |z| (x, z)))
             {
-                let holding = small.discs.holding(seed, x, z);
+                let holding = small.discs.holding(&land, x, z);
                 let alone = matches!(holding[..], [(only, d)] if only.seed == site.seed && d >= 6);
-                if at(x, z).0 != own || !alone || small.sheet(&cells, seed, x, z).is_some() {
+                if at(x, z).0 != own || !alone || small.sheet(&land, &cells, x, z).is_some() {
                     continue;
                 }
                 // The disc's run: from its plane down while the cells run on.
@@ -991,7 +1044,7 @@ mod tests {
                 bin[0] += 1.0;
                 bin[1] += depth;
             }
-            if used == 32 {
+            if used == 96 {
                 break;
             }
         }
@@ -1027,7 +1080,7 @@ mod tests {
                         .find(|&&(at, _)| at == y)
                         .map(|&(_, cell)| cell)
                 };
-                for (site, _) in small.discs.holding(land.seed(), x, z) {
+                for (site, _) in small.discs.holding(&land, x, z) {
                     // The column across within the body's outline: the body runs on there.
                     if site.outline.inside(nx, nz).is_none() {
                         continue;

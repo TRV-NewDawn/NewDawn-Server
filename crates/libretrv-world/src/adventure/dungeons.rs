@@ -123,7 +123,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 36;
+pub const PLACING_VERSION: u32 = 38;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -1454,6 +1454,13 @@ impl AdventureGround {
         Footing::new(&kits.feet, kits.source(), (kit, layout), [island, hangs])
     }
 
+    /// Where `kit`'s `layout` stands on an island of the sky, or with `hangs` what of it lies under
+    /// the island ([`Footing`]).
+    pub(super) fn sky_foot(&self, kit: &Kit, layout: &Layout, hangs: bool) -> Option<Footing> {
+        let kits = &self.dungeons.kits;
+        Footing::new(&kits.feet, kits.source(), (kit, layout), [false, hangs])
+    }
+
     /// Whether the ground under what hangs of `placed` would have to be dug away deeper than
     /// [`LARGE_STEP`]: it would hang in a pit.
     fn in_a_pit(&self, placed: &PlacedDungeon) -> bool {
@@ -2177,7 +2184,7 @@ impl AdventureGround {
     /// The highest the ground may stand in the block column `(x, z)` beside an open pit of
     /// `dungeon`'s ([`PlacedDungeon::pit`]): a flank from the pit's floor up, here steep and there
     /// gentle, with lumps on it, its foot round at the box's corners.
-    fn pit_flank(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+    pub(super) fn pit_flank(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
         use super::shapes::toolbox::relief::Swell;
         let reach = dungeon.reach(x, z);
         if reach > RELIEF_RAMP_MOST {
@@ -2200,7 +2207,8 @@ impl AdventureGround {
 
     /// The ground of the islet that a dungeon of `near` which stands in the isles' sea has about
     /// it, in the block column `(x, z)`: sand a few blocks out from its walls, then shallows down
-    /// to the sea's floor, so that it stands on something. None elsewhere, or by a ship.
+    /// to the sea's floor, so that it stands on something. None elsewhere, by a ship, or over and
+    /// beside one that stands on the sea's floor (the sea dragon's lair).
     fn islet_about(
         &self,
         near: &[Arc<PlacedDungeon>],
@@ -2220,8 +2228,17 @@ impl AdventureGround {
         {
             return None;
         }
-        let stands =
-            |dungeon: &&Arc<PlacedDungeon>| dungeon.afloat() && dungeon.class != KitClass::Ship;
+        // One on the sea has its floor at the sea's top.
+        let sunken = |dungeon: &PlacedDungeon| dungeon.floor() < level;
+        let stands = |dungeon: &&Arc<PlacedDungeon>| {
+            dungeon.afloat() && dungeon.class != KitClass::Ship && !sunken(dungeon)
+        };
+        let over = |dungeon: &Arc<PlacedDungeon>| {
+            dungeon.afloat() && sunken(dungeon) && dungeon.reach(x, z) <= CLEAR_AROUND
+        };
+        if near.iter().any(over) {
+            return None;
+        }
         // How far out of a rounded plot about each, whatever its box: no islet is square.
         let round = |dungeon: &Arc<PlacedDungeon>| {
             let (low, high) = dungeon.extent();
@@ -2261,7 +2278,7 @@ impl AdventureGround {
     /// How far down the rock around the rooms of `dungeon`, on a plate, hangs in the block column
     /// `(x, z)` ([`PlacedDungeon::root`]): its outline wanders, and lumps and spikes hang from it,
     /// all of it outward and down, so that it bares no room.
-    fn ragged_root(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+    pub(super) fn ragged_root(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
         use super::shapes::toolbox::relief::Swell;
         /// The side of the squares that may hold a spike, in blocks.
         const SPIKES: i32 = 9;

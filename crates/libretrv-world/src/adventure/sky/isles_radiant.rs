@@ -18,13 +18,10 @@ pub(super) fn radiant(spec: Spec<'_>) -> Arc<dyn Shape> {
     let islands = (Biome::RadiantIslands.row().sky.as_ref())
         .and_then(|sky| sky.islands.clone())
         .expect("the Sky Realm's radiant islands");
+    let row: RadiantRow = row(spec.ground, "radiant01");
     Arc::new(Radiant {
-        row: row(spec.ground, "radiant01"),
-        own: Sites::new(Scatter {
-            grid: islands.grid,
-            per: islands.per,
-            spacing: islands.spacing,
-        }),
+        own: Sites::new(row.scatter),
+        row,
         islands,
         discs: Discs::of(spec.ground),
     })
@@ -43,6 +40,14 @@ pub(super) fn row<T: serde::de::DeserializeOwned>(ground: &serde_norway::Value, 
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RadiantRow {
+    /// Where its islands' centres fall: closer than the Sky Realm's.
+    scatter: Scatter,
+    /// Their levels at the 0th, 10th, ..., 100th percentile: nearer to each other's than the Sky
+    /// Realm's.
+    level: [f64; 11],
+    /// How far each of the outline's three harmonics bends it at most, a share of its radius: more
+    /// than the Sky Realm's.
+    lobes: f64,
     /// How far under an island's level its plane lies.
     plane: f64,
     /// The cap's amplitudes and their weights.
@@ -74,7 +79,7 @@ pub(super) struct RadiantRow {
 /// Zone 12's model.
 struct Radiant {
     row: RadiantRow,
-    /// The Sky Realm's islands' numbers: their placement, sizes, levels and outlines.
+    /// The Sky Realm's islands' numbers: their sizes and outlines.
     islands: Islands,
     own: Sites<Body>,
     discs: Discs,
@@ -99,6 +104,16 @@ struct Body {
     seed: u64,
 }
 
+impl Bodied for Body {
+    fn radius(&self) -> f64 {
+        self.outline.radius()
+    }
+
+    fn middle(&self) -> [f64; 2] {
+        self.outline.centre()
+    }
+}
+
 /// The salt of zone 12's own islands.
 const RADIANT_SALT: u64 = 0x5241_4449;
 
@@ -108,9 +123,9 @@ impl Radiant {
         let islands = &self.islands;
         let draw = |salt: u64| unit(mix(c.seed ^ salt));
         let area = percentile(&islands.area, draw(10));
-        let level = percentile(&islands.level, draw(11));
+        let level = percentile(&self.row.level, draw(11));
         let harmonics: [[f64; 2]; 3] = std::array::from_fn(|k| {
-            let weight = |salt: u64| (2.0 * draw(salt) - 1.0) * islands.lobes;
+            let weight = |salt: u64| (2.0 * draw(salt) - 1.0) * self.row.lobes;
             [weight(20 + k as u64), weight(30 + k as u64)]
         });
         // The bent disc's area is π r^2 (1 + half the harmonics' squares): its radius for the area.
@@ -195,17 +210,35 @@ impl Shape for Radiant {
         let seed = land.seed();
         let cells = land.cells(ground);
         let salt = mix(seed ^ mix(ground as u64 ^ RADIANT_SALT));
+        let gap = self.own.gap();
         let make = |c: Candidate| {
             // Whole blocks of a world's width: the conversions are exact.
             let at = c.at.map(|v| v.floor() as i32);
-            (land.ground_at(at[0], at[1]) == Some(ground)).then(|| self.body(c))
+            let ours = |[x, z]: [i32; 2]| land.ground_at(x, z) == Some(ground);
+            // It lies whole in its ground, and the world's discs keep their places.
+            let body = self.body(c);
+            if !body.outline.spots(0.0).all(ours) {
+                return None;
+            }
+            let discs = self.discs.around(land, at[0], at[1], body.radius() + gap);
+            (!discs.iter().any(|disc| crowd(&body, disc, gap))).then_some(body)
         };
-        let reach = farthest(&self.islands);
-        let mut runs: Vec<Run> = (self.own.around(salt, x, z, reach, make).iter())
+        let reach = farthest(&self.islands, self.row.lobes) + gap;
+        let own = self.own.around(salt, x, z, reach, make);
+        // Where two would still meet, the larger holds its ground, and the discs before either.
+        let parted = |body: &Body| {
+            let key = (body.radius(), body.seed);
+            !(own.iter())
+                .filter(|other| goes_first((other.radius(), other.seed), key))
+                .any(|other| other.outline.near(x, z, gap))
+                && !self.discs.near(land, x, z, gap)
+        };
+        let mut runs: Vec<Run> = (own.iter())
             .filter_map(|body| Some((body, body.outline.inside(x, z)?)))
+            .filter(|(body, _)| parted(body))
             .map(|(body, d)| self.run(body, d, &cells, seed, x, z))
             .collect();
-        for (site, d) in self.discs.holding(seed, x, z) {
+        for (site, d) in self.discs.holding(land, x, z) {
             let body = Body {
                 outline: site.outline,
                 plane: site.plane,
@@ -218,10 +251,10 @@ impl Shape for Radiant {
     }
 }
 
-/// The farthest an island of `islands` reaches from its centre (land.rs's bound).
-fn farthest(islands: &Islands) -> f64 {
+/// The farthest an island of `islands`, bent by `lobes`, reaches from its centre (land.rs's bound).
+fn farthest(islands: &Islands, lobes: f64) -> f64 {
     let radius = (islands.area[10] / std::f64::consts::PI).sqrt();
-    radius * (1.0 + 6.0 * islands.lobes) * (1.0 + islands.bend[0]) + 1.0
+    radius * (1.0 + 6.0 * lobes) * (1.0 + islands.bend[0]) + 1.0
 }
 
 /// A draw of `seed` in 0 to 1: the top 53 bits, which an f64 holds exactly.
@@ -249,8 +282,8 @@ pub(super) fn direction(seed: u64) -> [f64; 2] {
 const SLOTS: u64 = 64;
 
 /// Where a world's sites of one kind fall (land.rs's islands' placement). Candidates lie in
-/// squares of `grid` blocks, grid^2/per in each on average. One is dropped within `spacing` (at
-/// most `grid`) of a candidate of higher priority, so the result depends on no order.
+/// squares of `grid` blocks, grid^2/per in each on average. They keep `gap` blocks from each
+/// other, by rules that depend on no order ([`Sites::turn`]).
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Scatter {
@@ -258,9 +291,49 @@ pub(super) struct Scatter {
     pub(super) grid: i32,
     /// The block columns per candidate.
     pub(super) per: f64,
-    /// How near a candidate of higher priority drops one, in blocks.
-    pub(super) spacing: f64,
+    /// The least gap between two bodies, in blocks: none runs into another ([`Sites`]).
+    pub(super) gap: f64,
 }
+
+/// A body that [`Sites`] keeps apart from others.
+pub(super) trait Bodied: Copy {
+    /// About how far its outline lies from its centre, in blocks.
+    fn radius(&self) -> f64;
+
+    /// Its centre.
+    fn middle(&self) -> [f64; 2];
+}
+
+/// Whether two bodies come nearer to each other than `gap`, as far as their radii say.
+pub(super) fn crowd(a: &impl Bodied, b: &impl Bodied, gap: f64) -> bool {
+    let ([ax, az], [bx, bz]) = (a.middle(), b.middle());
+    let (dx, dz) = (ax - bx, az - bz);
+    let least = a.radius() + b.radius() + gap;
+    dx * dx + dz * dz < least * least
+}
+
+/// How many turns bodies that keep apart are placed in: the large ones first, and the smaller in
+/// the room those leave.
+const TURNS: u8 = 8;
+
+/// The turn a body of `radius` is placed in, `draw` one of its own draws.
+fn turn_of(radius: f64, draw: u64) -> u8 {
+    let size = [38.0, 26.0, 17.0]
+        .iter()
+        .filter(|&&most| radius < most)
+        .count() as u8;
+    // The sizes of one turn in two: what the first leave open the second may fill.
+    size * 2 + (draw & 1) as u8
+}
+
+/// How many squares away a body placed in `turn` may still crowd another: two large ones reach
+/// farther than a square.
+fn crowds(turn: u8) -> i32 {
+    if turn < 2 { 2 } else { 1 }
+}
+
+/// A body with its priority.
+type Spot<T> = (T, u64);
 
 /// A kept candidate site: where it lies and the seed of its draws.
 #[derive(Debug, Clone, Copy)]
@@ -288,26 +361,6 @@ impl Scatter {
             })
             .collect()
     }
-
-    /// The candidates of the square (gx, gz) kept.
-    fn kept(&self, salt: u64, gx: i32, gz: i32) -> Vec<Candidate> {
-        let mut around = Vec::new();
-        for ax in gx - 1..=gx + 1 {
-            for az in gz - 1..=gz + 1 {
-                around.extend(self.candidates(salt, ax, az));
-            }
-        }
-        let spacing = self.spacing * self.spacing;
-        (self.candidates(salt, gx, gz).into_iter())
-            .filter(|(c, priority)| {
-                !around.iter().any(|(o, theirs)| {
-                    let (dx, dz) = (o.at[0] - c.at[0], o.at[1] - c.at[1]);
-                    theirs > priority && dx * dx + dz * dz < spacing
-                })
-            })
-            .map(|(c, _)| c)
-            .collect()
-    }
 }
 
 /// The squares kept at most before they start anew (land.rs's).
@@ -316,10 +369,18 @@ const MEMO: usize = 4_096;
 /// The sites of a square: its salt and indices.
 type Square = (u64, i32, i32);
 
+/// A turn of a square, and whether its bodies have given way to each other.
+type Turn = (Square, u8, bool);
+
 /// A world's sites of one kind by square, each square's made once and kept.
 pub(super) struct Sites<T> {
     scatter: Scatter,
     memo: Mutex<HashMap<Square, Arc<[T]>>>,
+    /// By square and turn, the bodies that bodies of the turns before leave room for, and those of
+    /// them that stay.
+    turns: Mutex<HashMap<Turn, Arc<[Spot<T>]>>>,
+    /// By square, all bodies `make` makes, before any gives way.
+    made: Mutex<HashMap<Square, Arc<[Spot<T>]>>>,
 }
 
 impl<T> std::fmt::Debug for Sites<T> {
@@ -329,12 +390,19 @@ impl<T> std::fmt::Debug for Sites<T> {
     }
 }
 
-impl<T: Copy> Sites<T> {
+impl<T: Bodied> Sites<T> {
     pub(super) fn new(scatter: Scatter) -> Self {
         Self {
             scatter,
             memo: Mutex::default(),
+            turns: Mutex::default(),
+            made: Mutex::default(),
         }
+    }
+
+    /// The gap its bodies keep.
+    pub(super) fn gap(&self) -> f64 {
+        self.scatter.gap
     }
 
     /// The sites `make` makes of the kept candidates of `salt` in the squares within `reach` of
@@ -371,8 +439,9 @@ impl<T: Copy> Sites<T> {
         if let Some(found) = lock().get(&(salt, gx, gz)) {
             return Arc::clone(found);
         }
-        let made: Arc<[T]> = (self.scatter.kept(salt, gx, gz).into_iter())
-            .filter_map(make)
+        let made: Arc<[T]> = (0..TURNS)
+            .flat_map(|turn| self.turn((salt, gx, gz), turn, true, make).to_vec())
+            .map(|(body, _)| body)
             .collect();
         let mut memo = lock();
         if memo.len() >= MEMO {
@@ -381,6 +450,85 @@ impl<T: Copy> Sites<T> {
         memo.insert((salt, gx, gz), Arc::clone(&made));
         made
     }
+
+    /// The bodies `make` makes of the candidates of `square`, with their priorities.
+    fn made(&self, square: Square, make: &impl Fn(Candidate) -> Option<T>) -> Arc<[Spot<T>]> {
+        let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = lock().get(&square) {
+            return Arc::clone(found);
+        }
+        let (salt, gx, gz) = square;
+        let found: Arc<[Spot<T>]> = (self.scatter.candidates(salt, gx, gz).into_iter())
+            .filter_map(|(c, priority)| Some((make(c)?, priority)))
+            .collect();
+        let mut memo = lock();
+        if memo.len() >= MEMO {
+            memo.clear();
+        }
+        memo.insert(square, Arc::clone(&found));
+        found
+    }
+
+    /// The bodies of `square` placed in `turn` that no body of an earlier turn crowds, and where
+    /// `stays` those of them that none of their own turn with a higher priority crowds: the same
+    /// whichever square is asked for first.
+    fn turn(
+        &self,
+        square: Square,
+        turn: u8,
+        stays: bool,
+        make: &impl Fn(Candidate) -> Option<T>,
+    ) -> Arc<[Spot<T>]> {
+        let lock = || self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = lock().get(&(square, turn, stays)) {
+            return Arc::clone(found);
+        }
+        let ((salt, gx, gz), gap) = (square, self.scatter.gap);
+        let near = || {
+            let far = crowds(turn);
+            (gx - far..=gx + far)
+                .flat_map(move |x| (gz - far..=gz + far).map(move |z| (salt, x, z)))
+        };
+        let found: Arc<[Spot<T>]> = if stays {
+            let own = self.turn(square, turn, false, make);
+            let around: Vec<Arc<[Spot<T>]>> = (near())
+                .filter(|_| !own.is_empty())
+                .map(|other| self.turn(other, turn, false, make))
+                .collect();
+            let first = |(body, priority): &&Spot<T>| {
+                !(around.iter().flat_map(|spots| spots.iter()))
+                    .any(|(other, theirs)| theirs > priority && crowd(body, other, gap))
+            };
+            own.iter().filter(first).copied().collect()
+        } else {
+            let own: Vec<Spot<T>> = (self.made(square, make).iter())
+                .filter(|(body, priority)| turn_of(body.radius(), *priority) == turn)
+                .copied()
+                .collect();
+            let before: Vec<Arc<[Spot<T>]>> = (near().filter(|_| !own.is_empty()))
+                .flat_map(|other| (0..turn).map(move |earlier| (other, earlier)))
+                .map(|(other, earlier)| self.turn(other, earlier, true, make))
+                .collect();
+            let free = |(body, _): &Spot<T>| {
+                !(before.iter().flat_map(|spots| spots.iter()))
+                    .any(|(other, _)| crowd(body, other, gap))
+            };
+            own.into_iter().filter(free).collect()
+        };
+        let mut memo = lock();
+        // Some worlds' worth of squares, each with its turns.
+        if memo.len() >= 16 * MEMO * usize::from(TURNS) {
+            memo.clear();
+        }
+        memo.insert((square, turn, stays), Arc::clone(&found));
+        found
+    }
+}
+
+/// Whether the first of two bodies holds its ground where their outlines would meet, by their radii
+/// and seeds: the larger.
+pub(super) fn goes_first(a: (f64, u64), b: (f64, u64)) -> bool {
+    a.0 > b.0 || (a.0 == b.0 && a.1 > b.1)
 }
 
 /// A body's outline.
@@ -413,13 +561,65 @@ impl Outline {
         }
     }
 
+    /// About how far it lies from its centre, in blocks: its bays and tongues go a little in and
+    /// out from there.
+    pub(super) fn radius(&self) -> f64 {
+        match *self {
+            Self::Bent { radius, .. } => 1.1 * radius,
+            Self::Ellipse { a, b, .. } => (a + b) / 2.0,
+        }
+    }
+
+    /// Block columns in it and `out` blocks around it: its centre, and rings half way out and all
+    /// the way.
+    pub(super) fn spots(&self, out: f64) -> impl Iterator<Item = [i32; 2]> {
+        const WAYS: [[f64; 2]; 16] = [
+            [1.0, 0.0],
+            [0.924, 0.383],
+            [0.707, 0.707],
+            [0.383, 0.924],
+            [0.0, 1.0],
+            [-0.383, 0.924],
+            [-0.707, 0.707],
+            [-0.924, 0.383],
+            [-1.0, 0.0],
+            [-0.924, -0.383],
+            [-0.707, -0.707],
+            [-0.383, -0.924],
+            [0.0, -1.0],
+            [0.383, -0.924],
+            [0.707, -0.707],
+            [0.924, -0.383],
+        ];
+        let ([cx, cz], far) = (self.centre(), self.radius() + out);
+        let rings = [0.5, 1.0].into_iter().flat_map(move |share| {
+            WAYS.into_iter()
+                .map(move |[x, z]| [cx + share * far * x, cz + share * far * z])
+        });
+        // Whole blocks of a world's width: the conversions are exact.
+        (std::iter::once([cx, cz]).chain(rings)).map(|at| at.map(|v| v.floor() as i32))
+    }
+
     /// How whole many columns in from it the block column (x, z) lies, its centre tested, if it
     /// holds it: 0 on its edge.
     pub(super) fn inside(&self, x: i32, z: i32) -> Option<i32> {
+        let into = self.into(x, z, 0.0)?;
+        // Within a body's radius: the conversion is exact.
+        (into > 0.0).then(|| into.floor() as i32)
+    }
+
+    /// Whether the block column (x, z) lies in it or within `gap` blocks around it.
+    pub(super) fn near(&self, x: i32, z: i32, gap: f64) -> bool {
+        self.into(x, z, gap).is_some_and(|into| into > -gap)
+    }
+
+    /// How far in from it the block column (x, z) lies along the ray from its centre, less than 0
+    /// outside; `None` farther out than `gap` for sure.
+    fn into(&self, x: i32, z: i32, gap: f64) -> Option<f64> {
         let [cx, cz] = self.centre();
         let (dx, dz) = (f64::from(x) + 0.5 - cx, f64::from(z) + 0.5 - cz);
         let away = (dx * dx + dz * dz).sqrt();
-        let into = match *self {
+        Some(match *self {
             Self::Bent {
                 radius,
                 harmonics,
@@ -428,7 +628,7 @@ impl Outline {
                 reach,
                 ..
             } => {
-                if away >= reach {
+                if away >= reach + gap {
                     return None;
                 }
                 // The direction's cosine and sine, then those of 2, 3 and 4 times its angle.
@@ -453,9 +653,6 @@ impl Outline {
                 let across = dz * axis[0] - dx * axis[1];
                 let (u, v) = (along / a, across / b);
                 let rho = (u * u + v * v).sqrt();
-                if rho >= 1.0 {
-                    return None;
-                }
                 // Along the ray from the centre: the edge lies at away / rho.
                 if rho > 0.0 {
                     away * (1.0 / rho - 1.0)
@@ -463,9 +660,7 @@ impl Outline {
                     b
                 }
             }
-        };
-        // Within a body's radius: the conversion is exact.
-        (into > 0.0).then(|| into.floor() as i32)
+        })
     }
 }
 

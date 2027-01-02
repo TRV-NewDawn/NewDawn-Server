@@ -61,7 +61,8 @@ pub(crate) fn sample_of(
     };
     let official = rows.official_pure;
     let Some(adventure2) = &rows.adventure2 else {
-        return sample::take(path, &rows.tiers, official, mode, &leaves_out, decorations);
+        let worlds = (&rows.tiers[..], rows.worlds);
+        return sample::take(path, worlds, official, mode, &leaves_out, decorations);
     };
     let key = WorldKey::of(&adventure2.key)
         .unwrap_or_else(|| panic!("{path}: no adventure2 file {}", adventure2.key));
@@ -171,6 +172,7 @@ mod tests {
     fn quick_sample_is_deterministic() {
         let rows = PathRows {
             status: Status::Active,
+            worlds: 0,
             tiers: vec![10, 13],
             official_pure: 5_724,
             exclude: vec!["spawn_plateau".to_owned()],
@@ -391,6 +393,7 @@ mod tests {
             tiers.dedup();
             let rows = PathRows {
                 status: Status::Active,
+                worlds: 0,
                 tiers,
                 official_pure: columns.len(),
                 exclude: Vec::new(),

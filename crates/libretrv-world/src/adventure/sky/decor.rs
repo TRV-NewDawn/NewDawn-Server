@@ -62,8 +62,6 @@ pub(in crate::adventure) struct Pivot {
 pub(in crate::adventure) enum Refused {
     /// Its top is no grass, or no natural ground holds it.
     Top,
-    /// A pond plate covers it.
-    Plate,
     /// A lot holds the column west of it.
     Lot,
     /// Another hex lies within its tier's radius.
@@ -839,7 +837,7 @@ impl AdventureGround {
         let tops = [(x, z), (x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)]
             .map(|(ax, az)| land.natural_top(ax, az).map(|(y, _)| y));
         let least = tops[1..].iter().copied().min()??;
-        if tops[0].is_none() || land.plated(x, z) || self.lot_of(x - 1, z).is_some() {
+        if tops[0].is_none() || self.lot_of(x - 1, z).is_some() {
             return None;
         }
         if !clear_of_hexes(land, x, z, layer.margin) {
@@ -905,9 +903,6 @@ impl AdventureGround {
         if cell != land.cells(ground).grass {
             return Err(Refused::Top);
         }
-        if land.plated(x, z) {
-            return Err(Refused::Plate);
-        }
         if self.lot_of(x - 1, z).is_some() {
             return Err(Refused::Lot);
         }
@@ -944,7 +939,17 @@ impl AdventureGround {
     fn kit_refuses(&self, [x, z]: [i32; 2], (low, high): ([i32; 2], [i32; 2])) -> bool {
         self.meets_shrine(low, high)
             || !self.dungeons_covering(x, z, 0).is_empty()
+            || self.reshaped(x, z)
             || self.meets_kit(low, high, PlacedDungeon::in_air)
+    }
+
+    /// Whether the kits around the block column `(x, z)` leave its top at another height
+    /// ([`super::fit`]): a tree there would hang or be buried.
+    fn reshaped(&self, x: i32, z: i32) -> bool {
+        self.sky.as_ref().is_some_and(|sky| {
+            let top = |found: Option<(i32, bool)>| found.map(|(y, _)| y);
+            top(self.fitted_top(sky, x, z)) != top(sky.land().natural_top(x, z))
+        })
     }
 
     /// How many of the candidates of `tier` the draw keeps in the square `(gx, gz)` each test of
@@ -1263,7 +1268,7 @@ mod tests {
                 let column = land.column(x, z);
                 let lot = g.lot_of(x, z).is_some() || !g.dungeons_covering(x, z, 0).is_empty();
                 let top = column.last().is_some_and(|&(_, cell)| cell == grass);
-                if top && !lot && !land.plated(x, z) && border(x, z, 6) >= 6.0 {
+                if top && !lot && border(x, z, 6) >= 6.0 {
                     clean += 1;
                 }
                 if !plants_too {

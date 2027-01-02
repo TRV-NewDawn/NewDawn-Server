@@ -613,7 +613,7 @@ fn island_rows(g: &AdventureGround, all: &[(Hex, ZoneOf)], report: &mut Report) 
     report.near(HL, "land share", (0.497, 0.03), share(held, zone7.len()));
     let tops = zone7.iter().filter_map(|(.., c)| c.last().map(|&(y, _)| y));
     report.span(HL, "ground top, least-most", [80, 98], tops);
-    // Zone 6: the low ground under y 110 and the pond plates over it.
+    // Zone 6: the low ground under y 110. The capture's ponds over it are left out.
     const LAKES: &str = "highlands_lakes";
     let zone6 = sample(Biome::IslandsLakes, 136);
     let low_cells = |cells: &[(i32, Cell)]| cells.iter().filter(|(y, _)| *y < 110).count();
@@ -626,29 +626,6 @@ fn island_rows(g: &AdventureGround, all: &[(Hex, ZoneOf)], report: &mut Report) 
         "low ground share",
         (0.534, 0.03),
         share(low, zone6.len()),
-    );
-    let plated: Vec<_> = zone6
-        .iter()
-        .filter(|&&(x, z, _)| land.plated(x, z))
-        .collect();
-    report.near(
-        LAKES,
-        "pond plate share",
-        (0.183, 0.05),
-        share(plated.len(), zone6.len()),
-    );
-    let wet = (plated.iter())
-        .filter(|(.., cells)| {
-            cells
-                .last()
-                .is_some_and(|(_, cell)| cell.kind == super::WATER_KIND)
-        })
-        .count();
-    report.near(
-        LAKES,
-        "water on a plate's columns",
-        (0.79, 0.05),
-        share(wet, plated.len()),
     );
     let mut tops: Vec<i32> = (zone6.iter())
         .filter_map(|(.., cells)| cells.iter().rev().find(|(y, _)| *y < 110).map(|&(y, _)| y))
@@ -726,7 +703,7 @@ const TOP_LAYER: [(Biome, &str, &str, f64, f64); 8] = [
 /// Each ground's plants and decorations, as the top layer's tests measure them, in a window of
 /// 100 round its first hexes' sites. The plants are counted on every second column's open top
 /// (the plant rows' `on`). The decorations' pivots (not the props') are counted per clean grass
-/// top (no lot, kit or plate, 6 or more from another hex), +/- 15 %.
+/// top (no lot or kit, 6 or more from another hex), +/- 15 %.
 fn top_layer_rows(g: &AdventureGround, all: &[(Hex, ZoneOf)], report: &mut Report) {
     const HALF: i32 = 92;
     let sky: &SkyGround = g.sky().unwrap();
@@ -776,7 +753,7 @@ fn top_layer_rows(g: &AdventureGround, all: &[(Hex, ZoneOf)], report: &mut Repor
                         .is_some_and(|&(_, cell)| cell == ground.surface);
                     let taken =
                         g.lot_of(x, z).is_some() || !g.dungeons_covering(x, z, 0).is_empty();
-                    if grass && !taken && !land.plated(x, z) && away(x, z) {
+                    if grass && !taken && away(x, z) {
                         clean += 1;
                     }
                     if (x + z) % 2 == 0 {

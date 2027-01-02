@@ -884,8 +884,8 @@ fn shrine_merchant_takes_adventurine() {
 }
 
 /// A Novice world's Good Karma monkeys stand in its highlands hexes as their prefab's givers
-/// (`libretrv_world::npcs::good_karma`): a monkey's begin stands for the client's dialog, and its
-/// `RequestAdventure` takes its adventure with the monkey as the giver.
+/// (`libretrv_world::npcs`), once a player is near: a monkey's begin stands for the client's
+/// dialog, and its `RequestAdventure` takes its adventure with the monkey as the giver.
 #[test]
 fn karma_monkey_gives_adventure() {
     use libretrv_world::worlds::ZoneLevel;
@@ -922,15 +922,31 @@ fn karma_monkey_gives_adventure() {
         .host
         .create_tier_world(&mut f.store, admin, ZoneLevel::NOVICE, Some(42));
     f.hub = world.unwrap().world.id;
+    let monkeys = |f: &Fixture| -> Vec<_> {
+        let instance = f.host.registry().instance(f.hub).unwrap();
+        (instance.objects())
+            .filter(|object| object.path == MONKEY)
+            .map(|object| object.id)
+            .collect()
+    };
     let alice = f.account("Alice");
     let (mut to_alice, _) = f.join(1, alice, 41);
-    drain(&mut to_alice);
-    let instance = f.host.registry().instance(f.hub).unwrap();
-    let monkeys: Vec<_> = (instance.objects())
-        .filter(|object| object.path == MONKEY)
-        .map(|object| object.id)
+    assert!(monkeys(&f).is_empty(), "who enters waits for none");
+    // She goes about her start, square by square outwards, until one stands near.
+    let start = f.host.registry().instance(f.hub).unwrap();
+    let start = start.player(SessionId(1)).unwrap().position;
+    let mut squares: Vec<[i16; 2]> = (-4..=4)
+        .flat_map(|x| (-4..=4).map(move |z| [x, z]))
         .collect();
-    assert!(!monkeys.is_empty(), "no monkey in the Novice world");
+    squares.sort_by_key(|[x, z]| x.abs().max(z.abs()));
+    let found = squares.into_iter().find_map(|at| {
+        let [x, z] = at.map(|v| f32::from(v) * 300.0);
+        f.moved(1, [start.x + x, start.y, start.z + z]);
+        f.host.think(&mut f.store, Instant::now());
+        Some(monkeys(&f)).filter(|monkeys| !monkeys.is_empty())
+    });
+    let monkeys = found.expect("no monkey about the Novice world's arrival");
+    drain(&mut to_alice);
     let monkey = f.host.registry.object_entity(f.hub, monkeys[0]).unwrap();
     let subject = i64::try_from(monkey.0).unwrap();
 

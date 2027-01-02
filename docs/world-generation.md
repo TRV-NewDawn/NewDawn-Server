@@ -30,7 +30,7 @@ same too.
 | Frigga's Fjord | columns of hexes, its own channels | a fjord with the world's river in it, no columns |
 | Grass and leaves | one tint | each land's own, passing slowly into the next |
 | Uber 12 | its three lands side by side | a sea parts them where two of them clash |
-| Peaceful Hills | dungeons | none; Unity shrines: three players stand on one for 5 seconds, and it pays as a dungeon |
+| Peaceful Hills | dungeons | a third as many patches, half as large; no dungeons; Unity shrines: three players stand on one for 5 seconds, and it pays as a dungeon |
 
 The `lighthouse`, `rainbow` and `skystones` kits, which stood in the Peaceful Hills, stand in the Medieval Highlands.
 
@@ -46,10 +46,11 @@ The `lighthouse`, `rainbow` and `skystones` kits, which stood in the Peaceful Hi
 
 | World | |
 |---|---|
-| Drowned World | reaches twice as far, with larger, hilly, wooded islands; eight of each dragon lair instead of two |
+| Drowned World | reaches twice as far, with larger, hilly, wooded islands; eight of each dragon lair instead of two; open sea over the sea dragon's; no trader ship on a hill |
 | Igneous Islands | reach twice as far, with larger islands, volcanoes and no ring of sand |
 | Tutorial | the village stands as high as before, on the new relief |
-| Sky Realm, Skylands, Everdark, Geode Topside's own world, hub, Shadow Tower, Delves | the same |
+| Cursed Skylands | no ponds in the air; the small islands lie closer, 8 blocks apart at least; the land slopes to the dungeons, and rock hangs around what reaches under it |
+| Sky Realm, Everdark, Geode Topside's own world, hub, Shadow Tower, Delves | the same |
 | Clubs' worlds | the same: `club_lands_keep_their_ground` pins every terraformer's ground as it was before |
 
 ### How long a world lives
@@ -77,6 +78,8 @@ are from a state some hours before this one and have not been taken again. CPU i
 | Memory | | some 10 MB more a world |
 | Zones in WORLD_DATA | 13 to 74 | some 1,600, 1,757 at most in 668 worlds: a longer message at each join |
 
+- Since these numbers, a world is made in 1.0 to 1.2 s where it took 4.3 to 5.6 on the same (other) PC: its seed is
+  chosen faster, and its Good Karma NPCs are looked for once a player comes near (`npcs.rs`), not at its making.
 - With a lifetime of 20 minutes the worlds kept ready (`world.keep_ready`) are made anew every 10 minutes instead of
   every hour: with 4 of them some 14 s of CPU in 10 minutes.
 - At most three atlases are made at once, each taking some 150 MB while it is. What is kept between worlds is bounded:
@@ -104,7 +107,7 @@ An admin's `trvctl world create` and `regen` take a seed as it is, whatever map 
 
 1. **The list** (`worlds.rs`, `Recipe::official`): the level's zones from `data/adventure_worlds.yaml` without the rings
    in the middle.
-2. **The seed** (`worlds/climate.rs`, `best_seed`).
+2. **The seed** (`worlds/climate.rs`, `best_seed`): some 45 ms, where it took 180, for the same seeds.
 3. **Mending** (`worlds/climate.rs`, `settle`): the starts are placed, borders are bent, small patches join a neighbour,
    and lands whose climates clash are parted. Each hex that changes is one more zone in the list, fixed on it, 2,200 at
    most.
