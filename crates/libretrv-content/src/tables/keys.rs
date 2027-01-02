@@ -486,7 +486,7 @@ impl ShotKeys {
     #[must_use]
     pub fn rate(&self, path: &str) -> Option<f32> {
         let cycle = self.by.get(&prefab_key(path))?;
-        (cycle.seconds > 0.0).then(|| cycle.keys.len() as f32 / cycle.seconds)
+        (cycle.seconds > 0.0).then_some(cycle.keys.len() as f32 / cycle.seconds)
     }
 
     /// Reads, for each class prefab's shooters and fans among `uses`, the shot events of the
