@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use libretrv_world::pace::Pace;
 use libretrv_world::{Position, SessionId};
 use tracing::{debug, info, warn};
 
@@ -27,6 +28,10 @@ pub(super) const ALLOWANCE: f32 = 10.0;
 pub(super) const MIN_SPAN: Duration = Duration::from_millis(200);
 /// The blocks past the budget that make a move an impossible teleport.
 pub(super) const TELEPORT_PAST: f32 = 64.0;
+/// The seconds of moves that a slow line may bring at once.
+const SAVED: f32 = 2.0;
+/// How long after the server sent a player somewhere a far move may be that one.
+const SENT_BEFORE: Duration = Duration::from_secs(15);
 /// How long a `FinishTeleport` or a respawn excuses moves (the captures' first far move came
 /// 0.8 to 1 s after it, seen).
 pub(crate) const EXCUSE_TELEPORT: Duration = Duration::from_secs(3);
@@ -43,6 +48,10 @@ const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(super) struct MoveCheck {
     /// Where its last update put it, and when that arrived.
     last: Option<([f32; 3], Instant)>,
+    /// Its moves together: each on its own may go [`ALLOWANCE`] past its speed, however many come.
+    pace: Pace,
+    /// What the last move was besides its [`Verdict`], which only the moderators are told.
+    seen: Option<(Kind, f32)>,
     pub(super) strikes: u32,
     /// Whether its last update was put back.
     snapped: bool,
@@ -97,7 +106,21 @@ impl MoveCheck {
         let moved = dx.hypot(dz).hypot(dy.max(0.0));
         let budget = speed.max(MIN_SPEED) * SLACK * span.as_secs_f32() + ALLOWANCE;
         let past = moved - budget;
-        let excused = excused || self.excused_until.is_some_and(|until| at <= until);
+        let lifted = self.excused_until.is_some_and(|until| at <= until);
+        let sent = self
+            .sent
+            .is_some_and(|sent| at.saturating_duration_since(sent) <= SENT_BEFORE);
+        let excused = excused || lifted;
+        self.seen = None;
+        if excused {
+            if past > TELEPORT_PAST && !lifted && !sent {
+                self.seen = Some((Kind::Excuse, past));
+            }
+        } else if moved.is_finite() && past <= 0.0 {
+            let rate = speed.max(MIN_SPEED) * SLACK;
+            let over = (self.pace).spend(moved, rate, rate * SAVED + ALLOWANCE, at);
+            self.seen = (over > 0.0).then_some((Kind::Pace, over));
+        }
         if excused || !moved.is_finite() || past <= 0.0 {
             self.snapped = false;
             return Verdict::Fine;
@@ -205,10 +228,16 @@ impl WorldHost {
             return true;
         }
         let verdict = member.moves.check(to, arrived, speed, excused, snap);
+        if let Some((kind, past)) = member.moves.seen.take() {
+            self.saw(session, kind, Some(f64::from(past)));
+        }
         let (past, back) = match verdict {
             Verdict::Fine => return true,
             Verdict::Strike { past } => (past, None),
             Verdict::Snap { past, back } => (past, Some(back)),
+        };
+        let Some(member) = self.members.get_mut(&session) else {
+            return true;
         };
         let (strikes, account, entity) = (member.moves.strikes, member.account, member.entity);
         let tell = member.moves.tell(arrived);
@@ -306,6 +335,41 @@ mod tests {
         assert_eq!(lifted, Verdict::Fine);
         let later = check.check([0.0, 90.0, 0.0], at(6000), 4.0, false, true);
         assert!(matches!(later, Verdict::Snap { .. }));
+    }
+
+    /// Steps that are each allowed are seen once they go on, and a far move only when the server
+    /// didn't send its player.
+    #[test]
+    fn fast_steps_and_far_jumps_are_seen() {
+        let t0 = Instant::now();
+        let seen = |step: f32, every: u64| {
+            let mut check = MoveCheck::default();
+            let steps = (0..200).filter(|&n| {
+                let at = t0 + Duration::from_millis(every * n);
+                let to = [step * n as f32, 0.0, 0.0];
+                assert_eq!(check.check(to, at, 4.0, false, true), Verdict::Fine);
+                check.seen.is_some_and(|(kind, _)| kind == Kind::Pace)
+            });
+            steps.count()
+        };
+        // On foot, and at twice that, as on a mount whose stats come late.
+        assert_eq!((seen(0.8, 200), seen(1.6, 200), seen(0.08, 20)), (0, 0, 0));
+        // 50 blocks a second in steps of 10, and of 1.
+        assert!(seen(10.0, 200) > 150 && seen(1.0, 20) > 100);
+
+        let jump = |sent: Option<Instant>, past: f32| {
+            let mut check = MoveCheck::default();
+            check.sent = sent;
+            check.check([0.0; 3], t0, 4.0, false, true);
+            let at = t0 + Duration::from_secs(1);
+            let verdict = check.check([past, 0.0, 0.0], at, 4.0, true, true);
+            assert_eq!(verdict, Verdict::Fine);
+            check.seen.map(|(kind, _)| kind)
+        };
+        assert_eq!(jump(None, 500.0), Some(Kind::Excuse));
+        assert_eq!(jump(Some(t0), 500.0), None);
+        // A dash goes 15 blocks.
+        assert_eq!(jump(None, 30.0), None);
     }
 
     /// A sailed boat's moves pass the check. The boat rests at y 100.4, cruises at 11.5 blocks a

@@ -6145,6 +6145,10 @@ impl WorldHost {
             }
             let events = self.registry.ability_input(session, input, at);
             self.route_engine(store, events, at);
+            let fast = self.registry.take_fast_shots(session);
+            if fast > 0.0 {
+                self.saw(session, Kind::FastShots, Some(f64::from(fast)));
+            }
         }
     }
 

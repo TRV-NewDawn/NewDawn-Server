@@ -147,6 +147,7 @@ pub mod nets;
 pub mod new_start;
 pub mod npcs;
 mod objects;
+pub mod pace;
 pub mod pads;
 pub mod placement_rules;
 pub mod pockets;

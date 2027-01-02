@@ -54,6 +54,7 @@ use crate::loot::LootClock;
 use crate::mobs::{Act, MobSeed, MobView, mob_place, settle};
 use crate::motion::{Blocks, Terrain as _};
 use crate::objects::{self, MAX_WORLD_OBJECTS, ObjectSpec, ObjectView};
+use crate::pace::Pace;
 use crate::pockets::{Corner, Space};
 use crate::progress::Progress;
 use crate::provisional;
@@ -291,6 +292,10 @@ pub(crate) struct Player {
     /// When the Shots of its last bullets arrived, at most
     /// [`crate::ability_entities::SHOTS_PER_SPACING`], the oldest first.
     pub(crate) last_fired: Vec<Instant>,
+    /// Its shots, held against how fast its attacks' animations fire them.
+    pub(crate) shot_pace: Pace,
+    /// How many of them were too many since [`crate::Registry::take_fast_shots`].
+    pub(crate) fast_shots: f32,
     /// Its progress in each class it has any in ([`crate::progress`]); a class without an entry
     /// is at [`Progress::START`].
     pub(crate) progress: BTreeMap<ClassId, Progress>,
@@ -1992,6 +1997,8 @@ impl Instance {
             death: arrival.death,
             died_at: None,
             last_fired: Vec::new(),
+            shot_pace: Pace::default(),
+            fast_shots: 0.0,
             progress: arrival.progress,
             subclasses: arrival.subclasses,
             subclass_changed: None,

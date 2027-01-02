@@ -461,16 +461,32 @@ fn followed<'a>(
 /// The shot events each class's shooters play, by use path ([`prefab_key`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShotKeys {
-    by: BTreeMap<String, Vec<String>>,
+    by: BTreeMap<String, ShotCycle>,
+}
+
+/// The shot events of a shooter's state, once around its animations.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct ShotCycle {
+    keys: Vec<String>,
+    /// How long that takes at least, at speed 1: each animation until it can be interrupted. 0 when
+    /// it isn't known.
+    seconds: f32,
 }
 
 impl ShotKeys {
     /// The key shot number `shot` of a hold of `path` plays, the cycle's turn by turn.
     #[must_use]
     pub fn key(&self, path: &str, shot: u32) -> Option<&str> {
-        let keys = self.by.get(&prefab_key(path))?;
+        let keys = &self.by.get(&prefab_key(path))?.keys;
         let turn = usize::try_from(shot).ok()? % keys.len().max(1);
         keys.get(turn).map(String::as_str)
+    }
+
+    /// The most shots a second a hold of `path` fires, at speed 1, if it is known.
+    #[must_use]
+    pub fn rate(&self, path: &str) -> Option<f32> {
+        let cycle = self.by.get(&prefab_key(path))?;
+        (cycle.seconds > 0.0).then(|| cycle.keys.len() as f32 / cycle.seconds)
     }
 
     /// Reads, for each class prefab's shooters and fans among `uses`, the shot events of the
@@ -511,7 +527,7 @@ impl FromIterator<(String, Vec<String>)> for ShotKeys {
         Self {
             by: keys
                 .into_iter()
-                .map(|(path, keys)| (prefab_key(&path), keys))
+                .map(|(path, keys)| (prefab_key(&path), ShotCycle { keys, seconds: 0.0 }))
                 .collect(),
         }
     }
@@ -601,7 +617,7 @@ impl FromIterator<(String, KeyTimes)> for MoveKeys {
 
 /// The shot events of `state` of `set`, its cycle's variants in turn from its start
 /// ([`gsf::state_cycle`]); `None` when an animation cannot be read or none holds one.
-fn shot_events(install: &Install, set: &AnimationSet, state: &str) -> Option<Vec<String>> {
+fn shot_events(install: &Install, set: &AnimationSet, state: &str) -> Option<ShotCycle> {
     let files = set.files(state);
     let mut turn = Vec::new();
     match gsf::state_cycle(set, state).ok().flatten() {
@@ -614,14 +630,16 @@ fn shot_events(install: &Install, set: &AnimationSet, state: &str) -> Option<Vec
         }
         None => turn.extend(files.first().map(|(variant, _)| variant.clone())),
     }
-    let mut keys = Vec::new();
+    let mut cycle = ShotCycle::default();
     for variant in &turn {
         let (_, path) = files.iter().find(|(name, _)| name == variant)?;
         let animation = install.animation(path).ok()?;
         let texts = animation.events.iter().map(|event| &event.text);
-        keys.extend(texts.filter(|text| is_shot_event(text)).cloned());
+        (cycle.keys).extend(texts.filter(|text| is_shot_event(text)).cloned());
+        let ends = animation.events.iter().find(|e| e.text == INTERRUPTIBLE);
+        cycle.seconds += ends.map_or(animation.duration, |end| end.time.min(animation.duration));
     }
-    (!keys.is_empty()).then_some(keys)
+    (!cycle.keys.is_empty()).then_some(cycle)
 }
 
 /// Whether `text` is a shot event, [`SHOT_EVENT`] or a side's (`shoot_left`).

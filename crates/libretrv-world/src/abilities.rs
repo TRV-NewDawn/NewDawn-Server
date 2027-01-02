@@ -3348,6 +3348,9 @@ impl Instance {
                 Handed::Volley(fires) => events.extend(self.fire_volley(fires, now)),
                 Handed::Shot { owner, path, shot } => {
                     let content = Arc::clone(self.content());
+                    if let Some(rate) = content.shot_keys.rate(&path) {
+                        self.sim.pace_shot(owner, rate, now);
+                    }
                     if let Some(key) = content.shot_keys.key(&path, shot) {
                         events.extend(self.text_key(owner, key, now));
                     }
@@ -4190,6 +4193,14 @@ pub(crate) struct Worn {
 }
 
 impl Registry {
+    /// How many shots of `session`'s player were too many for its attacks' animations since the
+    /// last call. They were fired all the same.
+    pub fn take_fast_shots(&mut self, session: SessionId) -> f32 {
+        let player = self.located_mut(session).ok();
+        let player = player.and_then(|instance| instance.player_mut(session));
+        player.map_or(0.0, |player| std::mem::take(&mut player.fast_shots))
+    }
+
     /// Handles an ability input of `session`'s player at `now`, in the order the client sent it
     /// (module docs).
     pub fn ability_input(

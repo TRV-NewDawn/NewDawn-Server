@@ -55,6 +55,14 @@ pub(crate) enum Kind {
     Shots,
     /// A shorter move past what its speed allows; `worst` in blocks.
     Speed,
+    /// Moves that are each short enough but together go faster than its speed allows; `worst` in
+    /// blocks.
+    Pace,
+    /// A far move right after its client said that it teleported or used something, which trvd sent
+    /// it nowhere for; `worst` in blocks.
+    Excuse,
+    /// More shots than its attack's animation fires; `worst` in shots.
+    FastShots,
     /// A block edit out of reach; `worst` is the distance in blocks.
     Reach,
     /// Blocks broken faster than the tool breaks them.
@@ -72,10 +80,13 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Teleport,
         Self::Shots,
         Self::Speed,
+        Self::Pace,
+        Self::Excuse,
+        Self::FastShots,
         Self::Reach,
         Self::Digging,
         Self::NotOwned,
@@ -91,6 +102,9 @@ impl Kind {
             Self::Teleport => "teleport",
             Self::Shots => "shots",
             Self::Speed => "speed",
+            Self::Pace => "pace",
+            Self::Excuse => "excuse",
+            Self::FastShots => "fast_shots",
             Self::Reach => "reach",
             Self::Digging => "digging",
             Self::NotOwned => "not_owned",
@@ -111,6 +125,8 @@ impl Kind {
             Self::Speed | Self::Reach | Self::Digging | Self::NotOwned | Self::Timers => {
                 Strength::Medium
             }
+            // New, and not yet held against how fair players do.
+            Self::Pace | Self::Excuse | Self::FastShots => Strength::Weak,
             Self::Malformed | Self::Velocity => Strength::Weak,
             Self::Passwords => Strength::Notice,
         }
@@ -122,7 +138,8 @@ impl Kind {
             Self::Teleport | Self::Shots | Self::Timers => 1,
             Self::Speed | Self::NotOwned | Self::Malformed => 3,
             Self::Reach | Self::Digging | Self::Passwords => 5,
-            Self::Velocity => 20,
+            Self::Excuse => 5,
+            Self::Velocity | Self::Pace | Self::FastShots => 20,
         }
     }
 
@@ -132,6 +149,9 @@ impl Kind {
             Self::Teleport => "Jumped further than any speed allows",
             Self::Shots => "Fired faster than any class can",
             Self::Speed => "Moved faster than their speed allows",
+            Self::Pace => "Kept moving faster than their speed allows",
+            Self::Excuse => "Jumped far without the server sending them",
+            Self::FastShots => "Kept firing faster than their weapon does",
             Self::Reach => "Placed or broke blocks out of reach",
             Self::Digging => "Broke blocks faster than the tool can",
             Self::NotOwned => "Tried to use something they do not own",

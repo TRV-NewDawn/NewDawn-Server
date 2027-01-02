@@ -81,6 +81,14 @@ pub(crate) const FIRE_SPACING: Duration = Duration::from_millis(100);
 /// loop, 5, 6 and 7 (`FUN_14078df20`), each a fan's or a multishot's whole volley.
 pub(crate) const SHOTS_PER_SPACING: usize = 3;
 
+/// The attack speed stat (`crate::stats::NAMES`).
+const ATTACK_SPEED: usize = 15;
+/// How many times the shots of its animation a player may fire before they count as too many
+/// ([`Sim::pace_shot`]).
+const SHOT_SLACK: f32 = 1.5;
+/// The seconds of shots that a slow line may bring at once.
+const SHOT_SAVED: f32 = 3.0;
+
 /// The collision mask a shot or a launcher gives its bullet over its prefab's
 /// (`FUN_14078e3e0`, `FUN_140659d10`).
 pub(crate) const SHOT_MASK: i64 = 0x40F;
@@ -965,6 +973,19 @@ impl Sim {
             events.extend(self.fire_aimed(blocks, fire, shot, now));
         }
         events
+    }
+
+    /// Holds a shot `owner` fires at `now` against the `rate` a second its attack's animation fires at
+    /// speed 1.
+    pub(crate) fn pace_shot(&mut self, owner: EntityId, rate: f32, now: Instant) {
+        if let Some(&session) = self.ents.session.get(&owner)
+            && let Some(player) = self.players.get_mut(&session)
+        {
+            let speed = (player.stats.value(ATTACK_SPEED) * 0.01).clamp(1.0, 10.0);
+            let rate = rate * speed * SHOT_SLACK;
+            let most = rate * SHOT_SAVED + SHOTS_PER_SPACING as f32;
+            player.fast_shots += player.shot_pace.spend(1.0, rate, most, now);
+        }
     }
 
     /// Counts `fire`, an aimed shot, toward its owner's rate cap.
