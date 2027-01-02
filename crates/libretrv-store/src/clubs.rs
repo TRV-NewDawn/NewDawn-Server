@@ -755,6 +755,8 @@ impl Clubs<'_> {
             "protected_areas",
             "world_dungeons",
             "world_terraforms",
+            "world_ground_columns",
+            "world_grounds",
             "world_garden",
             "dead_residents",
         ] {

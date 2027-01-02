@@ -11,6 +11,7 @@ use crate::worlds::{
 };
 use crate::zones::{CellSeeds, Hex, Placement, ScenarioSpec, ZoneLayout, ZoneRule, ZoneTest};
 use libretrv_content::kiwi::Cell;
+use libretrv_store::ImportedGround;
 
 /// The template a club world whose row holds `stored` is served with: its own.
 #[must_use]
@@ -243,6 +244,8 @@ pub struct ClubTemplate {
     /// terraformed (the official definition appends each, seen); a hex terraformed again keeps
     /// its place ([`ClubTemplate::terraform`]).
     pub terraformed: Vec<ClubZone>,
+    /// What a recorded ground is laid with ([`crate::laid`]), on template 2's land.
+    pub laid: Option<ImportedGround>,
 }
 
 impl ClubTemplate {
@@ -256,6 +259,7 @@ impl ClubTemplate {
                 biome: data.world.biome,
                 rings: i32::try_from(data.world.rings).unwrap_or(i32::MAX),
                 terraformed: Vec::new(),
+                laid: None,
             }),
             other => Err(WorldError::InvalidConfig(format!(
                 "no club world template of version {other}"
@@ -305,6 +309,21 @@ impl ClubTemplate {
         let own = self.own_zones();
         own.get(index)
             .or_else(|| self.terraformed.get(index.checked_sub(own.len())?))
+    }
+
+    /// With the recorded ground `ground`'s seed and spawn; only template 2's land takes one.
+    #[must_use]
+    pub fn with_ground(mut self, ground: Option<ImportedGround>) -> Self {
+        self.laid = ground.filter(|_| self.terraformable());
+        self
+    }
+
+    /// The seed of the world of `club`, its layout's and its ground's: its recorded ground's, else the club's id, as
+    /// its world row's seed.
+    #[must_use]
+    pub fn seed(&self, club: ClubId) -> u32 {
+        self.laid
+            .map_or_else(|| seed_of(club), |ground| ground.seed)
     }
 
     /// With the zones `terraformed`, each fixed on its hex ([`ClubTemplate::terraform`]); only
@@ -382,16 +401,19 @@ impl ClubTemplate {
     }
 
     /// The zone grid the client finds a club's world's zones on (`FUN_140953170`): its
-    /// layout with the club's id as the world's seed, as its definition gives them.
+    /// layout with the world's seed ([`ClubTemplate::seed`]), as its definition gives them.
     #[must_use]
     pub fn zone_grid(&self, club: ClubId) -> ZoneLayout {
-        ZoneLayout::new(&self.layout(), seed_of(club))
+        ZoneLayout::new(&self.layout(), self.seed(club))
     }
 
     /// The spawn's block column, x and z: template 1's the grid origin's centre, a club's world's
-    /// in template 2 its origin hex's site, a vault's [`VAULT_SPAWN`].
+    /// in template 2 its origin hex's site or its recorded ground's, a vault's [`VAULT_SPAWN`].
     #[must_use]
     pub fn spawn_column(&self, club: ClubId) -> [i32; 2] {
+        if let Some(ImportedGround { spawn, .. }) = self.laid {
+            return [spawn[0], spawn[2]];
+        }
         match self.ground() {
             Ground::Flat => Hex::ORIGIN.centre(HEX_SIZE).map(|at| at.floor() as i32),
             Ground::Land => {
@@ -441,7 +463,7 @@ impl ClubTemplate {
     pub fn land(&self, club: ClubId, template: ShellTemplate) -> AdventureGround {
         let world = TierWorld {
             tier: ZoneLevel::NOVICE,
-            seed: seed_of(club),
+            seed: self.seed(club),
             recipe: self.version,
             realm: Realm::Adventure,
             turn: 0,
@@ -586,8 +608,7 @@ impl ClubTemplate {
     }
 }
 
-/// A club world's seed, its layout's and its ground's: the club's id, as its world row's
-/// seed.
+/// The seed of a club world without a recorded ground: the club's id.
 fn seed_of(club: ClubId) -> u32 {
     u32::try_from(club.0).unwrap_or_default()
 }

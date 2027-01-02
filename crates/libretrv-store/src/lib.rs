@@ -239,8 +239,9 @@ pub use trades::{
 pub use updates::{UPDATES_MAX, Update, UpdatePart, Updates};
 pub use visibility::{Podium, Seen, Shows, Visibility};
 pub use worlds::{
-    Aabb, GardenRow, InvalidAabb, MAX_TIER, NewWorld, PlacedDungeonRow, ProtectedArea,
-    TerraformRow, TowerArrival, World, WorldKind, WorldReset, Worlds,
+    Aabb, GardenRow, GroundColumn, ImportedGround, InvalidAabb, MAX_TIER, NewGround, NewWorld,
+    PlacedDungeonRow, ProtectedArea, TerraformRow, TowerArrival, World, WorldKind, WorldReset,
+    Worlds,
 };
 
 /// Tunables for [`Store::open_with`].

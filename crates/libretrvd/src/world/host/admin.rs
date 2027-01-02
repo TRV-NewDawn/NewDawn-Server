@@ -659,6 +659,18 @@ impl WorldHost {
         Ok((self.reload(store, world)?, removed.removed_chunks))
     }
 
+    /// An admin's `club.import` (`libretrv_world::Registry::admin_import_ground`).
+    pub(crate) fn import_ground(
+        &mut self,
+        store: &mut Store,
+        actor: Actor,
+        world: WorldId,
+        new: &libretrv_store::NewGround<'_>,
+        replace: bool,
+    ) -> Result<libretrv_world::ResetOutcome, WorldError> {
+        (self.registry).admin_import_ground(store, actor, world, new, replace)
+    }
+
     /// The world `world`, unloaded, loaded again at once with its entry's columns encoded: its
     /// row, spawn and map's dungeons as they now are.
     fn reload(&mut self, store: &mut Store, world: WorldId) -> Result<HostedWorld, WorldError> {

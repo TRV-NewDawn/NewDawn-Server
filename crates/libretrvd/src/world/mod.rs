@@ -5,6 +5,7 @@ pub(crate) mod actions;
 pub(crate) mod bench;
 pub(crate) mod build;
 pub mod classes;
+pub mod club_import;
 pub mod columns;
 pub mod content;
 mod game;

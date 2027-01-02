@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 262] = [
+pub const METHODS: [&str; 263] = [
     "status",
     "server.metrics",
     "server.net",
@@ -243,6 +243,7 @@ pub const METHODS: [&str; 262] = [
     "club.detached",
     "club.restore",
     "club.purge",
+    "club.import",
     "auth.ticket",
     "auth.revoke",
     "auth.status",
@@ -966,6 +967,12 @@ pub enum Request {
     /// [`PurgedClub`](crate::results::PurgedClub).
     #[serde(rename = "club.purge")]
     ClubPurge(ClubIdParams),
+    /// `club.import`: put a recorded club world, a folder of `club-worlds` beside the database, in
+    /// place of a club's. Refused while the world is open, while a fixture of the club stands in it,
+    /// and, without `replace`, when it holds a change or an object of its players. Returns
+    /// [`ClubImported`](crate::results::ClubImported).
+    #[serde(rename = "club.import")]
+    ClubImport(ClubImportParams),
     /// `auth.ticket`: have trvd sign a ticket for an account, like the login endpoint issues but
     /// not bound to an address, for tests and the real client's `-T` file. Libre mode only.
     /// Returns [`IssuedTicket`](crate::results::IssuedTicket).
@@ -2265,6 +2272,19 @@ pub struct GearRestatParams {
 pub struct ClubIdParams {
     /// The disbanded club's id (`club.detached`).
     pub club: u64,
+}
+
+/// Parameters of `club.import`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubImportParams {
+    /// The club's id (`club.list`).
+    pub club: u64,
+    /// The world's folder, a name of letters, digits, `-`, `_` and `.`.
+    pub folder: String,
+    /// Whether what its players built there may go.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 /// Parameters of `club.restore`.
@@ -4247,6 +4267,7 @@ impl Request {
             Self::ClubDetached => "club.detached",
             Self::ClubRestore(_) => "club.restore",
             Self::ClubPurge(_) => "club.purge",
+            Self::ClubImport(_) => "club.import",
             Self::AuthTicket(_) => "auth.ticket",
             Self::AuthRevoke(_) => "auth.revoke",
             Self::AuthStatus => "auth.status",
@@ -4589,6 +4610,7 @@ impl Request {
             | Self::ClubChestRemove(_)
             | Self::ClubRestore(_)
             | Self::ClubPurge(_)
+            | Self::ClubImport(_)
             | Self::AuthTicket(_)
             | Self::AuthRevoke(_)
             | Self::AuthSignup(_)
@@ -4976,8 +4998,21 @@ impl Request {
             }
             Self::ClubChestRemove(params) => check_free_text("club", &params.club),
             Self::ClubRestore(ClubRestoreParams { club: 0, .. })
-            | Self::ClubPurge(ClubIdParams { club: 0 }) => {
+            | Self::ClubPurge(ClubIdParams { club: 0 })
+            | Self::ClubImport(ClubImportParams { club: 0, .. }) => {
                 Err(InvalidValue::new("club must be a club's id, 1 or more"))
+            }
+            Self::ClubImport(params) => {
+                let plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+                let name = &params.folder;
+                let fits = (1..=128).contains(&name.len()) && !name.starts_with('.');
+                if fits && name.chars().all(plain) {
+                    Ok(())
+                } else {
+                    Err(InvalidValue::new(
+                        "folder must be the name of a folder, without a path",
+                    ))
+                }
             }
             Self::ChallengeStart(params) => check_free_text("key", &params.key),
             Self::PvpOpen(PvpOpenParams {
@@ -6148,6 +6183,14 @@ mod tests {
                 json!({"method": "club.purge", "params": {"club": 7}}),
             ),
             (
+                Request::ClubImport(ClubImportParams {
+                    club: 7,
+                    folder: "a-club.1".into(),
+                    replace: true,
+                }),
+                json!({"method": "club.import", "params": {"club": 7, "folder": "a-club.1", "replace": true}}),
+            ),
+            (
                 Request::AuthTicket(AccountParams {
                     account: AccountRef::Id(AccountId(3)),
                 }),
@@ -7185,6 +7228,7 @@ mod tests {
             "club.chest_remove",
             "club.restore",
             "club.purge",
+            "club.import",
             "auth.ticket",
             "auth.revoke",
             "auth.signup",

@@ -107,7 +107,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Map | `world.map`, `world.map_links`, `world.map_link`, `world.map_end`: the biomes, dungeons and players of an open world, drawn anew every few seconds, and the [public links](world-map.md) to it |
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
-| Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
+| Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show`, `club.disband` and `club.import`, which puts a recorded world in place of the club's |
 | Drops and rules | | `data.files`, `data.show`, `data.check`, `data.save`, `data.restore`: the files of [world data](#drops-and-rules) behind drops, rewards, mobs and prices, with the feature `data_files`. An owner changes, checks and saves them here |
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.welcome` (the texts of the game's Welcome screen, for players who come in from then on), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Features | `feature.list`, `feature.set`: what each feature does and needs, and its switch. Sign-up on the account page, 2FA and the HTTP API are listed too, with a link to where they are set up |

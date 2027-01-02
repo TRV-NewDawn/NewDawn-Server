@@ -1615,6 +1615,7 @@ pub(crate) fn club_shown(
             |error| warn!(world = %world.id, %error, "a club's world without its template"),
         )
         .ok()?
+        .with_ground(world.ground)
         .with_terraformed(terraformed.iter().copied());
     let mode = protocol::world_kind_number(world.kind).and_then(|n| i32::try_from(n).ok())?;
     Some(WorldShown {

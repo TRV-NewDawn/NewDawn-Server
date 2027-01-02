@@ -2208,6 +2208,15 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Club(ClubCommand::Purge { club }) => {
             Request::ClubPurge(libretrv_admin::ClubIdParams { club })
         }
+        Command::Club(ClubCommand::Import {
+            club,
+            folder,
+            replace,
+        }) => Request::ClubImport(libretrv_admin::ClubImportParams {
+            club,
+            folder,
+            replace,
+        }),
         Command::Garden(GardenCommand::List { account }) => {
             Request::GardenList(AccountParams { account })
         }
@@ -2782,6 +2791,7 @@ fn print_result(
         }),
         Request::ClubRestore(_) => show(out, err, value, render::club_restored),
         Request::ClubPurge(_) => show(out, err, value, render::club_purged),
+        Request::ClubImport(_) => show(out, err, value, render::club_imported),
         Request::AuthRevoke(_) => show(out, err, value, render::tickets_revoked),
         Request::AccountBan(_) | Request::AccountMute(_) | Request::AccountTradeBlock(_) => {
             show(out, err, value, render::sanctioned)

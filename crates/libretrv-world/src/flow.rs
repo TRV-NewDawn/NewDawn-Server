@@ -818,7 +818,7 @@ impl Instance {
             return;
         };
         for &origin in origins {
-            if !self.flow.loaded.insert(origin) {
+            if !self.is_made(origin[0], origin[1]) || !self.flow.loaded.insert(origin) {
                 continue;
             }
             if self.flow.load_looks >= LOAD_LOOKS {

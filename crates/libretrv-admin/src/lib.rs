@@ -98,8 +98,8 @@ pub use request::{
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{
-    ClubChestRemoveParams, ClubIdParams, ClubParams, ClubRestoreParams, CraftingSkillParams,
-    GARDEN_AGE_MAX, GardenAgeParams,
+    ClubChestRemoveParams, ClubIdParams, ClubImportParams, ClubParams, ClubRestoreParams,
+    CraftingSkillParams, GARDEN_AGE_MAX, GardenAgeParams,
 };
 pub use request::{
     DAILY_FILLS_MAX, DAILY_STARS_MAX, DailySetParams, LOGIN_DAY_MAX, RESTED_MINUTES_MAX,

@@ -127,6 +127,7 @@ impl TerraformSite {
             q,
             r,
             objective: self.objective.clone(),
+            imported: false,
         }
     }
 }
@@ -487,8 +488,10 @@ impl crate::Registry {
             Some(zone) => {
                 let row = self.instance(world).ok_or_else(gone)?.world().clone();
                 let rows = store.worlds().terraforms(world)?;
+                let laid = crate::registry::laid_of(store, &row)?;
                 let setup = self.setup_of(&crate::WorldSpec {
                     terraformed: &rows,
+                    laid: &laid,
                     ..crate::WorldSpec::of_row(&row)
                 })?;
                 Some((zone, setup.generator))

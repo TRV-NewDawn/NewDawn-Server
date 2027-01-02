@@ -94,6 +94,39 @@ pub struct World {
     /// Whether trvd made it beside a full world of its kind ([`Worlds::mark_overflow`]): it ends
     /// once empty, and the newest world of its kind or tier is never one.
     pub overflow: bool,
+    /// For a club's world whose ground came from a recording ([`Worlds::import_ground`]).
+    pub ground: Option<ImportedGround>,
+}
+
+/// What a club's world with the ground of a recording is laid with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImportedGround {
+    /// The seed of its zone grid, and of the ground made where the recording has none.
+    pub seed: u32,
+    /// The block players arrive in.
+    pub spawn: [i32; 3],
+}
+
+/// A map column of a recorded ground ([`Worlds::ground_columns`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroundColumn {
+    /// Its minimum corner, x and z.
+    pub origin: [i32; 2],
+    /// The column as libretrv-world encodes it (opaque to the store).
+    pub data: Vec<u8>,
+}
+
+/// A recorded world that takes the place of a club's ([`Worlds::import_ground`]).
+#[derive(Clone, Copy, Debug)]
+pub struct NewGround<'a> {
+    /// Its seed and spawn.
+    pub ground: ImportedGround,
+    /// Its map columns.
+    pub columns: &'a [GroundColumn],
+    /// Its terraformed zones, in the order they were first terraformed.
+    pub terraforms: &'a [TerraformRow],
+    /// Its placed objects.
+    pub objects: &'a [crate::NewObject],
 }
 
 /// A dungeon an admin placed in a world ([`Worlds::place_dungeon`]).
@@ -116,6 +149,8 @@ pub struct TerraformRow {
     pub r: i32,
     /// The objective it was turned into, a terraformer's (`scenario/objective/home/<key>`).
     pub objective: String,
+    /// Whether it came with a recorded ground ([`Worlds::import_ground`]), which holds its land.
+    pub imported: bool,
 }
 
 /// A planted cell of a club's world ([`Worlds::garden`]).
@@ -271,7 +306,11 @@ pub struct ProtectedArea {
 }
 
 const WORLD_COLUMNS: &str =
-    "id, name, kind, seed, profile_id, created_at, pvp, protection, tier, recipe, overflow";
+    "id, name, kind, seed, profile_id, created_at, pvp, protection, tier, recipe, overflow,
+     (SELECT seed FROM world_grounds WHERE world_id = worlds.id),
+     (SELECT spawn_x FROM world_grounds WHERE world_id = worlds.id),
+     (SELECT spawn_y FROM world_grounds WHERE world_id = worlds.id),
+     (SELECT spawn_z FROM world_grounds WHERE world_id = worlds.id)";
 const AREA_COLUMNS: &str =
     "id, world_id, min_x, min_y, min_z, max_x, max_y, max_z, label, created_at";
 
@@ -288,6 +327,13 @@ fn world_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<World> {
         tier: row.get(8)?,
         recipe: row.get(9)?,
         overflow: row.get(10)?,
+        ground: match row.get::<_, Option<u32>>(11)? {
+            Some(seed) => Some(ImportedGround {
+                seed,
+                spawn: [row.get(12)?, row.get(13)?, row.get(14)?],
+            }),
+            None => None,
+        },
     })
 }
 
@@ -354,6 +400,8 @@ pub(crate) fn delete_rows(conn: &Connection, world: WorldId) -> Result<()> {
         "protected_areas",
         "world_dungeons",
         "world_terraforms",
+        "world_ground_columns",
+        "world_grounds",
         "dead_residents",
     ] {
         conn.execute(&format!("DELETE FROM {table} WHERE world_id = ?1"), [world])?;
@@ -811,7 +859,7 @@ impl Worlds<'_> {
     /// The zones terraformed in `world` ([`Worlds::terraform`]), each hex's first terraform first.
     pub fn terraforms(&self, world: WorldId) -> Result<Vec<TerraformRow>> {
         let mut statement = self.store.conn.prepare_cached(
-            "SELECT q, r, objective FROM world_terraforms WHERE world_id = ?1 ORDER BY seq",
+            "SELECT q, r, objective, imported FROM world_terraforms WHERE world_id = ?1 ORDER BY seq",
         )?;
         let rows = statement
             .query_map([world], |row| {
@@ -819,6 +867,7 @@ impl Worlds<'_> {
                     q: row.get(0)?,
                     r: row.get(1)?,
                     objective: row.get(2)?,
+                    imported: row.get(3)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -848,13 +897,16 @@ impl Worlds<'_> {
                 found.kind
             )));
         }
-        let TerraformRow { q, r, objective } = row;
+        let TerraformRow {
+            q, r, objective, ..
+        } = row;
         tx.execute(
             "INSERT INTO world_terraforms (world_id, q, r, objective, seq, terraformed_at)
              VALUES (?1, ?2, ?3, ?4,
                  (SELECT coalesce(max(seq), 0) + 1 FROM world_terraforms WHERE world_id = ?1), ?5)
              ON CONFLICT (world_id, q, r) DO UPDATE
-                 SET objective = excluded.objective, terraformed_at = excluded.terraformed_at",
+                 SET objective = excluded.objective, terraformed_at = excluded.terraformed_at,
+                     imported = 0",
             params![world, q, r, objective, Ts(ts::now())],
         )?;
         tx.execute("UPDATE worlds SET profile_id = NULL WHERE id = ?1", [world])?;
@@ -865,6 +917,95 @@ impl Worlds<'_> {
         tx.commit()?;
         info!(world = %world, q, r, %account, "zone terraformed");
         Ok(())
+    }
+
+    /// The map columns of the recorded ground of `world`, by origin; none for a made one.
+    pub fn ground_columns(&self, world: WorldId) -> Result<Vec<GroundColumn>> {
+        let mut statement = self.store.conn.prepare_cached(
+            "SELECT x, z, data FROM world_ground_columns WHERE world_id = ?1 ORDER BY x, z",
+        )?;
+        let rows = statement
+            .query_map([world], |row| {
+                Ok(GroundColumn {
+                    origin: [row.get(0)?, row.get(1)?],
+                    data: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Gives the club's world `world` the recorded world `new` in place of all it holds, in one
+    /// transaction: its ground, terraformed zones, block edits, objects with what they hold, garden
+    /// and killed residents. Unless `replace`, a world with an edit or an object is refused. Returns
+    /// how many of those went. Audited as `world.import`.
+    pub fn import_ground(
+        &mut self,
+        actor: Actor,
+        world: WorldId,
+        new: &NewGround<'_>,
+        replace: bool,
+    ) -> Result<WorldReset> {
+        let tx = self.store.conn.transaction()?;
+        let found = load_world(&tx, world)?;
+        if found.kind != WorldKind::Club {
+            return Err(StoreError::InvalidInput(format!(
+                "world {world} is a {} world; only a club's world takes a recorded one",
+                found.kind
+            )));
+        }
+        let gone = discard_edits(&tx, world)?;
+        if !replace && (gone.chunks, gone.objects) != (0, 0) {
+            return Err(StoreError::InvalidInput(format!(
+                "world {world} holds {} edited chunk(s) and {} object(s), which would be lost",
+                gone.chunks, gone.objects
+            )));
+        }
+        for table in [
+            "world_terraforms",
+            "world_ground_columns",
+            "world_grounds",
+            "dead_residents",
+        ] {
+            tx.execute(&format!("DELETE FROM {table} WHERE world_id = ?1"), [world])?;
+        }
+        let now = Ts(ts::now());
+        let ImportedGround { seed, spawn } = new.ground;
+        tx.execute(
+            "INSERT INTO world_grounds (world_id, seed, spawn_x, spawn_y, spawn_z, imported_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![world, seed, spawn[0], spawn[1], spawn[2], now],
+        )?;
+        for GroundColumn { origin, data } in new.columns {
+            tx.prepare_cached(
+                "INSERT INTO world_ground_columns (world_id, x, z, data) VALUES (?1, ?2, ?3, ?4)",
+            )?
+            .execute(params![world, origin[0], origin[1], data])?;
+        }
+        for (seq, row) in new.terraforms.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO world_terraforms
+                     (world_id, q, r, objective, seq, terraformed_at, imported)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
+                params![world, row.q, row.r, row.objective, seq as i64 + 1, now],
+            )?;
+        }
+        for object in new.objects {
+            crate::objects::insert(&tx, world, object)?;
+        }
+        tx.execute("UPDATE worlds SET profile_id = NULL WHERE id = ?1", [world])?;
+        let note = format!(
+            "{} column(s), {} zone(s) and {} object(s) in place of {} edited chunk(s) and {} object(s)",
+            new.columns.len(),
+            new.terraforms.len(),
+            new.objects.len(),
+            gone.chunks,
+            gone.objects
+        );
+        audit::note(&tx, actor, "world.import", &world.audit_target(), &note)?;
+        tx.commit()?;
+        info!(world = %world, %actor, "recorded world imported");
+        Ok(gone)
     }
 
     /// The tower kits' marked arrivals ([`Worlds::mark_arrival`]), by kit.
@@ -1210,5 +1351,95 @@ mod placed_dungeon_tests {
             worlds.set_profile(crate::WorldId(404), "x"),
             Err(crate::StoreError::WorldNotFound(_))
         ));
+    }
+
+    /// A recorded ground takes the place of all a club's world holds, in no other kind of world, and goes with it. A hex
+    /// terraformed since is no longer the recording's.
+    #[test]
+    fn recorded_ground_replaces_a_clubs_world() {
+        use crate::{
+            AccountId, GroundColumn, ImportedGround, NewClub, NewGround, NewObject, TerraformRow,
+        };
+
+        let mut store = Store::open_in_memory().unwrap();
+        let admin = Actor::Admin { uid: 1, pid: 1 };
+        let account: AccountId = (store.accounts())
+            .allow(admin, "900000000000601", Some("Zqa"))
+            .unwrap()
+            .id;
+        let club = NewClub {
+            name: "Zq".to_owned(),
+            kind: 0,
+            creator: account,
+            primary: true,
+            position: 0,
+            joined_at: 1,
+            template: 2,
+        };
+        let club = store.clubs().create(Actor::server(), &club).unwrap().club;
+        let object = |x: i32| NewObject {
+            path: "placeable/zq".to_owned(),
+            pos: [x, 60, 0],
+            rotation: 0,
+            tilt: 0,
+            owner: Some(account),
+            item: None,
+            made_in: None,
+        };
+        store.objects().place(club.world, &object(1)).unwrap();
+        let ground = ImportedGround {
+            seed: u32::MAX,
+            spawn: [-5, 61, 7],
+        };
+        let columns = [GroundColumn {
+            origin: [-16, 0],
+            data: vec![1, 2, 3],
+        }];
+        let row = |q: i32, imported: bool| TerraformRow {
+            q,
+            r: 0,
+            objective: "scenario/objective/home/zq".to_owned(),
+            imported,
+        };
+        let zones = [row(1, true), row(0, true)];
+        let objects = [object(2), object(3)];
+        let new = NewGround {
+            ground,
+            columns: &columns,
+            terraforms: &zones,
+            objects: &objects,
+        };
+        let hub = (store.worlds())
+            .create(admin, &NewWorld::new("hub", WorldKind::Hub))
+            .unwrap();
+        assert!((store.worlds().import_ground(admin, hub.id, &new, true)).is_err());
+        assert!((store.worlds().import_ground(admin, club.world, &new, false)).is_err());
+        assert_eq!(
+            store.worlds().get(club.world).unwrap().unwrap().ground,
+            None
+        );
+        assert_eq!(store.objects().list(club.world).unwrap().len(), 1);
+
+        let gone = (store.worlds())
+            .import_ground(admin, club.world, &new, true)
+            .unwrap();
+        assert_eq!((gone.chunks, gone.objects), (0, 1));
+        let world = store.worlds().get(club.world).unwrap().unwrap();
+        assert_eq!(world.ground, Some(ground));
+        assert_eq!(store.worlds().ground_columns(club.world).unwrap(), columns);
+        assert_eq!(store.worlds().terraforms(club.world).unwrap(), zones);
+        assert_eq!(store.objects().list(club.world).unwrap().len(), 2);
+        (store.worlds())
+            .terraform(club.world, account, &row(1, false), (&[], &[]))
+            .unwrap();
+        let now = [row(1, false), row(0, true)];
+        assert_eq!(store.worlds().terraforms(club.world).unwrap(), now);
+
+        let disband = [crate::ClubChange::Disband { club: club.id }];
+        (store.clubs())
+            .write(Actor::server(), None, &disband)
+            .unwrap();
+        store.clubs().purge(admin, club.id).unwrap();
+        assert_eq!(store.worlds().ground_columns(club.world).unwrap(), []);
     }
 }

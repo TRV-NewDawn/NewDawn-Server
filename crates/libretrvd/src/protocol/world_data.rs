@@ -626,8 +626,7 @@ impl WorldDefinition {
             id,
             name,
             scenario_name: scenario.portal_key.to_owned(),
-            // The club's id, as the store's world row holds it.
-            seed: u32::try_from(club).unwrap_or_default(),
+            seed: template.seed(libretrv_world::clubs::ClubId(club)),
             cell_seeds: layout.cell_seeds,
             level: 0,
             spawn: [spawn[0], -1, spawn[1]],

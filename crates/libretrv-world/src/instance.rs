@@ -3358,7 +3358,7 @@ impl Instance {
             return Vec::new();
         };
         // Nothing of the ground grows in the hidden corner (crate::pockets).
-        let grown = origins.iter().filter(|&&[x, z]| self.is_ground(x, z));
+        let grown = origins.iter().filter(|&&[x, z]| self.is_made(x, z));
         let objects = grown.flat_map(|&origin| ground.harvest_objects(origin));
         let standing = objects.filter(|object| {
             let [x, y, z] = object.cell;
@@ -3379,7 +3379,7 @@ impl Instance {
         use crate::adventure::harvest::{Form, wild_cell};
         let [x, y, z] = wild_cell(entity.0)?;
         let pos = BlockPos::new(x, y, z);
-        let ground = self.adventure_ground().filter(|_| self.is_ground(x, z))?;
+        let ground = self.adventure_ground().filter(|_| self.is_made(x, z))?;
         let grown = ground.harvest_in([x, z], [x, z]);
         let plant = grown.into_iter().find(|grown| grown.at == [x, y, z])?;
         let Form::Wild { tag, .. } = &plant.plant.form else {
@@ -3420,7 +3420,7 @@ impl Instance {
     /// an adventure's harvest layer (crate::adventure::harvest). Or it is a plant of a delve's
     /// dressing or room ([`crate::delves::ground::DelveGround::plant_at`]).
     pub(crate) fn generated_plant_tag(&self, pos: BlockPos) -> Option<String> {
-        if self.edits.get(pos).is_some() || !self.is_ground(pos.x, pos.z) {
+        if self.edits.get(pos).is_some() || !self.is_made(pos.x, pos.z) {
             return None;
         }
         let plant = match self.adventure_ground() {

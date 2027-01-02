@@ -960,7 +960,13 @@ mod tests {
         "worlds",
     ];
     /// Of a world, gone with a club's.
-    const OF_WORLDS: [&str; 3] = ["world_dungeons", "world_garden", "world_terraforms"];
+    const OF_WORLDS: [&str; 5] = [
+        "world_dungeons",
+        "world_garden",
+        "world_ground_columns",
+        "world_grounds",
+        "world_terraforms",
+    ];
 
     fn tables(store: &Store) -> BTreeSet<String> {
         let sql =

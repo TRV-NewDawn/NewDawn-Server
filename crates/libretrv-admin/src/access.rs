@@ -126,6 +126,7 @@ pub fn needs_second(request: &Request) -> bool {
         | Request::WorldReset(_)
         | Request::WorldRegen(_)
         | Request::ClubPurge(_)
+        | Request::ClubImport(_)
         | Request::BoardsClear(_) => true,
         Request::ClaimsGrantAll(params) => params.account.is_none(),
         Request::GoalsSave(params) => params.gift.is_some(),

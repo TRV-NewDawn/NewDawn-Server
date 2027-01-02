@@ -833,6 +833,18 @@ impl CapturedColumns {
             .map(|c| &c.message)
     }
 
+    /// Each column as the model holds it, with its block-entity updates.
+    pub(crate) fn parts(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            &Arc<ColumnData>,
+            Option<&Arc<[wire::MapdataChunkOverrides]>>,
+        ),
+    > + '_ {
+        (self.columns.iter()).map(|column| (&column.data, column.block_entities.as_ref()))
+    }
+
     /// What the file holds, by counts and bounds.
     #[must_use]
     pub fn summary(&self) -> CapturedColumnsSummary {
@@ -932,7 +944,7 @@ fn decode_all(read: Vec<ReadColumn>) -> Result<Vec<CapturedColumn>, (usize, Stri
 }
 
 /// The threads a whole-file decode or encode runs on: as many as the host offers, up to 8.
-fn worker_threads() -> usize {
+pub(crate) fn worker_threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
         .clamp(1, 8)

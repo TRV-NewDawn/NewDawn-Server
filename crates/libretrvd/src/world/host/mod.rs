@@ -594,12 +594,15 @@ fn club_setup(
     let data = content.data.clubs();
     let vault = spec.kind == WorldKind::VaultClub;
     let terraformed = libretrv_world::terraform::zones_of(spec.terraformed);
-    let template = ClubTemplate::of(data, version, vault)?.with_terraformed(terraformed);
+    let template = ClubTemplate::of(data, version, vault)?
+        .with_ground(spec.ground)
+        .with_terraformed(terraformed);
     // The row of a club world holds the club id as its seed (libretrv-store).
     let club = libretrv_world::clubs::ClubId(spec.seed.unwrap_or_default());
     let column = template.spawn_column(club);
     let entry = columns::adventure_entry(column);
     let shell = adventure.template.clone();
+    let mut sent = libretrv_world::laid::Blobs::new();
     let set = match template.ground() {
         Ground::Flat => ColumnSet::flat_ground(template.column(&shell)?, entry, shell)?,
         Ground::Land => {
@@ -608,7 +611,12 @@ fn club_setup(
                 .land(club, shell)
                 .with_ore_scale(scale)
                 .with_decorations(Arc::clone(&adventure.decorations));
-            ColumnSet::adventure(land, entry)?
+            let mut set = ColumnSet::adventure(land, entry)?;
+            if !spec.laid.is_empty() {
+                let remade = libretrv_world::laid::remade(spec.terraformed);
+                sent = libretrv_world::laid::lay(&mut set, spec.laid, &remade)?;
+            }
+            set
         }
         Ground::Island => {
             let mut set = ColumnSet::flat_ground(ClubTemplate::sky(&shell)?, entry, shell.clone())?;
@@ -634,7 +642,15 @@ fn club_setup(
     } else {
         Vec::new()
     };
-    let terrain = ColumnTerrain::from_set(set, &content.blocks, column)?;
+    let terrain = match template.laid {
+        Some(ground) => {
+            let [x, y, z] = ground.spawn;
+            let spawn = Position::standing_on(BlockPos::new(x, y - 1, z));
+            ColumnTerrain::from_set_at(set, &content.blocks, spawn)?
+        }
+        None => ColumnTerrain::from_set(set, &content.blocks, column)?,
+    };
+    terrain.keep_sent(sent);
     Ok(InstanceSetup {
         config,
         generator: Box::new(adventure.pooled(terrain)),

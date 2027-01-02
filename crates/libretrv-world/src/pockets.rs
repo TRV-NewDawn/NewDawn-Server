@@ -304,6 +304,14 @@ impl Instance {
         self.space_of(BlockPos::new(x, 0, z)) == Space::World
     }
 
+    /// Whether the block column `(x, z)` is ground the world's generator makes, not a recorded column
+    /// ([`crate::laid`]) either: only there does what it grows stand.
+    pub(crate) fn is_made(&self, x: i32, z: i32) -> bool {
+        let origin = crate::column_origin(x, z);
+        let set = self.generator.columns().and_then(crate::ColumnTerrain::set);
+        self.is_ground(x, z) && set.is_none_or(|set| set.column(origin).is_none())
+    }
+
     /// Whether `pos` lies in the hidden corner off every standing pocket's lot: open air, where
     /// nothing is built, placed or flows.
     pub(crate) fn is_void(&self, pos: BlockPos) -> bool {

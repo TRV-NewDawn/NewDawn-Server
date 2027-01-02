@@ -106,10 +106,11 @@ pub(crate) fn tick(instance: &mut Instance, now: Instant) -> Vec<Outgoing> {
         let high = column_origin(x + reach, z + reach);
         for ox in (low[0]..=high[0]).step_by(COLUMN_EDGE as usize) {
             for oz in (low[1]..=high[1]).step_by(COLUMN_EDGE as usize) {
+                let made = instance.is_made(ox, oz);
                 let memo = &mut instance.live_plants.memo;
                 let objects = memo.entry([ox, oz]).or_insert_with(|| {
                     let objects = ground.harvest_objects([ox, oz]).into_iter();
-                    let grows = (corner).is_none_or(|c| c.space_of(ox, oz) == Space::World);
+                    let grows = made && (corner).is_none_or(|c| c.space_of(ox, oz) == Space::World);
                     objects.filter(|object| object.live && grows).collect()
                 });
                 for object in objects.iter() {

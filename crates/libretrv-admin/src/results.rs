@@ -1510,6 +1510,27 @@ pub struct PurgedClub {
     pub objects: u64,
 }
 
+/// Result of `club.import`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClubImported {
+    /// The club's id.
+    pub club: u64,
+    /// Its world.
+    pub world: WorldId,
+    /// The map columns of the recording.
+    pub columns: u32,
+    /// Its terraformed zones.
+    pub zones: u32,
+    /// The objects placed.
+    pub objects: u32,
+    /// The objects left out, by prefab: of no use here, or a second one in a cell.
+    pub left_out: std::collections::BTreeMap<String, u32>,
+    /// The edited chunks that went.
+    pub edits_gone: u32,
+    /// The objects that went.
+    pub objects_gone: u32,
+}
+
 /// Result of `club.show`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClubReport {

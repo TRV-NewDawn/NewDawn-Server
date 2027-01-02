@@ -770,6 +770,96 @@ impl ColumnData {
         })
     }
 
+    /// The recorded column at `origin` ([`crate::laid`]) whose blob is `blob`, with the light it came with.
+    pub(crate) fn laid(origin: [i32; 2], blob: &[u8]) -> Result<Self, WorldError> {
+        check_origin(origin)?;
+        Ok(Self {
+            captured: true,
+            lit: true,
+            ..Self::of_blob(origin, blob)?.packed()
+        })
+    }
+
+    /// Takes the cells of `from` in the block columns `picked` takes, by their x and z in the column, with its block
+    /// entities there. It is lit anew.
+    pub(crate) fn take_cells(
+        &mut self,
+        from: &Self,
+        picked: impl Fn(usize, usize) -> bool,
+    ) -> Result<(), WorldError> {
+        self.lit = false;
+        let edge = kiwi::CHUNK_EDGE;
+        let blank = || ChunkCells::filled(AIR_CELL);
+        for k in 0..CHUNKS {
+            let mut cells = self.cells[k]
+                .as_ref()
+                .map_or_else(blank, ChunkStore::unpack);
+            let other = from.cells[k]
+                .as_ref()
+                .map_or_else(blank, ChunkStore::unpack);
+            for i in (0..CHUNK_CELLS).filter(|i| picked(i % edge, i / edge % edge)) {
+                cells.set(i, other.get(i).unwrap_or(AIR_CELL));
+            }
+            // Chunk-local: 0 to 15.
+            let theirs = |r: &kiwi::BlockEntityRecord| picked(r.pos[0] as usize, r.pos[2] as usize);
+            let mut records = self.records(k).unwrap_or_default();
+            records.block_entities.retain(|r| !theirs(r));
+            let added = from.records(k).unwrap_or_default().block_entities;
+            records
+                .block_entities
+                .extend(added.into_iter().filter(theirs));
+            (records.block_entities).sort_by_key(|r| [r.pos[1], r.pos[2], r.pos[0]]);
+            self.set_records(k, &records)?;
+            self.put_cells(k, &cells);
+        }
+        Ok(())
+    }
+
+    /// Gives chunk `k` the cells `cells`, none when they are all empty air.
+    fn put_cells(&mut self, k: usize, cells: &ChunkCells) {
+        let solid = cells.solid_count();
+        let chunk = &mut self.shell.chunks[k];
+        chunk.cells = solid > 0;
+        set_cell_count(&mut chunk.fixed, solid);
+        self.cells[k] = (solid > 0).then(|| ChunkStore::pack(cells));
+    }
+
+    /// Makes the cells at `cells` (x and z in the column, y its height) the air over them, without their block entities.
+    pub fn clear_cells(&mut self, cells: &[[usize; 3]]) -> Result<(), WorldError> {
+        let edge = kiwi::CHUNK_EDGE;
+        for k in 0..CHUNKS {
+            let here: Vec<[usize; 3]> = (cells.iter().filter(|[_, y, _]| y / edge == k))
+                .copied()
+                .collect();
+            let Some(mut chunk) = (!here.is_empty())
+                .then(|| self.cells[k].as_ref().map(ChunkStore::unpack))
+                .flatten()
+            else {
+                continue;
+            };
+            for &[x, y, z] in &here {
+                let light = (self.cell(x, y + 1, z)).map_or(SKY_LIGHT, |above| above.light);
+                if let Some(index) = ChunkCells::index(x, y % edge, z) {
+                    chunk.set(index, Cell { light, ..AIR_CELL });
+                }
+            }
+            let mut records = self.records(k).unwrap_or_default();
+            records.block_entities.retain(|r| {
+                !(here.iter()).any(|&[x, y, z]| r.pos == [x, y % edge, z].map(|v| v as i32))
+            });
+            self.set_records(k, &records)?;
+            self.put_cells(k, &chunk);
+        }
+        Ok(())
+    }
+
+    /// Takes away its owner, its header's too.
+    pub fn release(&mut self) {
+        self.owner = None;
+        self.apply_owner = false;
+        self.set_header_owner(0);
+    }
+
     /// The column with its cells kept small ([`ChunkStore::pack`]), some 220 KB of them else.
     fn packed(mut self) -> Self {
         for chunk in self.cells.iter_mut().flatten() {
@@ -2251,6 +2341,11 @@ impl ColumnSet {
         (added, left_out)
     }
 
+    /// Lays `column` in place of what the ground beyond makes there ([`crate::laid`]).
+    pub(crate) fn lay(&mut self, column: Arc<ColumnData>) {
+        self.columns.insert(column.origin, column);
+    }
+
     /// Clears the captured lots (trvd: the hub's): every column whose owner is not `keep` loses
     /// it, and each of `lots`, by origin and floor, becomes an empty lot (`ColumnData::empty_lot`).
     /// Returns how many lost their owner.
@@ -3349,6 +3444,19 @@ impl ColumnTerrain {
             owner,
             apply_owner,
         })
+    }
+
+    /// Keeps `blob` as the set's own column at `origin` without edits, in both variants.
+    pub(crate) fn keep_blob(&self, origin: [i32; 2], blob: &Arc<[u8]>) {
+        let mut memo = self.memo();
+        for open in [false, true] {
+            let key = MemoKey {
+                origin: Some(origin),
+                open,
+                edited: false,
+            };
+            memo.put(key, (&[], &[], &[]), (blob, None), true);
+        }
     }
 
     /// Of the edits `beside` the column at `origin`, those that change what their own column does to

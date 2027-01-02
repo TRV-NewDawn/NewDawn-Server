@@ -82,6 +82,11 @@ pub struct WorldSpec<'a> {
     /// For a club's world, its terraformed zones (`libretrv_store::Worlds::terraforms`), which its
     /// template and ground take ([`crate::terraform::zones_of`]).
     pub terraformed: &'a [libretrv_store::TerraformRow],
+    /// For a club's world with a recorded ground, its seed and spawn.
+    pub ground: Option<libretrv_store::ImportedGround>,
+    /// That ground's map columns (`libretrv_store::Worlds::ground_columns`), laid over the made ones
+    /// ([`crate::laid`]).
+    pub laid: &'a [libretrv_store::GroundColumn],
     /// For a delve's world, its order ([`Registry::open_delve`]), which its ground is grown from.
     pub delve: Option<&'a crate::delves::DelveOrder>,
 }
@@ -99,6 +104,8 @@ impl<'a> WorldSpec<'a> {
             pads: None,
             club_template: None,
             terraformed: &[],
+            ground: None,
+            laid: &[],
             delve: None,
         }
     }
@@ -109,6 +116,7 @@ impl<'a> WorldSpec<'a> {
         Self {
             tier: TierWorld::of_row(row),
             club_template: row.recipe.filter(|_| row.kind.is_club()),
+            ground: row.ground,
             ..Self::new(&row.name, row.kind, row.seed)
         }
     }
@@ -122,6 +130,17 @@ impl<'a> WorldSpec<'a> {
             ..Self::new(name, made.kind(), seed)
         }
     }
+}
+
+/// The map columns of the recorded ground of `row`'s world; none for a made one.
+pub(crate) fn laid_of(
+    store: &mut Store,
+    row: &World,
+) -> Result<Vec<libretrv_store::GroundColumn>, WorldError> {
+    Ok(match row.ground {
+        Some(_) => store.worlds().ground_columns(row.id)?,
+        None => Vec::new(),
+    })
 }
 
 /// The setup of a world just created ([`Registry::create`]), and what it was made of.
@@ -148,6 +167,7 @@ impl Made {
             && (self.seed, self.tier) == (spec.seed, spec.tier)
             && spec.placed.is_empty()
             && spec.terraformed.is_empty()
+            && spec.ground.is_none()
     }
 }
 
@@ -1623,6 +1643,7 @@ impl Registry {
                 |error| warn!(world = %row.id, %error, "a club's world without its template"),
             )
             .ok()?
+            .with_ground(row.ground)
             .with_terraformed(crate::terraform::zones_of(terraformed));
         Some(crate::instance::ClubWorld {
             club,
@@ -2464,6 +2485,37 @@ impl Registry {
         })
     }
 
+    /// `trvctl club import`: gives the unloaded or empty club's world `world` the recorded world `new` in place of all
+    /// it holds (`libretrv_store::Worlds::import_ground`).
+    pub fn admin_import_ground(
+        &mut self,
+        store: &mut Store,
+        actor: Actor,
+        world: WorldId,
+        new: &libretrv_store::NewGround<'_>,
+        replace: bool,
+    ) -> Result<ResetOutcome, WorldError> {
+        require_admin(actor, "world.import")?;
+        let row = (store.worlds().get(world)?).ok_or(WorldError::UnknownWorld(world))?;
+        let data = self.content.data.clubs();
+        let vault = row.kind != WorldKind::Club;
+        let template =
+            crate::club_world::ClubTemplate::of(data, row.recipe.unwrap_or_default(), vault)?;
+        if !template.terraformable() {
+            return Err(WorldError::InvalidConfig(format!(
+                "world {world} has no land to take a recorded ground"
+            )));
+        }
+        self.unload(store, world)?;
+        self.served.kept().remove(&world);
+        let removed = (store.worlds()).import_ground(actor, world, new, replace)?;
+        Ok(ResetOutcome {
+            removed_chunks: removed.chunks,
+            removed_objects: removed.objects,
+            events: Vec::new(),
+        })
+    }
+
     /// Loads a world if it is not loaded yet.
     pub fn load(&mut self, store: &mut Store, world: WorldId) -> Result<(), WorldError> {
         if self.instances.contains_key(&world) {
@@ -2488,9 +2540,11 @@ impl Registry {
         } else {
             Vec::new()
         };
+        let laid = laid_of(store, &row)?;
         let spec = WorldSpec {
             placed: &placed,
             terraformed: &terraformed,
+            laid: &laid,
             ..WorldSpec::of_row(&row)
         };
         let setup = match self.made.take().filter(|made| made.serves(&row, &spec)) {

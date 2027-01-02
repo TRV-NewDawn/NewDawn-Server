@@ -115,6 +115,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(91, "0091_commons.sql"),
     migration!(92, "0092_club_log_dev.sql"),
     migration!(93, "0093_object_worlds.sql"),
+    migration!(94, "0094_world_grounds.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -328,6 +329,8 @@ mod tests {
                 "webhooks",
                 "world_dungeons",
                 "world_garden",
+                "world_ground_columns",
+                "world_grounds",
                 "world_likes",
                 "world_terraforms",
                 "worlds",

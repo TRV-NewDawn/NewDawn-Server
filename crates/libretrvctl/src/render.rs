@@ -1438,6 +1438,29 @@ pub(crate) fn club_purged(out: &mut dyn Write, purged: &PurgedClub) -> io::Resul
     )
 }
 
+/// `club import`.
+pub(crate) fn club_imported(
+    out: &mut dyn Write,
+    done: &libretrv_admin::results::ClubImported,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "club {}'s world {} is now the recorded one: {} columns, {} zones, {} objects ({} edited \
+         chunks and {} objects went)",
+        done.club,
+        done.world,
+        done.columns,
+        done.zones,
+        done.objects,
+        done.edits_gone,
+        done.objects_gone
+    )?;
+    for (prefab, count) in &done.left_out {
+        writeln!(out, "left out: {count} x {prefab}")?;
+    }
+    Ok(())
+}
+
 /// `world create`.
 pub(crate) fn world_created(out: &mut dyn Write, world: &WorldSummary) -> io::Result<()> {
     match world.tier {

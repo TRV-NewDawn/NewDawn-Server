@@ -51,6 +51,7 @@ mod appeals;
 mod auth;
 mod backups;
 mod bugs;
+mod club_import;
 mod data_files;
 mod features;
 mod goals;
@@ -3028,6 +3029,7 @@ impl Backend {
                     .ok_or_else(|| no_club(&club.0.to_string()))?;
                 to_result(&club_summary(found))
             }
+            Request::ClubImport(params) => self.club_import(actor, params).await,
             Request::ClubPurge(params) => {
                 let club = libretrv_world::clubs::ClubId(params.club.cast_signed());
                 let row = self

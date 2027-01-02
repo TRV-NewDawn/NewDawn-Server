@@ -445,6 +445,7 @@ fn world_row(kind: WorldKind, name: &str, tier: Option<u8>) -> World {
         tier,
         recipe: Some(1),
         overflow: false,
+        ground: None,
     }
 }
 

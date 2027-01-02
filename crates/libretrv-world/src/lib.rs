@@ -131,6 +131,7 @@ pub mod inventory;
 pub mod item_limits;
 mod kept;
 pub mod kill_quests;
+pub mod laid;
 mod light;
 pub mod liquids;
 mod live_plants;

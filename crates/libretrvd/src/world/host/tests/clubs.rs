@@ -2649,6 +2649,7 @@ fn terraformer_changes_zone() {
         q: -1,
         r: 0,
         objective: format!("{OBJECTIVE}#2"),
+        imported: false,
     };
     assert_eq!(f.store.worlds().terraforms(world).unwrap(), [row]);
 
@@ -3591,4 +3592,164 @@ fn worldlink_portal_leads_where_it_was_made() {
         .remove_object(&mut f.store, SessionId(MASTER), at, now)
         .unwrap();
     assert_eq!(made_in(&f, MASTER), [Some(vault)]);
+}
+
+/// A recorded world of made-up columns in a folder, its zone on ring 1 terraformed: flat stone up to y 149, higher than
+/// the land of today, a chest and a
+/// Rally's point on it. Its players arrive at [8, 150, 8].
+fn recorded(origins: &[[i32; 2]]) -> tempfile::TempDir {
+    use base64ct::{Base64, Encoding as _};
+    use libretrv_content::kiwi::Cell;
+    use libretrv_world::{ColumnData, ShellTemplate};
+
+    let dir = tempfile::tempdir().unwrap();
+    let stone = Cell {
+        kind: 1,
+        data: 1,
+        light: 0,
+    };
+    let mut lines = vec![serde_json::json!({"type": "meta", "format": "trv-map-columns/1"})];
+    for &origin in origins {
+        let sky = Cell {
+            light: 15,
+            ..Cell::default()
+        };
+        let cell = |_: usize, y: usize, _: usize| if y < 150 { stone } else { sky };
+        let column = ColumnData::generated(origin, &ShellTemplate::blank(), None, cell).unwrap();
+        let message = wire::WorldMapData {
+            x: Some(origin[0]),
+            z: Some(origin[1]),
+            column: column.encode(false, &[]).unwrap().into(),
+            ..wire::WorldMapData::default()
+        };
+        let bytes = message.to_raw().encode().unwrap();
+        let bytes = Base64::encode_string(&bytes);
+        lines.push(
+            serde_json::json!({"type": "column", "x": origin[0], "z": origin[1], "bytes": bytes}),
+        );
+    }
+    lines.push(serde_json::json!({"type": "end", "columns": origins.len()}));
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    std::fs::write(dir.path().join("zq.columns.jsonl"), text).unwrap();
+    let world = serde_json::json!({
+        "name": "Zq", "seed": 77, "spawn": [8, 150, 8], "kind": 11, "hex_size": [75.0, 75.0],
+        "noise_scale": [100.0, 100.0], "jitter": 1.0,
+        "zones": [
+            {"name": "a", "place": [0, 0], "placement": 0},
+            {"name": "b", "place": [1, 1], "placement": 0},
+            {"name": "c", "place": [-1, 0], "placement": 1, "terraform_objective": "parkinglot"},
+        ],
+    });
+    std::fs::write(dir.path().join("world.json"), world.to_string()).unwrap();
+    let objects = serde_json::json!([
+        {"prefab": "placeable/chest_personal_basic_interactive", "cell": [3, 150, 5], "yaw": 270.0},
+        {"prefab": "placeable/block/fixture/adventure_npc_slot_0_interactive", "cell": [4, 150, 5], "yaw": 0.0},
+    ]);
+    std::fs::write(dir.path().join("objects.json"), objects.to_string()).unwrap();
+    dir
+}
+
+/// A recorded world takes the place of a club's: its columns, seed, arrival, zones and objects, also after the world
+/// closed. A zone terraformed since is made anew, down to the block column, and the rest stays as it was recorded.
+#[test]
+fn recorded_world_replaces_a_clubs() {
+    use libretrv_store::{NewGround, TerraformRow};
+    use libretrv_world::zones::Hex;
+
+    let (mut f, [master, ..], club, world, _) = clubs_fixture_of(tables::placeholder(), 2);
+    let around: Vec<[i32; 2]> = (-16..16)
+        .flat_map(|x| (-16..16).map(move |z| [x * 16, z * 16]))
+        .collect();
+    let dir = recorded(&around);
+    let content = f.host.registry().content().clone();
+    let read = crate::world::club_import::read(dir.path(), master, &content).unwrap();
+    assert_eq!(read.columns.len(), around.len());
+    assert_eq!(read.left_out.len(), 1, "{:?}", read.left_out);
+    let [chest] = read.objects.as_slice() else {
+        panic!("{:?}", read.objects);
+    };
+    assert_eq!((chest.rotation, chest.owner), (1, Some(master)));
+
+    let server = Actor::Admin { uid: 1, pid: 1 };
+    let new = NewGround {
+        ground: read.ground,
+        columns: &read.columns,
+        terraforms: &read.terraforms,
+        objects: &read.objects,
+    };
+    (f.host)
+        .import_ground(&mut f.store, server, world, &new, false)
+        .unwrap();
+    f.host.serve_club_world(&mut f.store, club).unwrap();
+    let blob = |f: &Fixture, origin: [i32; 2]| {
+        let instance = f.host.registry().instance(world).unwrap();
+        instance
+            .entry_column(origin, false)
+            .unwrap()
+            .unwrap()
+            .column
+    };
+    {
+        let instance = f.host.registry().instance(world).unwrap();
+        assert_eq!(instance.spawn().to_array(), [8.5, 150.0, 8.5]);
+        assert!(instance.objects().any(|o| o.path == chest.path));
+        let template = instance.club_template().unwrap();
+        assert_eq!((template.seed(club), template.terraformed.len()), (77, 1));
+        let definition =
+            protocol::WorldDefinition::club(1, club.0, 0, "Zq".into(), template, [8, 8]);
+        assert_eq!(definition.seed, 77);
+    }
+    for column in &read.columns {
+        assert_eq!(blob(&f, column.origin)[..], column.data[..]);
+    }
+
+    // What a player built keeps the world from being replaced, unless asked to.
+    assert!(
+        (f.host
+            .import_ground(&mut f.store, server, world, &new, false))
+        .is_err(),
+        "the objects would be lost"
+    );
+    (f.host)
+        .import_ground(&mut f.store, server, world, &new, true)
+        .unwrap();
+    let hex = Hex::new(0, 1);
+    let row = TerraformRow {
+        q: hex.q,
+        r: hex.r,
+        objective: "scenario/objective/home/peaceful_plains#2".to_owned(),
+        imported: false,
+    };
+    (f.store.worlds())
+        .terraform(world, master, &row, (&[], &[]))
+        .unwrap();
+    f.host.serve_club_world(&mut f.store, club).unwrap();
+    let instance = f.host.registry().instance(world).unwrap();
+    let zones = instance.club_template().unwrap().zone_grid(club);
+    let stone = instance.block_at(BlockPos::new(8, 5, 8));
+    let (mut inside, mut outside, mut mixed) = (0, 0, 0);
+    for &[ox, oz] in &around {
+        let in_hex = |x: i32, z: i32| zones.warped_cell_at(x as f32 + 0.5, z as f32 + 0.5) == hex;
+        let here = (0..256)
+            .filter(|i| in_hex(ox + i % 16, oz + i / 16))
+            .count();
+        mixed += usize::from(here > 0 && here < 256);
+        for (x, z) in (0..16).flat_map(|i| [(ox + i, oz + i), (ox + i, oz + 15 - i)]) {
+            let recorded = (0..160).all(|y| {
+                let block = instance.block_at(BlockPos::new(x, y, z));
+                block == if y < 150 { stone } else { Block::Air }
+            });
+            if in_hex(x, z) {
+                assert!(!recorded, "({x}, {z})");
+                inside += 1;
+            } else {
+                assert!(recorded, "({x}, {z})");
+                outside += 1;
+            }
+        }
+    }
+    assert!(
+        inside > 100 && outside > 100 && mixed > 4,
+        "{inside} {outside} {mixed}"
+    );
 }

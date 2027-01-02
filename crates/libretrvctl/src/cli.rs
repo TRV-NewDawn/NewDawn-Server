@@ -1621,6 +1621,17 @@ pub enum ClubCommand {
         /// The disbanded club's id (`club detached`).
         club: u64,
     },
+    /// Put a recorded club world in place of a club's; refused while its world is open or a
+    /// fixture of the club stands in it.
+    Import {
+        /// The club's id (`club list`).
+        club: u64,
+        /// The world's folder in `club-worlds` beside the server's database.
+        folder: String,
+        /// Lose what its players changed and placed there.
+        #[arg(long)]
+        replace: bool,
+    },
 }
 
 /// `crafting` verbs.

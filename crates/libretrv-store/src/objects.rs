@@ -115,7 +115,11 @@ pub(crate) fn get(conn: &Connection, id: ObjectId) -> Result<Option<PlacedObject
         .optional()?)
 }
 
-fn insert(conn: &Connection, world: WorldId, object: &NewObject) -> Result<PlacedObject> {
+pub(crate) fn insert(
+    conn: &Connection,
+    world: WorldId,
+    object: &NewObject,
+) -> Result<PlacedObject> {
     check(object)?;
     let [x, y, z] = object.pos;
     let mut put = conn.prepare_cached(&format!(

@@ -191,6 +191,16 @@ function oneClub({ report, byId, world }) {
       ],
     })),
     actions({
+      title: 'Bring in a recorded world', text: 'Puts a recorded club world in place of this club\'s. The world has to be empty and closed.', method: 'club.import', submit: 'Bring in',
+      fixed: { club: club.id },
+      fields: [
+        { name: 'folder', label: 'Folder', help: 'Its folder in club-worlds, beside the server\'s database.' },
+        { name: 'replace', type: 'bool', optional: true, label: 'Lose what its players built', help: 'Without it, a world with changes or placed objects stays.' },
+      ],
+      confirm: { title: `Replace the world of ${club.name}?`, text: 'What stands there now is gone.', button: 'Replace' },
+      done: (now) => `Done: ${plural(now.columns, 'map column')}, ${plural(now.zones, 'zone')} and ${plural(now.objects, 'object')}.`,
+    }),
+    actions({
       title: 'Disband the club', text: 'Ends it for every member. You can restore it from the list of clubs.', method: 'club.disband', submit: 'Disband',
       fixed: { club: String(club.id) },
       confirm: { title: `Disband ${club.name}?`, text: `Its ${plural(club.members, 'member')} are told and lose the club. Its world and chests are kept until you purge it.`, button: 'Disband' },
@@ -219,4 +229,5 @@ export const places = [
   { title: 'Disband a club', words: 'guild delete close end', href: '#/clubs', method: 'club.disband' },
   { title: 'Restore a disbanded club', words: 'guild undo bring back master', href: '#/clubs', method: 'club.restore' },
   { title: 'Purge a disbanded club', words: 'guild delete for good world', href: '#/clubs', method: 'club.purge' },
+  { title: 'Bring a recorded world into a club', words: 'guild import replace map capture', href: '#/clubs', method: 'club.import' },
 ];

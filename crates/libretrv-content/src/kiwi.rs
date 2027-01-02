@@ -86,8 +86,8 @@ const CHUNK_HEAD_LEN: usize = CHUNK_MAGIC.len() + 4 + CHUNK_FIXED_LEN;
 pub const CELLS_LEN: usize = CHUNK_CELLS * 8;
 /// Upper bound for an inflated column. The largest of the 6,091 in S1 and s1b is 537,958 bytes.
 pub const MAX_COLUMN_INFLATED: usize = 1 << 20;
-/// Upper bound for one chunk's tail. The longest of the 7,536 in S1 and s1b is 108,784 bytes.
-pub const MAX_CHUNK_TAIL: usize = 512 << 10;
+/// Upper bound for one chunk's tail. The longest seen, a club world's artwork, is 545,498 bytes.
+pub const MAX_CHUNK_TAIL: usize = 640 << 10;
 
 /// Magic plus the four `u32` header words.
 const COLUMN_HEADER_LEN: usize = COLUMN_MAGIC.len() + 16;
