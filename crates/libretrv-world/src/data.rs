@@ -1605,10 +1605,13 @@ pub enum Touch {
         #[serde(rename = "repeat_ms", deserialize_with = "millis")]
         repeat: Duration,
     },
-    /// Its cell turns to air `after` its first touch.
+    /// Its cell wears down from its first touch, by its share every `wear`, and turns to air
+    /// `after` it.
     Vanish {
         #[serde(rename = "after_ms", deserialize_with = "millis")]
         after: Duration,
+        #[serde(rename = "wear_ms", deserialize_with = "millis")]
+        wear: Duration,
     },
     /// It gives it the effect of `effects` its cell's value & `value_mask` picks, when it first
     /// meets the cell and every `repeat` while it meets one, unless it holds that effect.

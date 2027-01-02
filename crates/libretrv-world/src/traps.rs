@@ -19,7 +19,7 @@ use crate::data::{Aimed, AimedShot, Falling, Touch, Trap};
 use crate::dungeon_runs::Gated;
 use crate::dungeons::{DungeonCells, PlacedDungeon, Spot};
 use crate::effects::{NO_CASTER, Outcome, Via};
-use crate::events::{BlockChange, EntityId, Outgoing, SessionId};
+use crate::events::{BlockChange, EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
 use crate::instance::Instance;
 use crate::motion::{PLAYER_BOUNDS, body_box};
@@ -163,13 +163,24 @@ pub fn gated(
     parts.collect()
 }
 
+/// A vanish row's cell on its way out.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Vanishing {
+    /// Its first touch.
+    since: Instant,
+    /// The player entity that touched it.
+    by: EntityId,
+    /// How much its wait has worn it.
+    worn: u32,
+}
+
 /// What a player's box meets of the touch rows.
 #[derive(Default)]
 struct Met {
     /// The largest share a hit row's cell hurts it by, and that row's repeat.
     hurt: Option<(f32, Duration)>,
-    /// The vanish rows' cells, each with its row's `after`.
-    vanish: Vec<(BlockPos, Duration)>,
+    /// The vanish rows' cells.
+    vanish: Vec<BlockPos>,
     /// The effect rows' cells, each with the effect its value picks and its row's repeat.
     effects: Vec<(BlockPos, String, Duration)>,
     /// The launch of an air vent the box stands on ([`block_kinds::air_vent_launch`]).
@@ -201,9 +212,14 @@ impl Instance {
         } else {
             Met::default()
         };
-        for (pos, after) in vanish {
+        for pos in vanish {
             if self.is_generated(pos) {
-                self.runs.vanishing.entry(pos).or_insert(now + after);
+                let touched = Vanishing {
+                    since: now,
+                    by: entity,
+                    worn: 0,
+                };
+                self.runs.vanishing.entry(pos).or_insert(touched);
             }
         }
         let Some(player) = self.sim.players.get_mut(&session) else {
@@ -323,27 +339,54 @@ impl Instance {
         events
     }
 
-    /// The touched vanish rows' cells due by `now` go to air keeping their value, where the
-    /// ground still holds them: one block change, to every player present.
+    /// The touched vanish rows' cells wear down by `now`, each told to every player present as hits
+    /// of who touched it, and go to air when due, keeping their value: one block change. A cell the
+    /// ground no longer holds is let go.
     pub(crate) fn tick_vanishing(&mut self, now: Instant) -> Vec<Outgoing> {
-        let due = self.runs.vanishing.extract_if(.., |_, at| *at <= now);
-        let due: Vec<BlockPos> = due.map(|(pos, _)| pos).collect();
-        let mut changes = Vec::new();
-        for pos in due {
+        let (mut hits, mut changes) = (Vec::new(), Vec::new());
+        for (pos, mut vanishing) in std::mem::take(&mut self.runs.vanishing) {
             let Some(cell) = self.cell_at(pos, false).filter(|_| self.is_generated(pos)) else {
                 continue;
             };
-            if let Some(Trap::Touch(Touch::Vanish { .. })) = self.content().data.trap(cell.kind) {
-                let data = block_kinds::variant(cell.data);
+            let Some(&Trap::Touch(Touch::Vanish { after, wear })) =
+                self.content().data.trap(cell.kind)
+            else {
+                continue;
+            };
+            let data = block_kinds::variant(cell.data);
+            let max = block_kinds::max_health(cell.kind, data);
+            let passed = now.saturating_duration_since(vanishing.since);
+            let gone = passed >= after;
+            let amount = if gone {
+                max.saturating_sub(self.sim.wear.damage(pos))
+            } else {
+                let steps = passed.as_millis() / wear.as_millis().max(1);
+                let share = (steps * wear.as_millis()) as f64 / after.as_millis() as f64;
+                let worn = (f64::from(max) * share) as u32;
+                let more = worn.saturating_sub(vanishing.worn);
+                vanishing.worn = worn;
+                self.sim.wear.hit(pos, max, more, now)
+            };
+            if amount > 0 {
+                hits.push(WorldEvent::BlockDamaged {
+                    pos,
+                    amount,
+                    power: 0,
+                    hitter: vanishing.by,
+                });
+            }
+            if gone {
+                self.sim.wear.forget(pos);
                 self.transient.set(pos, Cell { data, ..AIR_CELL });
                 let block = self.block_at(pos);
                 changes.push(BlockChange { pos, block });
+            } else {
+                self.runs.vanishing.insert(pos, vanishing);
             }
         }
-        if changes.is_empty() {
-            return Vec::new();
-        }
-        self.tell_changes(changes, None)
+        let mut events = self.each_to_all(&hits);
+        events.extend(self.tell_changes(changes, None));
+        events
     }
 
     /// When each shooting or falling row among the trap cells at `traps` of a dungeon woken at
@@ -746,7 +789,7 @@ impl Instance {
                         hurt = Some((share, *repeat));
                     }
                 }
-                Touch::Vanish { after } => vanish.extend(meets.then_some((pos, *after))),
+                Touch::Vanish { .. } => vanish.extend(meets.then_some(pos)),
                 Touch::Effect {
                     value_mask,
                     effects: by_value,

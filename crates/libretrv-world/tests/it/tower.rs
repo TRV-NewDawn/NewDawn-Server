@@ -32,6 +32,20 @@ fn count(room: &Room, spot: Spot) -> usize {
         .count()
 }
 
+/// The tower of the kits `TRV_DUNGEONS` names, its floors' levels `sets`, and the kits.
+fn real_tower(sets: &FloorSets) -> Option<(Tower, Kits)> {
+    let dir = std::env::var("TRV_DUNGEONS").ok()?;
+    let dir = Path::new(&dir);
+    let (kits, _) = load_kits(dir, &KitLimits::DEFAULT).unwrap();
+    let kits = Kits::new(kits, Arc::new(FilePieces::new(KitLimits::DEFAULT)), &[]);
+    let read = |rooted: &libretrv_world::tower::Rooted| {
+        let folder = dir.join(&rooted.kit);
+        load_rooted(&folder, &rooted.root, &KitLimits::DEFAULT).map_err(|error| error.to_string())
+    };
+    let tower = Tower::new(TowerData::builtin().clone(), sets, &kits, read).unwrap();
+    Some((tower, kits))
+}
+
 #[test]
 fn hard_floor_plans_three_dungeons() {
     let data = TowerData::builtin();
@@ -162,17 +176,9 @@ fn hard_floor_plans_three_dungeons() {
     let fragments = fragments.map(|fragment| format!("item/crafting/{fragment}"));
     assert_eq!(dropped.collect::<Vec<_>>(), fragments);
     assert!(fragments.iter().all(|fragment| item(fragment).is_some()));
-    let Ok(dir) = std::env::var("TRV_DUNGEONS") else {
+    let Some((tower, kits)) = real_tower(&sets) else {
         return;
     };
-    let dir = Path::new(&dir);
-    let (kits, _) = load_kits(dir, &KitLimits::DEFAULT).unwrap();
-    let kits = Kits::new(kits, Arc::new(FilePieces::new(KitLimits::DEFAULT)), &[]);
-    let read = |rooted: &libretrv_world::tower::Rooted| {
-        let folder = dir.join(&rooted.kit);
-        load_rooted(&folder, &rooted.root, &KitLimits::DEFAULT).map_err(|error| error.to_string())
-    };
-    let tower = Tower::new(data.clone(), &sets, &kits, read).unwrap();
     assert_eq!(tower.pool().len(), data.kits.len());
     // The lobby places the Shadowy Market, route B's soul trades.
     let mut objects = tower.lobby_objects().iter();
@@ -189,6 +195,7 @@ fn hard_floor_plans_three_dungeons() {
         let [x, y, z] = station.cell.to_array();
         let cell = lobby.cell(x, y, z);
         assert_eq!((cell.kind, cell.data & 0xFF_FFFF), (77, 0));
+        assert_ne!(cell.data & libretrv_world::PROTECTED_CELL_BIT, 0);
         let records = lobby.cells(0).unwrap().records(x, z);
         assert!(records.iter().any(|(at, _)| *at == y));
         let mut objects = tower.lobby_objects().iter();
@@ -226,8 +233,9 @@ fn hard_floor_plans_three_dungeons() {
         assert_eq!(mobs, kind.unwrap_or_default(), "{}", room.kit.name);
     }
     // Every kit's room arrives beside a teleporter end (tag 7). City of Bones' and Tree's,
-    // whose pair is a lift inside the dungeon, arrive at their exit. The spot has air at its
-    // feet and head, a floor at most a block under them and no object there.
+    // whose pair is a lift inside the dungeon, arrive where they are marked
+    // ([`closed_rooms_open_underfoot`]), not at their exit. The spot has air at its feet and
+    // head, a floor at most a block under them and no object there.
     let lifts = ["shadowdungeon_cityofbones", "shadowdungeon_tree"];
     let starts: BTreeMap<&str, &[&str]> = BTreeMap::from([
         ("shadowdungeon", &["staging_template"][..]),
@@ -266,7 +274,9 @@ fn hard_floor_plans_three_dungeons() {
             let start = pieces.iter().any(|piece| beside(room.spots_in(piece)));
             assert!(start, "{}", kit.name);
         }
-        assert!(!lift || run.arrival == run.exit, "{}", kit.name);
+        let marked = data.arrivals.iter().any(|mark| mark.kit == kit.name);
+        assert_eq!(marked, lift, "{}", kit.name);
+        assert!(!lift || run.arrival != run.exit, "{}", kit.name);
         let cell @ [x, y, z] = run.arrival.map(|at| at.floor() as i32);
         let cells = pads.cells(0).unwrap();
         let solid = |y| matches!(cells.at(x, y, z), Some(Some(cell)) if cell.is_solid());
@@ -2541,4 +2551,107 @@ fn minibosses_drop_key_fragments() {
     assert_eq!(held(registry), [6, 6, 0]);
     let normal = registry.inventory(SessionId(1)).unwrap();
     assert_eq!(normal.count_of(NORMAL_FRAGMENT), 0);
+}
+
+/// A blast wears nothing of a run's rooms, whose blocks tell the client so themselves: it shows the
+/// blasts of its player before the server does. Their barricades still open
+/// ([`barricades_clear_with_quest`]).
+#[test]
+fn blast_leaves_a_run_whole() {
+    use libretrv_world::{PROTECTED_CELL_BIT, wear::BlockTool};
+
+    let blast = BlockTool {
+        power: 500,
+        damage: 3_000,
+        damage_type: 1,
+    };
+    let (mut t, world) = run(sealed_pads());
+    let pos = block(&t, world, 0, [5, 0, 5]);
+    let [x, y, z] = pos.to_array();
+    let cell = t.instance(world).pads().unwrap().cell(x, y, z);
+    assert!(cell.is_solid());
+    assert_ne!(cell.data & PROTECTED_CELL_BIT, 0);
+    let hits = (t.registry).hit_blocks(SessionId(1), &[pos], blast, Instant::now());
+    let hits = hits.unwrap();
+    assert!(
+        hits.events.is_empty() && hits.worn_out.is_empty(),
+        "{hits:?}"
+    );
+}
+
+/// Nobody digs a way through a run, so each of the kits' rooms is passed without.
+#[test]
+fn real_rooms_need_no_digging() {
+    let Some(root) = crate::common::install_root() else {
+        return;
+    };
+    let install = libretrv_content::Install::open(&root).unwrap();
+    let Some((tower, _)) = real_tower(&FloorSets::load(&install).unwrap()) else {
+        return;
+    };
+    let data = libretrv_world::data::Data::builtin();
+    let mut shut = BTreeMap::new();
+    for kit in tower.pool() {
+        for seed in 0..2 {
+            let run = tower.kit_floor_run(&kit.name, 1, Difficulty::Normal, seed, &[]);
+            let why = run.unwrap().check(0, data).unwrap().why;
+            if !why.is_empty() {
+                shut.insert((kit.name.as_str(), seed), why);
+            }
+        }
+    }
+    for floor in 1..=tower.data().floors.len() {
+        let run = tower.run(floor, Difficulty::Normal, 0, &[]).unwrap();
+        let why = run.check(run.rooms().len() - 1, data).unwrap().why;
+        if !why.is_empty() {
+            shut.insert(("a Pinnacle", floor as u64), why);
+        }
+    }
+    assert!(shut.is_empty(), "{shut:#?}");
+}
+
+/// Two kits' marked arrivals: the closed room over their middle, in every layout, whose floor of
+/// vanishing blocks goes under its players and lets them into the rest. The run's protected blocks
+/// don't keep it, and no room needs a portal of ours.
+#[test]
+fn closed_rooms_open_underfoot() {
+    const VANISHING: u16 = 154;
+    let Some(root) = crate::common::install_root() else {
+        return;
+    };
+    let install = libretrv_content::Install::open(&root).unwrap();
+    let Some((tower, _)) = real_tower(&FloorSets::load(&install).unwrap()) else {
+        return;
+    };
+    let data = libretrv_world::data::Data::builtin();
+    for kit in ["shadowdungeon_cityofbones", "shadowdungeon_tree"] {
+        let draw = |seed| tower.kit_floor_run(kit, 1, Difficulty::Normal, seed, &[]);
+        for seed in 0..4 {
+            let pads = draw(seed).unwrap();
+            let room = pads.check(0, data).unwrap();
+            assert_eq!(room.arrival, [64.5, 155.0, 64.5], "{kit} {seed}");
+            assert!(room.why.is_empty(), "{kit} {seed}: {:?}", room.why);
+            // The two ends of the kit's own.
+            assert_eq!(room.portals.teleporters.len(), 2, "{kit} {seed}");
+        }
+        let (mut t, world) = run(draw(0).unwrap());
+        let pads = Arc::clone(t.instance(world).pads().unwrap());
+        let floor = (50..79).flat_map(|x| (50..79).map(move |z| BlockPos::new(x, 154, z)));
+        let mut hatch = floor.filter(|at| pads.cell(at.x, at.y, at.z).kind == VANISHING);
+        let pos = hatch.next().unwrap();
+        let [x, y, z] = libretrv_world::dungeon_runs::stand([pos.x, pos.y + 1, pos.z]);
+        let start = Instant::now();
+        let (id, feet) = (SessionId(1), Position::new(x, y, z));
+        let moved = (t.registry).move_player_at(id, feet, Rotation::default(), [0.0; 3], start);
+        moved.unwrap();
+        let mut kind_at = |ms| {
+            t.registry.tick(start + Duration::from_millis(ms));
+            let cell = t.registry.instance(world).unwrap().cell_at(pos, false);
+            cell.unwrap().kind
+        };
+        assert_eq!(
+            [0, 3_600, 3_800].map(&mut kind_at),
+            [VANISHING, VANISHING, 0]
+        );
+    }
 }

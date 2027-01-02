@@ -37,6 +37,7 @@ kinds:
     behaviour: touch
     on_touch: vanish          # to air, keeping its value
     after_ms: 3700            # from a player's first touch; seen, 35 of 37 at 3.6 to 3.8 s
+    wear_ms: 200              # ours: it wears by its share of that this often, which the client shows as it darkening
   155:                        # aimed turret: the mortars, the flat turrets, the geode wall turrets and the spider web turrets
     behaviour: aimed          # shoots at the nearest living player; the class FUN_140554ef0, its pick FUN_140554fd0
     step_ms: 2000             # its value's slot, (value & 3) * step; the class's +0x28

@@ -2021,6 +2021,21 @@ impl DungeonCells {
         records.sort_unstable_by_key(|(at, _)| *at);
     }
 
+    /// Marks every block so that nothing wears it down ([`PROTECTED_CELL_BIT`]), the ore
+    /// too.
+    pub(crate) fn protect(&mut self) {
+        for column in self.columns.values_mut() {
+            let cells = column.cells().map(|(y, cell)| {
+                let cell = cell.map(|cell| Cell {
+                    data: cell.data | PROTECTED_CELL_BIT,
+                    ..cell
+                });
+                (y, cell)
+            });
+            *column = CellColumn::of(cells);
+        }
+    }
+
     /// The cell at `(x, y, z)`, if the dungeon holds one there.
     #[must_use]
     pub fn at(&self, x: i32, y: i32, z: i32) -> Option<Option<Cell>> {

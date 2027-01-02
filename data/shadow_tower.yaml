@@ -204,6 +204,10 @@ walk_rates:
   npc/shadowtitan/spikewalker: 0.6   # Its set: its walk at 0.6 x its Movement Rate
 titan_marker: true   # a `!titan` birth's spot takes a stationary target, gone with it; a Pinnacle's come from its kit's tag 63
 # Ours: kits' arrivals, each a cell of one of its pieces in the piece's own frame (libretrv_store::TowerArrival),
-# which win over the teleporter rule. trvd's !arrival marks one where an admin stands and prints its line; a block
-# list (`arrivals:`, then one `  - {kit: ..., piece: ..., cell: [x, y, z]}` line each) takes the place of the [].
-arrivals: []
+# which win over the teleporter rule. trvd's !arrival marks one where an admin stands and prints its line.
+# These two have no teleporter end to arrive beside, and would take their players in at their exit. The closed room
+# at their spawn_height, where the other kits' arrivals are, stands on vanishing blocks over the rest of the dungeon.
+# The original's own start in them was not seen.
+arrivals:
+  - {kit: shadowdungeon_cityofbones, piece: cityobones_layout, cell: [0, 60, 0]}
+  - {kit: shadowdungeon_tree, piece: worldtree_base, cell: [0, 91, 0]}

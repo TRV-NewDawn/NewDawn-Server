@@ -7102,7 +7102,7 @@ impl Instance {
     }
 
     /// `events` to every player present, player by player, each player's in their order.
-    fn each_to_all(&self, events: &[WorldEvent]) -> Vec<Outgoing> {
+    pub(crate) fn each_to_all(&self, events: &[WorldEvent]) -> Vec<Outgoing> {
         self.sim
             .players
             .keys()
