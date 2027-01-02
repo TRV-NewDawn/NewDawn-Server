@@ -134,7 +134,7 @@ fn told_prefabs_still_show() {
     // stats children (the Bard's and the Knight's mount tiers). The all-class Pyrodisc gems' aura
     // stats, which trvd does not socket. The lucky allies' coin and pinzoin pulses of a transient
     // tag alone (unlisted), worn with their lists. As those, the delve banners' snare, energy and
-    // random-shader pulses, worn while equipped.
+    // random-shader pulses, worn while equipped. The robot mantra's pulses, which its use-up lets run.
     let idol = "abilities/dracolyte/idol_bomb2_effect_minion";
     let golem = "abilities/tombraiser/ultimate_minion_effect_minion";
     let (tomb, others): (Vec<String>, Vec<String>) =
@@ -173,6 +173,10 @@ fn told_prefabs_still_show() {
         .chain(bard.into_iter().flatten())
         .chain(knight)
         .chain(["effects/delve/track_npc_random_aoe".into()])
+        .chain(
+            ["aoe_apply", "aoe_applyhack", "equip"]
+                .map(|name| format!("effects/martialarts/stance/meleeunarmed_robotaoe_{name}")),
+        )
         .collect();
     assert!(others.iter().eq(others_moving.iter()), "{others:?}");
     let earlier = [
