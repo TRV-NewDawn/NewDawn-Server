@@ -44,10 +44,8 @@ impl WorldHost {
             }
             let content = self.registry.content().clone();
             let tuning = &content.data.tuning().commons;
-            let Some(cell) = self.portal_cell(hub, tuning.at, &[]) else {
-                warn!(world = %hub, "no room in the hub for the Community Chest");
-                continue;
-            };
+            // Always the same place: players look for it there, whatever stands beside it.
+            let cell = self.on_ground(hub, tuning.at);
             let spec = ObjectSpec {
                 path: chest.to_owned(),
                 cell,
@@ -56,6 +54,12 @@ impl WorldHost {
             };
             let stood = self.registry.stand_object(store, hub, &spec);
             self.route(stood, None);
+            let instance = self.registry.instance(hub);
+            let there = instance.and_then(|instance| instance.object_at(cell));
+            if !there.is_some_and(|object| object.path == chest) {
+                warn!(world = %hub, ?cell, "the Community Chest's place in the hub is taken");
+                continue;
+            }
             info!(world = %hub, ?cell, "the hub stands the Community Chest");
         }
     }

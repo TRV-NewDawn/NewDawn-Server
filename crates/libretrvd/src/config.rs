@@ -79,7 +79,7 @@ pub struct Config {
     /// The Discord app with which players connect their Discord account.
     #[serde(default)]
     pub discord: Option<DiscordConfig>,
-    /// The features that are on; `trvctl feature on` and `off` switch them.
+    /// The features that are on beside those that start on; `trvctl feature on` and `off` switch them.
     #[serde(default)]
     pub features: Vec<libretrv_admin::Feature>,
     /// What the web site's front page shows.

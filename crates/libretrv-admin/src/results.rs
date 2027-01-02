@@ -1521,6 +1521,28 @@ pub struct ClubReport {
     pub ranks: Vec<ClubRankPermissions>,
 }
 
+/// Result of `club.chests`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClubChests {
+    /// The club.
+    pub club: ClubSummary,
+    /// Every slot that holds an item, the club chest's first, in slot order.
+    pub slots: Vec<ClubChestSlot>,
+}
+
+/// An item in a slot of a club's chest; the result of `club.chest_remove` is what was taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClubChestSlot {
+    /// Whether it is the officer chest, not the club chest.
+    pub officer: bool,
+    /// The slot, from 0.
+    pub slot: u32,
+    /// The item's prefab.
+    pub prefab: String,
+    /// How many.
+    pub count: u32,
+}
+
 /// A club member's place: its account and its rank, 1 (Invited) to 8 (Master).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClubMemberRank {

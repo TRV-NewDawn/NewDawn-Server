@@ -756,7 +756,7 @@ impl WorldContent {
         let power_ranks = PowerRankTable::load(install)?;
         let mastery = MasteryTable::load(install)?;
         let data = Arc::clone(crate::data::Data::builtin());
-        let recipes = RecipeBook::load(install)?;
+        let recipes = RecipeBook::load(install)?.without(&tables::RETIRED_RECIPES);
         let progression = ProgressionSystems::load(install)?;
         let claims = Claims::load(install)?;
         let suit = crate::geode::loadout::read_suit(install);
@@ -1206,6 +1206,8 @@ fn world_prefabs(
         .chain(crate::delves::DelveData::builtin().coins.prefabs())
         // The cave creatures the spawners bear, with their chains (`crate::geode::spawners`).
         .chain(crate::geode::spawners::creature_prefabs())
+        // The target dummies' creatures (`crate::dummies`).
+        .chain(crate::dummies::DUMMIES.map(str::to_owned))
         // The harvest layers' live entities, with their chains (`crate::live_plants`).
         .chain(crate::adventure::harvest::HarvestTable::builtin().live_prefabs())
         .chain(data.player_place_effects().iter().cloned())

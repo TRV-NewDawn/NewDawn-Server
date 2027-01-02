@@ -91,6 +91,7 @@ pub mod data;
 pub mod deconstruct;
 pub mod delves;
 pub mod drops;
+mod dummies;
 pub mod dungeon_reach;
 pub mod dungeon_runs;
 pub mod dungeons;
@@ -233,7 +234,7 @@ pub use instance::{
 };
 pub use inventory::{
     ContainerKind, FishData, Inventory, InventoryChange, InventoryRefusal, InventoryUpdate, Item,
-    ItemData, ReliquaryData, Slot,
+    ItemData, ReliquaryData, Slot, WorldLink,
 };
 pub use libretrv_store::ObjectId;
 pub use loot::{ItemStack, LootCube, LootDrop, LootOutcome, LootPick, Noticed};

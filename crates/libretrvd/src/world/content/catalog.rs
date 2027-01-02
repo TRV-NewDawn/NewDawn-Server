@@ -17,7 +17,7 @@ use tracing::{info, warn};
 use super::deals::{DEALS, DealBook, DealView, Deals, DealsRow, Group, open, unix_ms};
 use super::sales::{SaleRow, Sales};
 use super::store::{
-    CLASS_PAGE, ClassOffer, GRANT_PLAYER_CLASS, PACK_KIND, PurchaseRefusal, book_of,
+    CLASS_PAGE, ClassOffer, GRANT_PLAYER_CLASS, ITEM_IMAGE, PACK_KIND, PurchaseRefusal, book_of,
     class_of_grant, conveyance, entitlement, grant, listed, prices_of,
 };
 use super::{ClassPage, PlayerBuilder};
@@ -921,6 +921,9 @@ impl<'a> Uses<'a> {
             return Some("a name or description the install lacks");
         }
         let image = &product.image;
+        if let Some(item) = image.strip_prefix(ITEM_IMAGE) {
+            return self.lacked(item);
+        }
         (!image.is_empty() && !shown.image(image)).then_some("an image the install lacks")
     }
 
@@ -1704,6 +1707,10 @@ mod tests {
                     continue;
                 };
                 let image = image.as_str().unwrap();
+                // An item's drawn model is square and fits any tile.
+                if image.starts_with(ITEM_IMAGE) {
+                    continue;
+                }
                 let (home, kind) = (listed.str(20).unwrap(), listed.str(26).unwrap_or_default());
                 let pack = super::super::store::drawn_as_pack(tab, home, kind);
                 let fits = match size(image) {

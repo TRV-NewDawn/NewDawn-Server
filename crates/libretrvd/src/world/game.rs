@@ -292,6 +292,8 @@ struct Entry {
     damage_due: Option<Instant>,
     /// When it may ask for a club's whole log again.
     club_log_due: Option<Instant>,
+    /// When it may order a club, or ask about its name, again.
+    club_order_due: Option<Instant>,
     /// Whether its client asked for the emotes past the original's.
     asks_custom_emotes: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
@@ -537,6 +539,34 @@ const DAMAGE_EVERY: Duration = Duration::from_millis(400);
 /// How often a player is given a club's whole log.
 const CLUB_LOG_EVERY: Duration = Duration::from_millis(500);
 
+/// How often a player may order a club or ask about its name.
+const CLUB_ORDER_EVERY: Duration = Duration::from_millis(250);
+
+/// The player buys a club, or asks whether it may have a name. Each order is answered, also one
+/// that comes too soon after another, which does nothing.
+async fn club_order(
+    player: &Player<'_>,
+    conn: &mut Conn,
+    entry: &mut Entry,
+    message: &RawMessage,
+) -> Result<(), ConnError> {
+    let Some(order) = protocol::club_order(message).filter(|_| entry.joined) else {
+        return Ok(());
+    };
+    let now = Instant::now();
+    let answer = if entry.club_order_due.is_some_and(|due| now < due) {
+        protocol::ClubAnswer::TooSoon
+    } else {
+        entry.club_order_due = Some(now + CLUB_ORDER_EVERY);
+        if order.only_asks {
+            crate::clubs::judge(player.shared, player.account, order.kind, &order.name)
+        } else {
+            crate::clubs::buy(player.shared, &player.login, order.kind, &order.name).await
+        }
+    };
+    conn.send(&protocol::club_answer(&order, answer)).await
+}
+
 /// The next frame of the world host's outbox, from `after` on ([`WRITE_GAP`]).
 pub(super) async fn next_frame(
     inbox: &mut host::OutboxReader,
@@ -741,16 +771,23 @@ async fn handle(
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
         protocol::CLUB_LOG_REQUEST => {
             let now = Instant::now();
-            if let Some(club) = protocol::club_log_request(&message)
+            if let Some((club, marks)) = protocol::club_log_request(&message)
                 && entry.joined
                 && entry.club_log_due.is_none_or(|due| now >= due)
             {
                 entry.club_log_due = Some(now + CLUB_LOG_EVERY);
                 let session = player.session;
                 _ = (player.instance.host)
-                    .post_world(move |_, world| world.tell_club_log(session, club));
+                    .post_world(move |_, world| world.tell_club_log(session, club, marks));
             }
         }
+        protocol::CLUB_PRICES_REQUEST => {
+            if protocol::club_prices_request(&message) {
+                let prices = player.shared.clubs.read().data().prices;
+                conn.send(&protocol::club_prices(prices)).await?;
+            }
+        }
+        protocol::CLUB_ORDER => club_order(player, conn, entry, &message).await?,
         protocol::DAMAGE_REQUEST => {
             let now = Instant::now();
             if entry.joined

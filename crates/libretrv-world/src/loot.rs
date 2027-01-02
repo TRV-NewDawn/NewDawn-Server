@@ -13,7 +13,7 @@ use crate::error::WorldError;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::Position;
 use crate::inventory::{
-    ContainerKind, DecayStatus, FishData, InventoryRefusal, InventoryUpdate, ItemData,
+    ContainerKind, DecayStatus, FishData, InventoryRefusal, InventoryUpdate, ItemData, WorldLink,
 };
 use crate::registry::{Act, Registry};
 
@@ -43,6 +43,15 @@ impl ItemStack {
             data: ItemData::Plain,
             decay: Vec::new(),
         }
+    }
+
+    /// One of the item `prefab`, which leads back to `world` if it was made in one it keeps
+    /// ([`ItemData::made_in`]).
+    pub(crate) fn made_in(prefab: String, world: Option<WorldId>) -> Self {
+        let data = world.map_or(ItemData::Plain, |world| {
+            ItemData::Linked(WorldLink { world: world.0 })
+        });
+        Self::new(prefab, 1).with_data(data)
     }
 
     /// This stack holding `data` (a rolled piece of gear, a gem).

@@ -282,19 +282,19 @@ impl WorldHost {
         if data().placing || self.registry.delve(world).is_none() {
             return false;
         }
-        let cells = match request {
-            BuildRequest::Place { pos, to, .. } => to
-                .and_then(|to| build::line_cells(*pos, to, build::MAX_LINE))
-                .unwrap_or_else(|| vec![*pos]),
-            BuildRequest::PlaceObject { pos, .. } | BuildRequest::Framework { pos, .. } => {
-                vec![*pos]
+        let (cells, item) = match request {
+            BuildRequest::Place { pos, to, item, .. } => {
+                let line = build::line_cells(*pos, to.unwrap_or(*pos), build::MAX_LINE);
+                (line, item)
             }
+            BuildRequest::PlaceObject { pos, item, .. }
+            | BuildRequest::Framework { pos, item, .. } => (vec![*pos], item),
             BuildRequest::Turn { .. }
             | BuildRequest::Damage { .. }
             | BuildRequest::Destroy { .. } => return false,
         };
         debug!(session = %session, request = request.name(), "a placement in a delve's world; the editor gets the cells back");
-        self.show_cells(&[session], world, &cells);
+        self.put_back(world, session, &cells, item);
         self.count_refused(&Refusal::PlaceInDelve);
         true
     }

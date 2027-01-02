@@ -11,6 +11,7 @@ mod buy_many;
 pub mod challenges;
 mod chat_links;
 mod claims;
+mod club_buy;
 mod club_log;
 pub mod clubs;
 mod cornerstones;
@@ -99,6 +100,10 @@ pub(crate) use claims::{
     claim_id, claims_body, claims_delta, claims_update, delta_update,
 };
 pub use claims::{CLAIMS_COMPONENT, claim_element, seen_answer};
+pub use club_buy::{
+    CLUB_ANSWER, CLUB_ORDER, CLUB_PRICES, CLUB_PRICES_REQUEST, ClubAnswer, ClubOrder, club_answer,
+    club_order, club_prices, club_prices_request,
+};
 pub use club_log::{CLUB_LOG, CLUB_LOG_REQUEST, club_log, club_log_request};
 pub use cornerstones::{
     CORNERSTONES_COMPONENT, DEFAULT_SLOT_NAME, PLOT_COMPONENT, PLOT_PREFAB, PlotInfo,
@@ -149,7 +154,9 @@ pub(crate) use entities::{
     slot_hide_update, standing_state, tombstone_spawn,
 };
 pub(crate) use entities::{Size, size_update};
-pub(crate) use entities::{lock_update, loot_item_spawn, open_portal_spawn, vault_spawn};
+pub(crate) use entities::{
+    lock_update, locked_chest_spawn, loot_item_spawn, open_portal_spawn, vault_spawn,
+};
 pub(crate) use entities::{tiny_offer_spawn, tiny_offer_takers};
 pub(crate) use events::add_external_velocity;
 pub use events::lockbox_opened;

@@ -17,7 +17,7 @@ rewards:
       - [contest_lootbox_dailychest_1, 100000, -1, -1]
 ";
 
-/// The shipped weeks: each three classes of Power Rank and Effort and one Paragon board, the week
+/// The shipped weeks: each three classes of Effort, none of Power Rank, and one Paragon board, the week
 /// of 2026-12-28 its last and the next its first, and a tier for every board named.
 #[test]
 fn weeks_follow_the_live_game() {
@@ -41,11 +41,12 @@ fn weeks_follow_the_live_game() {
             let ours = week.iter().map(|id| id - base);
             ours.filter(|class| (0..18).contains(class)).collect()
         };
-        assert_eq!(classes(1000).len(), 3, "{week:?}");
-        assert_eq!(classes(1000), classes(4000), "{week:?}");
+        assert_eq!(classes(4000).len(), 3, "{week:?}");
+        assert!(classes(1000).is_empty(), "{week:?}");
         assert_eq!(classes(5000).len(), 1, "{week:?}");
     }
     let every = ids(&shipped["weekly"]);
+    assert!(!every.contains(&1100), "Club Power Rank");
     let source = BoardSource::MetaExperience;
     let board = |id| Board {
         id,
@@ -71,7 +72,7 @@ fn weeks_follow_the_live_game() {
     let week = 7 * 86_400_000;
     let of = |turn: &[i64]| [&every[..], turn].concat();
     assert_eq!(named(LAST), of(&weeks[28]));
-    assert!(named(LAST).contains(&1017) && named(LAST).contains(&5011));
+    assert!(named(LAST).contains(&4017) && named(LAST).contains(&5011));
     assert_eq!(named(LAST + week), of(&weeks[29]));
     assert_eq!(named(LAST + 2 * week), of(&weeks[0]));
     assert_eq!(named(LAST - 28 * week), of(&weeks[0]));

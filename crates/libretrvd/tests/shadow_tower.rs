@@ -383,6 +383,7 @@ async fn station_opens_floor_for_flux() {
                 rotation: 0,
                 owner: None,
                 item: None,
+                made_in: None,
                 tilt: 0,
             };
             store.objects().place(lobby, &open).unwrap();

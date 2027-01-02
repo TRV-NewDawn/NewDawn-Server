@@ -1,5 +1,5 @@
-//! The features an admin switches on and off while trvd runs. All are off until trvd.yaml's `features` or an
-//! admin says otherwise.
+//! The features an admin switches on and off while trvd runs. All but [`Feature::starts_on`]'s are off until
+//! trvd.yaml's `features` or an admin says otherwise.
 
 use std::fmt;
 use std::str::FromStr;
@@ -275,6 +275,11 @@ features! {
 }
 
 impl Feature {
+    /// Whether it is on until an admin switches it off.
+    pub fn starts_on(self) -> bool {
+        self == Self::LauncherCount
+    }
+
     /// The admin methods that are refused while it is off.
     pub fn methods(self) -> &'static [&'static str] {
         match self {
@@ -477,6 +482,12 @@ mod tests {
             assert_eq!(feature.name().parse::<Feature>().unwrap(), *feature);
         }
         assert!("nothing".parse::<Feature>().is_err());
+    }
+
+    #[test]
+    fn only_the_open_launchers_start_on() {
+        let on = Feature::ALL.iter().filter(|feature| feature.starts_on());
+        assert_eq!(on.collect::<Vec<_>>(), [&Feature::LauncherCount]);
     }
 
     #[test]

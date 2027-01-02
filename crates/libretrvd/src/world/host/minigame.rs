@@ -101,7 +101,7 @@ pub(super) struct Game {
     /// Who took each coin, by its index, the takers' entities.
     takers: Vec<Vec<EntityId>>,
     spawns: Vec<[f32; 3]>,
-    /// The conveyance kinds its map bars, a bit each ([`minigame::map_barred_rides`]).
+    /// The conveyance kinds it bars, a bit each: all four, whatever rule tags its map holds.
     pub(super) barred: u8,
     game_service: u64,
     board: u64,
@@ -214,7 +214,6 @@ impl WorldHost {
         if spawns.is_empty() {
             spawns.push(centre_top(&pads, offset));
         }
-        let barred = minigame::map_barred_rides(&pads);
         let pads = pads.arriving_at(spawns[0]);
         let coins = minigame::coins(&pads);
         let id = self
@@ -245,7 +244,6 @@ impl WorldHost {
         let made = Game {
             game_service,
             board,
-            barred,
             ..Game::new(run, game.thresholds.clone(), coins, spawns)
         };
         self.games.insert(id, made);
@@ -578,7 +576,7 @@ impl WorldHost {
                     let spec = ObjectSpec {
                         path: portal.clone(),
                         cell,
-                        rotation: 0,
+                        rotation: minigames.data.portal_turn,
                         tilt: 0,
                     };
                     events.extend(self.registry.stand_object(store, hub, &spec));
@@ -611,8 +609,8 @@ impl WorldHost {
         BlockPos::new(x, y, z)
     }
 
-    /// The place for a hub portal wanted at `at`: there, or the nearest free one, on the plaza's
-    /// level and in the portals' row before anywhere else. Free is level ground with room above
+    /// The place for a hub portal wanted at `at`: there, or the nearest free one, on its own
+    /// level and in its row before anywhere else. Free is level ground with room above
     /// it, no object within two blocks, no other portal within three nor one of the cells `apart`.
     pub(super) fn portal_cell(
         &self,
@@ -652,15 +650,13 @@ impl WorldHost {
         if level(own) && clear(own) {
             return Some(own);
         }
-        let plaza = self.minigames.as_ref().map(|games| games.data.portal_at);
-        let plaza = self.on_ground(hub, plaza.unwrap_or(at)).y;
         let mut places: Vec<BlockPos> = (-FAR..=FAR)
             .flat_map(|x| (-FAR..=FAR).map(move |z| [at[0] + x, at[1], at[2] + z]))
             .map(|place| self.on_ground(hub, place))
             .collect();
         places.sort_by_key(|cell| {
             let [x, z] = [cell.x - at[0], cell.z - at[2]];
-            (cell.y != plaza, z != 0, x != 0, x * x + z * z)
+            (cell.y != own.y, z != 0, x != 0, x * x + z * z)
         });
         let found = places.into_iter().find(|&cell| level(cell) && clear(cell));
         found.or(vacant.then_some(own))

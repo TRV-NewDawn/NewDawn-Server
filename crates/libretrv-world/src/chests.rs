@@ -18,6 +18,7 @@ use crate::content::WorldContent;
 use crate::error::WorldError;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::grants::{GrantError, Saved};
+use crate::ground::Group;
 use crate::instance::Instance;
 use crate::inventory::{
     Container, ContainerKind, Inventory, InventoryChange, InventoryRefusal, InventoryUpdate, Slot,
@@ -166,6 +167,19 @@ pub enum ChestMove {
         /// Its slot, `None` for wherever it goes.
         target: Option<usize>,
     },
+}
+
+/// What an admin took out of a club's chest ([`Registry::take_from_club_chest`]).
+#[derive(Debug)]
+pub struct ClubChestTaken {
+    /// The club.
+    pub club: ClubId,
+    /// The item's prefab.
+    pub prefab: String,
+    /// How many.
+    pub count: u32,
+    /// What the players of its world are told.
+    pub events: Vec<Outgoing>,
 }
 
 /// A chest's slots not yet written, as the store writes them ([`Chests::unsaved_of`]).
@@ -712,6 +726,58 @@ impl Registry {
             .load(store, key, slots, &ids, &content.gem_tiers)
             .map_err(WorldError::from)?;
         Ok(Some(held.clone()))
+    }
+
+    /// Takes `count` of the item in slot `at` of the chest of `kind` of the club whose world
+    /// `world` is, its whole stack without `count`, for good (an admin's). Every player of the
+    /// world is told ([`WorldEvent::ClubChestChanged`]). It is written at once; if that fails, at
+    /// the next flush.
+    pub fn take_from_club_chest(
+        &mut self,
+        store: &mut Store,
+        world: libretrv_store::WorldId,
+        kind: ChestKind,
+        at: usize,
+        count: Option<u32>,
+    ) -> Result<ClubChestTaken, GrantError> {
+        let held = self.club_chest_held(store, world, kind)?;
+        let mut chest = held.ok_or(WorldError::UnknownWorld(world))?;
+        let slot = chest.get(at).cloned().ok_or(InventoryRefusal::NoItem)?;
+        let count = count.unwrap_or(slot.count);
+        if count < 1 || count > slot.count {
+            return Err(InventoryRefusal::BadCount.into());
+        }
+        let before = [(at, slot.item.id)];
+        let prefab = slot.item.prefab.clone();
+        let left = slot.count - count;
+        let rest = Slot {
+            count: left,
+            ..slot
+        };
+        chest.put(at, (left > 0).then_some(rest));
+        let change = InventoryChange::of(&chest, &[at], &before);
+        let instance = self.instance(world);
+        let instance = instance.ok_or(WorldError::UnknownWorld(world))?;
+        let club = instance.club().ok_or(WorldError::UnknownWorld(world))?;
+        let told = WorldEvent::ClubChestChanged { kind, change };
+        let events = (instance.sessions())
+            .map(|to| Outgoing::new(to, told.clone()))
+            .collect();
+        let key = Storage::Club {
+            club,
+            officer: kind == ChestKind::Officer,
+        };
+        self.chests.held.insert(key, chest);
+        self.chests.unsaved.entry(key).or_default().insert(at);
+        if let Err(error) = self.write_linked(store, Group::chest(key)) {
+            warn!(chest = ?key, %error, "writing a chest failed; it stays unsaved");
+        }
+        Ok(ClubChestTaken {
+            club,
+            prefab,
+            count,
+            events,
+        })
     }
 
     /// The kind of the chest shown as `chest` in `session`'s player's world, whatever its rank;

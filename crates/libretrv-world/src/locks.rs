@@ -138,8 +138,9 @@ impl VaultKit {
 }
 
 /// The items a vault's lock takes at any difficulty: its prefab's key, the tower data's, the
-/// Everdark Vault's ([`Instance::lock_invasion_vault`]) and the five-star dungeons'
-/// ([`Instance::lock_five_star_vault`]). trvd's world host takes an interaction naming one of these
+/// Everdark Vault's ([`Instance::lock_invasion_vault`]), the five-star dungeons'
+/// ([`Instance::lock_five_star_vault`]) and the bosses' own chests'
+/// ([`Instance::lock_own_chest`]). trvd's world host takes an interaction naming one of these
 /// for a key's use, and no other.
 pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
     let vault = content.prefabs.get(content.data.prop_prefab(Prop::Vault));
@@ -153,6 +154,11 @@ pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
         .chain(
             (five_stars.filter_map(|row| row.vault.as_ref()))
                 .flat_map(|vault| vault.keys.iter().map(|key| key.key.clone())),
+        )
+        .chain(
+            (content.data.own_chests().iter())
+                .filter_map(|chest| content.prefabs.get(chest))
+                .flat_map(|chest| chest.keys.iter().cloned()),
         )
         .collect()
 }
@@ -170,6 +176,9 @@ pub(crate) struct Vault {
     delve: bool,
     /// The power rank a member needs to use a key on it: a delve's zone's, 0 for none.
     rank: i64,
+    /// The loot items of a boss's own chest, one of which each opener gets in place of its key's
+    /// ([`Instance::lock_own_chest`]); none for any other vault.
+    draws: Vec<String>,
 }
 
 impl Vault {
@@ -205,6 +214,8 @@ pub(crate) struct Opened {
     pub(crate) vault: EntityId,
     /// A delve's vault's: its loot is the delve's.
     pub(crate) delve: bool,
+    /// A boss's own chest's: its loot item pays as it does where the chest is broken.
+    pub(crate) chest: bool,
     pub(crate) session: SessionId,
     pub(crate) owner: EntityId,
     pub(crate) account: AccountId,
@@ -254,6 +265,7 @@ impl Instance {
             openings,
             delve: false,
             rank: 0,
+            draws: Vec::new(),
         };
         self.runs.vaults.insert(vault, held);
     }
@@ -284,6 +296,7 @@ impl Instance {
             openings: Vec::new(),
             delve: true,
             rank,
+            draws: Vec::new(),
         };
         self.runs.vaults.insert(vault, held);
     }
@@ -327,6 +340,7 @@ impl Instance {
             openings: Vec::new(),
             delve: false,
             rank: 0,
+            draws: Vec::new(),
         };
         self.runs.vaults.insert(vault, held);
     }
@@ -373,8 +387,62 @@ impl Instance {
             openings: Vec::new(),
             delve: false,
             rank: 0,
+            draws: Vec::new(),
         };
         self.runs.vaults.insert(vault, held);
+    }
+
+    /// Locks the chest `chest` of `prop`, just left by the boss of the dungeon woken at `origin`,
+    /// for the players in it, where its prefab takes a key and biomes.yaml names its loot items (a
+    /// leviathan's). A key gives its player one of them. Hits still break the chest for who used
+    /// none ([`Instance::break_lock`]). Its sign is its prefab's, and its reach and answer are the
+    /// tower vault's, as it's the same lock.
+    pub(crate) fn lock_own_chest(&mut self, chest: EntityId, prop: Prop, origin: [i32; 3]) {
+        let content = self.content();
+        let path = content.data.prop_prefab(prop);
+        let draws = content.data.chest_loot_items(path).to_vec();
+        let keys = content.prefabs.get(path).map(|prefab| prefab.keys.clone());
+        let (Some(loot), Some(keys)) =
+            (draws.first().cloned(), keys.filter(|keys| !keys.is_empty()))
+        else {
+            return;
+        };
+        let members: Vec<(AccountId, EntityId)> = (self.players_in_dungeons(&[origin]).iter())
+            .filter_map(|session| self.sim.players.get(session))
+            .map(|player| (player.account, player.entity))
+            .collect();
+        let lock = Lock {
+            keys,
+            loot,
+            reserved: members.iter().map(|&(_, member)| member).collect(),
+            ..Lock::default()
+        };
+        let rule = &TowerData::builtin().vault;
+        let kit = VaultKit {
+            lock,
+            floor: 0,
+            difficulty: Difficulty::Normal,
+            souls: Vec::new(),
+            souls_per_week: 0,
+            reach: rule.reach,
+            answer: Duration::from_millis(rule.answer_ms),
+        };
+        let held = Vault {
+            kit,
+            members,
+            openings: Vec::new(),
+            delve: false,
+            rank: 0,
+            draws,
+        };
+        self.runs.vaults.insert(chest, held);
+    }
+
+    /// The chest `chest` was broken: its lock goes, with the openings under way, their keys kept.
+    /// Returns who opened it with a key, who get nothing more from it.
+    pub(crate) fn break_lock(&mut self, chest: EntityId) -> Vec<EntityId> {
+        let held = self.runs.vaults.remove(&chest);
+        held.map(|held| held.kit.lock.opened).unwrap_or_default()
     }
 
     /// The player of `session`, who just came, takes its account's place among each vault's
@@ -441,10 +509,12 @@ impl Instance {
                 && lock.reserved.contains(&member)
                 && held.openings.iter().all(|opening| opening.member != member)
         });
-        let Some((_, vault)) = found else {
+        let Some((id, vault)) = found else {
             return false;
         };
-        let loot = vault.kit.lock.loot_of(key).to_owned();
+        let draw = crate::worldgen::mix(id.0 ^ crate::worldgen::mix(member.0));
+        let drawn = crate::gear::Dice(draw).pick(&vault.draws);
+        let loot = drawn.map_or_else(|| vault.kit.lock.loot_of(key).to_owned(), String::clone);
         vault.openings.push(Opening {
             session,
             member,
@@ -518,6 +588,7 @@ impl Instance {
                     through.push(Opened {
                         vault,
                         delve: held.delve,
+                        chest: !held.draws.is_empty(),
                         session: opening.session,
                         owner: member,
                         account: player.account,

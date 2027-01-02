@@ -131,7 +131,7 @@ pub const RUN_USES: [u64; 22] = [
 
 /// The kinds the ability engine runs (it grows with each class): the uses of [`RUN_USES`],
 /// their companions, the effects, the ability entities and a minion's kinds ([`MINION_KINDS`]).
-pub const RUN: [u64; 96] = [
+pub const RUN: [u64; 97] = [
     NET_USE,
     // A net's explosion asks the fishing for its catch (`libretrv_world::nets`).
     super::NET_CATCH_COMPONENT,
@@ -209,6 +209,7 @@ pub const RUN: [u64; 96] = [
     super::RENEW_COMPONENT,
     super::SLOW_FALL_COMPONENT,
     super::REMOVE_COMPONENT,
+    super::USE_UP_COMPONENT,
     super::SPONGE_COMPONENT,
     super::POLYMORPH_COMPONENT,
     super::DRAIN_COMPONENT,
@@ -1873,6 +1874,9 @@ impl Readiness {
                     ![GRAPH_MODE, NAMED_MODE].contains(&play.mode)
                 }
                 Some(EffectDetail::SlotHide(hide)) => !hide.hides,
+                Some(EffectDetail::UseUp(used)) => {
+                    used.names_items || used.slot_type != super::slot_type::EDIBLE
+                }
                 Some(EffectDetail::Polymorph(form)) => form.unread,
                 Some(EffectDetail::Redirect(share)) => share.unread(),
                 Some(EffectDetail::Leech(leech)) => leech.unread(),

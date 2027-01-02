@@ -150,8 +150,9 @@ allies:
 # original has such a chest for its staff alone.
 commons:
   slots: 60                   # its window shows them all; a club's chest holds 40, a vault club's 55
-  at: [57, 85, 57]            # it stands at the free place nearest to this
-  rotation: 0
+  # It always stands here, in front of the plaza's west wall beside the adventure board: free in every season's hub.
+  at: [56, 85, 69]
+  rotation: 3                 # its quarter turns: 0 faces south, 1 west, 2 north and 3 east, to the plaza
 
 # Loot cubes and the community chests (libretrv_world::loot, libretrv_world::chests).
 loot:

@@ -68,6 +68,8 @@ pub struct Skulls {
     pub swarm: Option<crate::world_quests::Swarm>,
     /// Its mobs' Dark over their level's, a five-star dungeon's ([`crate::five_star`]).
     pub dark: Option<f64>,
+    /// Whether its one wave is its dungeon's boss, born on the spot itself (a leviathan).
+    pub calls_boss: bool,
 }
 
 impl Skulls {
@@ -125,6 +127,7 @@ impl Skulls {
             tags: Vec::new(),
             swarm: None,
             dark: None,
+            calls_boss: false,
         }
     }
 
@@ -431,7 +434,8 @@ impl Instance {
     /// `dungeon` in a Large, `quest` and the zone's tags (seen in the Drowned World: a room
     /// assault's mobs [assaultquest, dungeon, quest, zone tags]). Their kills pay nothing
     /// ([`crate::kill_quests::pays`]). Or it is a swarm, its mobs so tagged with its own tag
-    /// first.
+    /// first. Or it is a kill quest whose skulls call its boss ([`crate::world_quests::Kill`]'s
+    /// `skulls`), which takes no tags, so that its kill pays as a boss's.
     pub(crate) fn planned_skulls(
         &self,
         dungeon: &PlacedDungeon,
@@ -458,6 +462,20 @@ impl Instance {
                     tags: tagged(SWARM_TAG),
                     swarm: Some(swarm.clone()),
                     ..Skulls::of_spot(Some(swarm.quest.clone()), Vec::new(), reach)
+                };
+                return Some((controller.at, Arc::new(skulls)));
+            }
+            let called = quests.kill_named(quest, live).filter(|kill| kill.skulls);
+            if let Some(kill) = called {
+                let boss = Wave {
+                    mobs: vec![format!("npc/{}", kill.boss)],
+                    role: (kill.strength).unwrap_or(MobRole::boss_of(dungeon.class)),
+                    loot: Vec::new(),
+                    titan: None,
+                };
+                let skulls = Skulls {
+                    calls_boss: true,
+                    ..Skulls::of_spot(Some(kill.quest.clone()), vec![boss], reach)
                 };
                 return Some((controller.at, Arc::new(skulls)));
             }
@@ -694,6 +712,8 @@ impl Instance {
         let (count, reach) = (wave.mobs.len(), skulls.reach);
         let (places, yaw) = if wave.titan.is_some() {
             (vec![at; count], yaw)
+        } else if skulls.calls_boss {
+            (vec![at; count], 0.0)
         } else {
             (self.wave_places(at, reach, count), 0.0)
         };
@@ -706,7 +726,7 @@ impl Instance {
                 continue;
             };
             let view = self.born(&seed, stand(cell), cell, yaw, now);
-            // A Titan is its room's boss.
+            // A Titan is its room's boss, and a leviathan its dungeon's.
             if let Some(mind) = self.sim.ents.brain.get_mut(&view.entity) {
                 mind.boss_of = class.filter(|_| seed.boss);
             }
@@ -805,7 +825,12 @@ impl Instance {
                 Some(dark) => seed.with_dark(&content.data, dark),
                 None => seed,
             };
-            Some((seed, false))
+            if !skulls.calls_boss {
+                return Some((seed, false));
+            }
+            // A dungeon's boss, which takes no modifications (level 0), as an assault's.
+            let boss = MobSeed { boss: true, ..seed };
+            Some((content.data.spawn_layers().boss_affixed(boss, 0), false))
         };
         let Some(floor) = wave.titan else {
             return at_level(mob);

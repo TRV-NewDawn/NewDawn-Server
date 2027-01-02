@@ -285,6 +285,16 @@ fn the_hub_stands_one_for_everybody() {
     let entry = Arc::new(entry.with_service(SERVICE, "gmworldinventory"));
     let mut f = Fixture::start_with_content(None, entry, None, FIRST_ID, content);
     f.host.set_commons_takes(2);
+    // Something beside its place does not send it elsewhere.
+    let at = (f.host.registry().content().data.tuning().commons).at;
+    let own = f.host.on_ground(f.hub, at);
+    let beside = libretrv_world::ObjectSpec {
+        path: "npc/zq_vendor".to_owned(),
+        cell: BlockPos::new(own.x + 1, own.y, own.z),
+        rotation: 0,
+        tilt: 0,
+    };
+    (f.host.registry).stand_object(&mut f.store, f.hub, &beside);
     f.host.follow_commons(&mut f.store);
     f.host.follow_commons(&mut f.store);
     let chests = |f: &Fixture| -> Vec<(Option<EntityId>, BlockPos)> {
@@ -300,6 +310,7 @@ fn the_hub_stands_one_for_everybody() {
     let (mut to_bob, shown) = f.join(2, bob, 42);
     let (chest, cell) = chests(&f)[0];
     let chest = chest.expect("it is shown");
+    assert_eq!(cell, own);
     let spawn = shown.iter().find(|m| {
         m.type_id == wire::WorldSpawnEntity::TYPE_ID
             && m.field(0).and_then(|f| f.value.as_int()) == Some(i128::from(chest.0))

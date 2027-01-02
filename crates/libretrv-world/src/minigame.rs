@@ -296,9 +296,9 @@ pub fn barred_rides(tags: impl IntoIterator<Item = u8>) -> u8 {
     ALL_RIDES & !allowed
 }
 
-/// The conveyance kinds the map `pads` bars, a bit by kind ([`barred_rides`] of the rule tags
-/// its first room holds). A coin map with none bars all four (wiki: "no mounts/wings may be
-/// used"). The official game sets all four in the joiner's 0xA2 f6.
+/// The conveyance kinds the PvP map `pads` bars, a bit by kind ([`barred_rides`] of the rule tags
+/// its first room holds). A coin game bars all four whatever its map holds (wiki: "no
+/// mounts/wings may be used"). The official game sets all four in the joiner's 0xA2 f6.
 #[must_use]
 pub fn map_barred_rides(pads: &Pads) -> u8 {
     let room = pads.rooms().first();

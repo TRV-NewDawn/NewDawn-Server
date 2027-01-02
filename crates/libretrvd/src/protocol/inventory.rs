@@ -136,7 +136,7 @@ pub(crate) fn item_overrides(
         identity.set(TRADABLE, Val::Bool(flag))?;
     }
     match data {
-        ItemData::Plain => Ok(vec![(0x62, identity.encode())]),
+        ItemData::Plain | ItemData::Linked(_) => Ok(vec![(0x62, identity.encode())]),
         ItemData::Gear(gear) => {
             let tag = def.and_then(|def| libretrv_world::gear::server_tag(def, data));
             gear_overrides(gear, identity, tag)

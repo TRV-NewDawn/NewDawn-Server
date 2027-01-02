@@ -58,10 +58,18 @@ pub struct RecipeItem {
     pub op: i64,
 }
 
+/// A prefab's path relative to `prefabs/`, which the recipes of the effect blocks start with.
+fn below_prefabs(path: String) -> String {
+    match path.strip_prefix("prefabs/") {
+        Some(below) => below.to_owned(),
+        None => path,
+    }
+}
+
 impl RecipeItem {
     fn read(object: &Object<'_>) -> Self {
         Self {
-            prefab: text(object, 0),
+            prefab: below_prefabs(text(object, 0)),
             count: int(object, 1).unwrap_or_default(),
             claim: text(object, 2),
             collectable: object
@@ -336,6 +344,10 @@ pub struct RecipeBook {
     completing: BTreeMap<String, String>,
 }
 
+/// The recipes of 103-457 that New Dawn has no more: the Club Card's and the Vault Club Card's,
+/// since clubs are bought in the club window.
+pub const RETIRED_RECIPES: [&str; 2] = ["recipe_clubcard", "recipe_clubcard_storage"];
+
 impl RecipeBook {
     /// Reads [`RECIPE_COLLECTION_PATH`] and every file of [`RECIPE_DIR`] ([`RecipeBook::parse`]).
     pub fn load(install: &Install) -> Result<Self, Error> {
@@ -377,6 +389,19 @@ impl RecipeBook {
             .filter(|id| self.recipes.contains_key(id));
         group.extend(held);
         self
+    }
+
+    /// It without the recipes of `ids` (ASCII case ignored): nobody knows or makes them.
+    #[must_use]
+    pub fn without(mut self, ids: &[&str]) -> Self {
+        let groups = std::mem::take(&mut self.groups);
+        let is_gone = |id: &str| ids.iter().any(|gone| gone.eq_ignore_ascii_case(id));
+        let kept = (self.recipes.into_values()).filter(|recipe| !is_gone(&recipe.id));
+        groups
+            .into_iter()
+            .fold(Self::from_recipes(kept), |book, (name, ids)| {
+                book.with_group(&name, ids)
+            })
     }
 
     /// A registry of these recipes, each named by its id; of two with one lower-cased id, the
@@ -496,6 +521,25 @@ mod tests {
     }
 
     #[test]
+    fn retired_recipes_are_gone_everywhere() {
+        let named = |id: &str| Recipe {
+            id: id.to_owned(),
+            ..Recipe::default()
+        };
+        let ids = ["Recipe_ClubCard", "recipe_clubcard_storage", "recipe_zq"];
+        let all = ids.map(str::to_owned);
+        let book = RecipeBook::from_recipes(ids.map(named)).with_group("Zq", all);
+        let book = book.without(&RETIRED_RECIPES);
+        assert_eq!(
+            (book.len(), book.defaults()),
+            (1, &["recipe_zq".to_owned()][..])
+        );
+        assert!(RETIRED_RECIPES.iter().all(|id| book.get(id).is_none()));
+        let group: Vec<_> = book.group("Zq").map(|recipe| &*recipe.id).collect();
+        assert_eq!(group, ["recipe_zq"]);
+    }
+
+    #[test]
     fn recipe_file_reads_fields() {
         // Two sections, as a recipe with a requirement is written. 20 shards (5 more for each
         // craft counted) and 3 primal blocks make a pet. Each item takes 2.5 s. The limits are 4
@@ -556,6 +600,19 @@ mod tests {
         );
         assert_eq!(requirement.children[0].kind, "classlevel");
         assert_eq!(requirement.children[0].param(0), Some(&Param::Int(30)));
+    }
+
+    /// The recipes of the effect blocks (`recipe_crafting_placeable_block_particles_fog`) name
+    /// what they make with the folder in front.
+    #[test]
+    fn a_result_is_named_below_prefabs() {
+        let made = |path| {
+            let fields = vec![list(1, vec![item(path, 2, 0, 0.0)])];
+            let recipe = Recipe::parse(&encode_sections(&[Object { fields }]));
+            recipe.results[0].prefab.clone()
+        };
+        assert_eq!(made("prefabs/placeable/block/zq"), "placeable/block/zq");
+        assert_eq!(made("placeable/block/zq"), "placeable/block/zq");
     }
 
     #[test]

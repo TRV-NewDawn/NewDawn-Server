@@ -100,6 +100,10 @@ pub struct Kill {
     /// The role its boss's strength is, where it is not its dungeon's ([`MobRole::boss_of`]).
     #[serde(default)]
     pub strength: Option<MobRole>,
+    /// Whether Cursed Skulls stand at its spot and call its boss once struck or used, in place of
+    /// the boss itself ([`crate::skulls`]).
+    #[serde(default)]
+    pub skulls: bool,
 }
 
 impl Kill {

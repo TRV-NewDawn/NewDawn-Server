@@ -1734,7 +1734,13 @@ impl ServerBuilder {
         // The live clubs, one book for the club service and every world host (crate::clubs).
         let club_data = content.data.clubs().clone();
         let mut book = store
-            .call(move |store| libretrv_world::clubs::Book::load(store, club_data))
+            .call(move |store| {
+                let mut book = libretrv_world::clubs::Book::load(store, club_data)?;
+                for (account, _) in crate::chat_links::ChatLinks::developers(store)? {
+                    book.set_developer(account, true);
+                }
+                Ok::<_, libretrv_store::StoreError>(book)
+            })
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
         book.set_levels(content.club_levels.clone());

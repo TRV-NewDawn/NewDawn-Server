@@ -1,11 +1,11 @@
 //! The world host's part of clubs. A club's making: the Club Card the player uses, or the first of
-//! its bag for `/club new`, taken in the commit that stores the club (`crate::clubs::create`). A
-//! club's world's zone records, which its `worldpermissions` service shows at each entry and each
-//! changed one after. The club answers that are world notices. Its services
-//! (`crate::protocol::clubs::ClubWorldServices`): the `clubchest` and `officerchest` of its chests
-//! (`libretrv_world::chests`). Each player's entry shows them filled. Also a move's change to
-//! every player of the world, and the moves name. In a club's world, a new club's vault, fixtures,
-//! fixture places and adventure board.
+//! its bag for `/club new`, or the flux the club window asks for, taken in the commit that stores
+//! the club (`crate::clubs::create`, `crate::clubs::buy`). A club's world's zone records, which its
+//! `worldpermissions` service shows at each entry and each changed one after. The club answers that
+//! are world notices. Its services (`crate::protocol::clubs::ClubWorldServices`): the `clubchest`
+//! and `officerchest` of its chests (`libretrv_world::chests`). Each player's entry shows them
+//! filled. Also a move's change to every player of the world, and the moves name. In a club's
+//! world, a new club's vault, fixtures, fixture places and adventure board.
 
 use std::sync::PoisonError;
 use std::time::Instant;
@@ -17,7 +17,7 @@ use libretrv_store::{
 use libretrv_world::chests::ChestKind;
 use libretrv_world::clubs::ClubType;
 use libretrv_world::inventory::{InventoryChange, InventoryUpdate, Slot};
-use libretrv_world::{ContainerKind, EntityId, GrantError, SessionId, WorldError};
+use libretrv_world::{ContainerKind, EntityId, GrantError, HeldChange, SessionId, WorldError};
 use tracing::{debug, error, warn};
 
 use super::{CHEST_SERVICE, Delivery, WorldHost};
@@ -60,16 +60,31 @@ impl HeldCard {
     }
 }
 
-/// What [`WorldHost::create_with_club_card`] did.
+/// What a club bought in the club window is paid with.
+const FLUX: &str = "item/crafting/flux";
+
+/// What [`WorldHost::create_with_club_card`] and [`WorldHost::create_with_flux`] did.
 pub(crate) enum CardTake {
-    /// The club, stored with the card's take.
+    /// The club, stored with the take of what paid for it.
     Made(Box<ClubRecord>),
-    /// The player holds the card no more.
+    /// The player holds the card no more, or too little flux.
     NoCard,
     /// A live club took the name meanwhile.
     NameTaken,
     /// The store failed; nothing changed.
     Failed,
+}
+
+/// Stores the club `new` together with the slots its payment left.
+fn stores_club(
+    new: &NewClub,
+) -> impl FnOnce(&mut Store, &[ItemRow], &[(u32, u32)]) -> Result<ClubRecord, GrantError> {
+    move |store, filled, emptied| {
+        let made = store
+            .clubs()
+            .create_with_items(Actor::server(), new, (filled, emptied));
+        made.map_err(|error| GrantError::World(error.into()))
+    }
 }
 
 impl WorldHost {
@@ -118,14 +133,39 @@ impl WorldHost {
             return CardTake::NoCard;
         };
         let starter = self.entry.starter_items();
-        let commit = |store: &mut Store, filled: &[ItemRow], emptied: &[(u32, u32)]| {
-            let made = store
-                .clubs()
-                .create_with_items(Actor::server(), new, (filled, emptied));
-            made.map_err(|error| GrantError::World(error.into()))
-        };
+        let taken = (self.registry).take_items_with(
+            store,
+            account,
+            (kind, at, 1),
+            &starter,
+            stores_club(new),
+        );
+        self.club_paid(taken)
+    }
+
+    /// Makes the club `new` for `price` flux of `account`'s player, who stands in a world of this
+    /// host: the club's rows and the flux's take in one commit, as with a card.
+    /// [`CardTake::NoCard`] when the player holds less.
+    pub(crate) fn create_with_flux(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+        price: u32,
+        new: &NewClub,
+    ) -> CardTake {
+        // A player between two worlds is on its way with its items: what is stored may be behind.
+        if self.session_of_account(account).is_none() {
+            return CardTake::Failed;
+        }
+        let starter = self.entry.starter_items();
+        let fee = (FLUX, u64::from(price));
         let taken =
-            (self.registry).take_items_with(store, account, (kind, at, 1), &starter, commit);
+            (self.registry).take_prefab_with(store, account, fee, &starter, stores_club(new));
+        self.club_paid(taken)
+    }
+
+    /// Tells the player what it paid for a club with, and what the club came to.
+    fn club_paid(&mut self, taken: Result<(HeldChange, ClubRecord), GrantError>) -> CardTake {
         match taken {
             Ok((change, record)) => {
                 self.route(change.events, None);
@@ -136,7 +176,7 @@ impl WorldHost {
             }
             Err(GrantError::Refused(_)) => CardTake::NoCard,
             Err(error) => {
-                warn!(%error, "a club and its Club Card could not be stored");
+                warn!(%error, "a club and what paid for it could not be stored");
                 CardTake::Failed
             }
         }

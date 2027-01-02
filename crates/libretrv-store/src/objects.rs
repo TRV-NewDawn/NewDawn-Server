@@ -36,6 +36,8 @@ pub struct NewObject {
     pub owner: Option<AccountId>,
     /// The item it was placed from; `None` when the server placed it.
     pub item: Option<String>,
+    /// The world that item was made in, where it leads back to it; `None` for any other.
+    pub made_in: Option<WorldId>,
 }
 
 /// A placed object, as stored.
@@ -58,12 +60,14 @@ pub struct PlacedObject {
     /// The item it was placed from; `None` when the server placed it, and for objects placed
     /// before schema version 10.
     pub item: Option<String>,
+    /// The world that item was made in ([`NewObject::made_in`]).
+    pub made_in: Option<WorldId>,
     /// When it was placed.
     pub created_at: OffsetDateTime,
 }
 
 const OBJECT_COLUMNS: &str =
-    "id, world_id, path, x, y, z, rotation, owner_id, created_at, item, tilt";
+    "id, world_id, path, x, y, z, rotation, owner_id, created_at, item, tilt, made_in";
 
 fn object_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlacedObject> {
     Ok(PlacedObject {
@@ -76,6 +80,7 @@ fn object_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlacedObject> {
         created_at: row.get::<_, Ts>(8)?.0,
         item: row.get(9)?,
         tilt: row.get(10)?,
+        made_in: row.get(11)?,
     })
 }
 
@@ -115,8 +120,8 @@ fn insert(conn: &Connection, world: WorldId, object: &NewObject) -> Result<Place
     let [x, y, z] = object.pos;
     let mut put = conn.prepare_cached(&format!(
         "INSERT INTO placed_objects (world_id, path, x, y, z, rotation, owner_id, created_at, item,
-                                     tilt)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                     tilt, made_in)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          RETURNING {OBJECT_COLUMNS}"
     ))?;
     put.query_row(
@@ -130,7 +135,8 @@ fn insert(conn: &Connection, world: WorldId, object: &NewObject) -> Result<Place
             object.owner,
             Ts(ts::now()),
             object.item,
-            object.tilt
+            object.tilt,
+            object.made_in
         ],
         object_from_row,
     )

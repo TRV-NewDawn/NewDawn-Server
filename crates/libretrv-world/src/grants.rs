@@ -303,6 +303,21 @@ impl Registry {
         Ok(change)
     }
 
+    /// [`Registry::take_prefab`] once `commit` has stored what the take pays for and the rows it is
+    /// given, as [`Registry::take_items_with`] does: both are kept or neither.
+    pub fn take_prefab_with<T>(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+        (prefab, count): (&str, u64),
+        starter: &[(ContainerKind, usize, ItemStack)],
+        commit: impl FnOnce(&mut Store, &[ItemRow], &[(u32, u32)]) -> Result<T, GrantError>,
+    ) -> Result<(HeldChange, T), GrantError> {
+        let items = self.content().items.clone();
+        let take = |inventory: &mut Inventory| Ok(inventory.take_prefab(prefab, count, &items)?);
+        self.change_items(store, account, starter, take, Saved::AtCommit, commit)
+    }
+
     /// Takes `take` from `account`'s player as a craft takes its ingredients
     /// ([`Inventory::take_prefab`]), then gives it `give` ([`Inventory::add`]), all of it or
     /// nothing. This happens once `commit` has stored what goes with it and the rows it is given.
@@ -766,16 +781,17 @@ impl Registry {
 
     /// Takes from each player in a world what decayed by `now` ([`Inventory::decay`], the tick's
     /// sweep). This runs once a second of the wall clock, the rules' least unit. The player is
-    /// told the slots as of a grant, and the change is written at the next flush.
+    /// told the slots as of a grant, and the change is written at the next flush. What auto-use
+    /// items used up goes at each call ([`Registry::spend_worn`]).
     pub fn decay(&mut self, now: Instant) -> Vec<Outgoing> {
+        let mut events = self.spend_worn(now);
         let wall = self.wall_ms(now);
         let second = wall.div_euclid(1000);
         if self.decayed.replace(second) == Some(second) {
-            return Vec::new();
+            return events;
         }
         let (content, ids) = (Arc::clone(self.content()), self.entity_ids().clone());
         let sessions: Vec<SessionId> = self.instances().flat_map(Instance::sessions).collect();
-        let mut events = Vec::new();
         for session in sessions {
             let eating = self.eating(session);
             let Some(player) = self.player_mut(session) else {

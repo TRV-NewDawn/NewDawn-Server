@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Message, RawMessage};
+use libretrv_content::binfab;
 use libretrv_content::tables::{ALLY_MOST, ItemDef, Material, Sent, TinyQuests, ally_level};
 use libretrv_entity::{Delta, Obj, UpdateBuilder, Val};
 use libretrv_store::{ItemRow, Store};
@@ -136,11 +137,12 @@ pub(crate) struct TinyHost {
     held: BTreeMap<SessionId, Kept>,
 }
 
-/// A text parameter as one item and how many of it, `{0: item, 1: count}`; `None` for none.
+/// A text parameter as one item and how many of it, the object `{0: item, 1: count}`; `None` for
+/// none.
 fn paid(param: Option<&Param>) -> Option<i64> {
-    let mut parts = crate::world::net_event::parse_params(param?.as_text()?.strip_suffix(&[0x1e])?);
-    let parts = parts.as_mut().ok()?;
-    parts.get(1)?.as_i64().filter(|count| *count > 0)
+    let object = binfab::parse_sections(param?.as_text()?);
+    let count = object.root()?.get(1)?.as_zigzag()?;
+    (object.is_complete() && count > 0).then_some(count)
 }
 
 fn text(param: &Param) -> Option<String> {
@@ -718,4 +720,50 @@ fn time_update(world: &WorldHost, session: SessionId, now: i64) -> Option<RawMes
     let mut run = UpdateBuilder::new();
     run.push_delta(&delta);
     Some(protocol::entity_update(entity, &[run.bytes()]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The client's own bytes of a payment: an object, its item under 0 and its count under 1.
+    #[test]
+    fn tokens_of_a_start_are_read() {
+        let bytes = |item: &str, count: u8| {
+            let mut out = vec![0x08, item.len() as u8];
+            out.extend(item.as_bytes());
+            out.extend([0x10, count << 1, 0x1e]);
+            Param::text(out)
+        };
+        let token = bytes("item/zq/token", 30);
+        assert_eq!(paid(Some(&token)), Some(30));
+        assert_eq!(paid(Some(&bytes("", 0))), None);
+        assert_eq!(paid(Some(&Param::text("item/zq/token"))), None);
+        assert_eq!(paid(None), None);
+
+        // The whole start, as Embark and as Insta Complete: one claim, so two values for it.
+        let start = |token: Param| {
+            let list = |all: Vec<Param>| Param::List(all);
+            start_of(&[
+                Param::text("zq_errand"),
+                Param::F32(300.0),
+                list(vec![Param::text("collections/pet/zq_ally")]),
+                list(Vec::new()),
+                list(vec![Param::Int(2)]),
+                Param::text("zq_box"),
+                bytes("item/zq/fee", 10),
+                Param::F32(7.5),
+                Param::Uint(0),
+                token,
+                Param::text(""),
+                Param::Int(1),
+            ])
+        };
+        let at_once = |asked: Option<Asked>| match asked {
+            Some(Asked::Start { at_once, .. }) => at_once,
+            _ => panic!("a start"),
+        };
+        assert!(at_once(start(token)));
+        assert!(!at_once(start(bytes("", 0))));
+    }
 }

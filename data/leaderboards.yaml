@@ -6,48 +6,49 @@ favorites_max: 50         # the boards a player may keep as favourites
 grace_s: 60               # after a period ends, before it pays: every world has written it
 keep_weeks: 4             # how long the scores of an ended period are kept, and paid late
 # The contests, listed and paid while trvd.yaml's leaderboards.contests is on: the boards the live game's
-# contests named from 2026-06-10 to 2026-12-24, by id. A board trvd does not score yet (32000 Leviathans, 30002
-# and 30003 Bomber Royale, 33001 and 33002 Hart-a-Phones) is left out until it does.
+# contests named from 2026-06-10 to 2026-12-24, by id. A board trvd does not score yet (30002 and 30003
+# Bomber Royale, 33001 and 33002 Hart-a-Phones) is left out until it does. No contest is of Power Rank: none of the
+# captured ones names its boards (1000 to 1017, 1100), nor do the live game's lists.
 contests:
   daily: [32000]
-  # Every week, 2002 and 10019 in both weeks captured. 1100, Club Power Rank, was not named: kept for its claim.
-  weekly: [1, 20, 100, 1100, 2002, 2004, 10019, 21012, 33001, 33002, 50000]
+  # Every week, 2002 and 10019 in both weeks captured.
+  weekly: [1, 20, 100, 2002, 2004, 10019, 21012, 33001, 33002, 50000]
   # What each week named besides, in turn from the week that began at first_week (2026-06-08 11:00 UTC, in
-  # Unix ms), and again from the first after the last. The classes of Power Rank (1000 and the class) and Effort
-  # (4000 and the class) are the same three, Paragon's (5000 and the class) one of its own.
+  # Unix ms), and again from the first after the last. The classes of Effort (4000 and the class) are
+  # three, Paragon's (5000 and the class) one of its own.
   first_week: 1780916400000
   weeks:
-    - [1001, 1005, 1013, 4001, 4005, 4013, 5007, 2014, 30002, 30004]
-    - [1000, 1009, 1014, 4000, 4009, 4014, 5013, 30003]
-    - [1002, 1011, 1017, 4002, 4011, 4017, 5006, 2014, 21004, 30004]
-    - [1004, 1010, 1016, 4004, 4010, 4016, 5001, 30001, 30002]
-    - [1001, 1007, 1012, 4001, 4007, 4012, 5003, 2014, 21004, 30003]
-    - [1002, 1009, 1015, 4002, 4009, 4015, 5008, 30004]
-    - [1001, 1008, 1013, 4001, 4008, 4013, 5016, 2014, 21004, 30001, 30002]
-    - [1003, 1007, 1011, 4003, 4007, 4011, 5017, 30003, 30004]
-    - [1005, 1006, 1010, 4005, 4006, 4010, 5015, 2014]
-    - [1012, 1013, 1016, 4012, 4013, 4016, 5010, 30001, 30002, 30004]
-    - [1005, 1010, 1017, 4005, 4010, 4017, 5002, 2014, 21004, 30003]
-    - [1000, 1006, 1015, 4000, 4006, 4015, 5005, 30001]
-    - [1008, 1013, 1017, 4008, 4013, 4017, 5000, 2014, 30002, 30004]
-    - [1002, 1005, 1014, 4002, 4005, 4014, 5014, 21004, 30003]
-    - [1000, 1003, 1011, 4000, 4003, 4011, 5011, 2014, 30001, 30004]
-    - [1003, 1005, 1010, 4003, 4005, 4010, 5012, 30001, 30002, 30004, 30012, 30022, 30032]
-    - [1002, 1015, 1016, 4002, 4015, 4016, 5002, 2014, 30003, 30013, 30023, 30033]
-    - [1000, 1009, 1011, 4000, 4009, 4011, 5014, 21004]
-    - [1007, 1010, 1012, 4007, 4010, 4012, 5008, 2014, 30001, 30002, 30004, 30012, 30022, 30032]
-    - [1002, 1003, 1004, 4002, 4003, 4004, 5015, 21004, 30003, 30013, 30023, 30033]
-    - [1000, 1009, 1013, 4000, 4009, 4013, 5001, 2014]
-    - [1014, 1015, 1016, 4014, 4015, 4016, 5009, 30001, 30002, 30004, 30012, 30022, 30032]
-    - [1001, 1006, 1008, 4001, 4006, 4008, 5005, 2014, 21004, 30003, 30013, 30023, 30033]
-    - [1005, 1011, 1017, 4005, 4011, 4017, 5004]
-    - [1008, 1014, 1015, 4008, 4014, 4015, 5003, 2014, 30002, 30004, 30012, 30022, 30032]
-    - [1010, 1011, 1016, 4010, 4011, 4016, 5000, 30001, 30003, 30013, 30023, 30033]
-    - [1001, 1005, 1012, 4001, 4005, 4012, 5013, 2014, 21004]
-    - [1004, 1007, 1013, 4004, 4007, 4013, 5010, 30002, 30004, 30012, 30022, 30032]
-    # The two weeks captured whole, but for Power Rank's boards, which the captured contests do not hold.
-    - [1002, 1009, 1017, 4002, 4009, 4017, 5011, 2014, 2313, 2413, 10004, 30001, 30003, 30013, 30023, 30033]
-    - [1000, 1003, 1006, 4000, 4003, 4006, 5017, 2013, 2300, 2404, 10009, 21004, 30005, 30015, 30025, 30035]
+    - [4001, 4005, 4013, 5007, 2014, 30002, 30004]
+    - [4000, 4009, 4014, 5013, 30003]
+    - [4002, 4011, 4017, 5006, 2014, 21004, 30004]
+    - [4004, 4010, 4016, 5001, 30001, 30002]
+    - [4001, 4007, 4012, 5003, 2014, 21004, 30003]
+    - [4002, 4009, 4015, 5008, 30004]
+    - [4001, 4008, 4013, 5016, 2014, 21004, 30001, 30002]
+    - [4003, 4007, 4011, 5017, 30003, 30004]
+    - [4005, 4006, 4010, 5015, 2014]
+    - [4012, 4013, 4016, 5010, 30001, 30002, 30004]
+    - [4005, 4010, 4017, 5002, 2014, 21004, 30003]
+    - [4000, 4006, 4015, 5005, 30001]
+    - [4008, 4013, 4017, 5000, 2014, 30002, 30004]
+    - [4002, 4005, 4014, 5014, 21004, 30003]
+    - [4000, 4003, 4011, 5011, 2014, 30001, 30004]
+    - [4003, 4005, 4010, 5012, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [4002, 4015, 4016, 5002, 2014, 30003, 30013, 30023, 30033]
+    - [4000, 4009, 4011, 5014, 21004]
+    - [4007, 4010, 4012, 5008, 2014, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [4002, 4003, 4004, 5015, 21004, 30003, 30013, 30023, 30033]
+    - [4000, 4009, 4013, 5001, 2014]
+    - [4014, 4015, 4016, 5009, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [4001, 4006, 4008, 5005, 2014, 21004, 30003, 30013, 30023, 30033]
+    - [4005, 4011, 4017, 5004]
+    - [4008, 4014, 4015, 5003, 2014, 30002, 30004, 30012, 30022, 30032]
+    - [4010, 4011, 4016, 5000, 30001, 30003, 30013, 30023, 30033]
+    - [4001, 4005, 4012, 5013, 2014, 21004]
+    - [4004, 4007, 4013, 5010, 30002, 30004, 30012, 30022, 30032]
+    # The two weeks captured whole.
+    - [4002, 4009, 4017, 5011, 2014, 2313, 2413, 10004, 30001, 30003, 30013, 30023, 30033]
+    - [4000, 4003, 4006, 5017, 2013, 2300, 2404, 10009, 21004, 30005, 30015, 30025, 30035]
   # The boards' reward tiers: [claim key, least score, worst rank (below 1 any), an int the client keeps
   # (unknown; -1 where no capture shows it)]. A board gets the tiers of every row that names it.
   # Captured (the weeks of 2026-12-21 and 2026-12-28): every row not marked otherwise. The client's claims lack
@@ -57,19 +58,6 @@ contests:
     - {boards: [1], tiers: [[mastery_leaderboard_title, 1, 2000, 5000]]}
     - {boards: [100], tiers: [[total_mastery_leaderboard_title, 1, 2000, 5000]]}
     - {boards: [20], tiers: [[geode_mastery_leaderboard_title, 1, 2000, 5000]]}
-    # Club Power Rank's "Club Leader Aquamarine" (the claim, 7 days, and its texts). It goes to
-    # every member whose primary club placed within the cut, the club's standing kept at the week's
-    # end. The cut is 10 and the members, as the mastery boards' leaders are their top players. The
-    # official cut is unknown.
-    - {boards: [1100], tiers: [[club_leaderboard_title, 1, 10, 5000]]}
-    # Power Rank: the scores and ranks of a guide of 2016, the gifts chosen here (the live ones are unknown).
-    - boards: [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017]
-      tiers:
-        - [contest_lootbox_dailychest_1, 2500, -1, -1]
-        - [contest_lootbox_dailychest_2, 5000, -1, -1]
-        - [contest_chaosvault_light_1, 1, 250, -1]
-        - [contest_chaosvault_light_2, 1, 25, -1]
-        - [contest_chaosvault_light_5, 1, 1, -1]
     # Effort.
     - boards: [4000, 4001, 4002, 4003, 4004, 4005, 4006, 4007, 4008, 4009, 4010, 4011, 4012, 4013, 4014, 4015, 4016, 4017]
       tiers:
@@ -163,7 +151,7 @@ contests:
         - [contest_lootbox_dailychest_1, 100000, -1, -1]
         - [contest_lootbox_dailychest_1, 500000, -1, -1]
         - [contest_lootbox_dailychest_2, 2500000, -1, -1]
-    # Leviathans (daily) and Hart-a-Phones, not scored yet.
+    # Leviathans (daily), and Hart-a-Phones, not scored yet.
     - {boards: [32000], tiers: [[contest_item_consumable_head_big_1, 1, 8, 500]]}
     - boards: [33001, 33002]
       tiers:

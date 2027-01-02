@@ -1740,7 +1740,7 @@ pub struct TinyQuestsTuning {
 pub struct CommonsTuning {
     /// How many slots it has.
     pub slots: usize,
-    /// It stands at the free place nearest to this cell.
+    /// The cell it stands in, whatever else stands around it.
     pub at: [i32; 3],
     pub rotation: u8,
 }

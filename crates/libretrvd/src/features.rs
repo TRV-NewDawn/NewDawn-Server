@@ -1,4 +1,5 @@
-//! Which features are on ([`Feature`]): as an admin switched each, else as trvd.yaml's `features` says.
+//! Which features are on ([`Feature`]): as an admin switched each, else as trvd.yaml's `features` says or as it
+//! starts.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -52,7 +53,7 @@ impl Shared {
     /// Whether `feature` is switched on, though it may lack what it needs.
     pub(crate) fn feature_switched(&self, feature: Feature) -> bool {
         let set = self.web_sign_ups.setup().features.get(feature);
-        set.unwrap_or_else(|| self.auth.features.contains(&feature))
+        set.unwrap_or_else(|| feature.starts_on() || self.auth.features.contains(&feature))
     }
 
     /// Whether `need` is there.

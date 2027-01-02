@@ -11,7 +11,7 @@ use libretrv_content::tables::{
     FUEL_POOLS_COMPONENT, GRAPH_MODE, GRAPPLE_ATTACH_COMPONENT, INTERCEPT_COMPONENT,
     InterceptEntry, Modifier, Periodic, Prefab, Prefabs, RandomEffect, Readiness, Requirements,
     SLOT_SWAP_COMPONENT, STAT_EFFECT_COMPONENT, SlotCooldown, StatEffect, TAGS_COMPONENT, UseKind,
-    prefab_key,
+    prefab_key, slot_type,
 };
 use tracing::{debug, trace};
 
@@ -414,12 +414,26 @@ pub struct EffectStore {
     /// What the drains took of explorer players' health since the cave's tick last read it, each
     /// with its holder, in the order taken (`drain`; [`crate::geode::drain`]).
     drained: Vec<(EntityId, f64)>,
+    /// What players' worn items used up and dropped since the registry last read it.
+    spent: Spent,
     /// The prefabs whose effects at spawn (0x140) the world's owner runs, not the engine: a cave's
     /// trap clouds ([`crate::geode::clouds`]) and blastflowers ([`crate::geode::flowers`]); none in
     /// any other world.
     pub(crate) held_births: Vec<String>,
     /// The entities of those prefabs born since the owner last read them, in birth order.
     pub(crate) born_held: Vec<EntityId>,
+}
+
+/// The start of the loot tags a rune drops as it breaks (data/loot_tags.yaml).
+const RUNE_BREAK: &str = "rune_break_";
+
+/// What the auto-use items of players used up and dropped, each with its holder, in order.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Spent {
+    /// How many of the worn item went (0x81C).
+    pub(crate) used: Vec<(EntityId, u32)>,
+    /// The loot tags a rune that broke drops.
+    pub(crate) broken: Vec<(EntityId, Vec<String>)>,
 }
 
 impl EffectStore {
@@ -509,6 +523,11 @@ impl EffectStore {
     /// in the order taken (`drain`).
     pub(crate) fn take_drained(&mut self) -> Vec<(EntityId, f64)> {
         std::mem::take(&mut self.drained)
+    }
+
+    /// What players' worn items used up and dropped since the last call ([`Spent`]).
+    pub(crate) fn take_spent(&mut self) -> Spent {
+        std::mem::take(&mut self.spent)
     }
 }
 
@@ -1114,8 +1133,24 @@ impl Sim {
                 self.apply_step(once, &applies.effect, Via::of(applies), now, depth + 1, out);
                 return;
             }
+            EffectDetail::UseUp(used) => {
+                self.push_step(ask.holder, found, step(Outcome::Ran), now, out);
+                let worn = used.slot_type == slot_type::EDIBLE && !used.names_items;
+                if worn && self.player_of(ask.holder).is_some() {
+                    self.effects.spent.used.push((ask.holder, used.count));
+                }
+                return;
+            }
             EffectDetail::Drop(drop) => {
                 self.push_step(ask.holder, found, step(Outcome::Ran), now, out);
+                // A rune's fragments name no item: the registry rolls their tags.
+                let breaks = |tag: &&String| tag.to_ascii_lowercase().starts_with(RUNE_BREAK);
+                let tags: Vec<String> = found.tags.iter().filter(breaks).cloned().collect();
+                if drop.item.is_empty() && !tags.is_empty() && self.player_of(ask.holder).is_some()
+                {
+                    self.effects.spent.broken.push((ask.holder, tags));
+                    return;
+                }
                 out.events
                     .extend(self.drop_pickups((ask.holder, ask.caster), drop, now));
                 return;
@@ -2589,7 +2624,11 @@ impl Sim {
         let content = Arc::clone(&self.content);
         let own = (self.ents.spawned.get(&id)).and_then(|own| content.prefabs.get(&own.prefab));
         // A mob whose world's owner runs its effects itself (a cave blastflower's death trigger,
-        // crate::geode::flowers): nothing is applied.
+        // crate::geode::flowers), or a target dummy, which heals by crate::dummies: nothing is
+        // applied.
+        if own.is_some_and(|own| has_tag(&own.tags, crate::dummies::DUMMY_TAG)) {
+            return Application::default();
+        }
         let held = &self.effects.held_births;
         if own.is_some_and(|own| held.iter().any(|path| path.eq_ignore_ascii_case(&own.path))) {
             return Application::default();

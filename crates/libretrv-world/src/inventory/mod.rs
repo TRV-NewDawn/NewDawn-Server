@@ -17,7 +17,7 @@ use libretrv_content::tables::{GemTiers, ItemCatalog, ItemDef, item_type};
 pub use container::{Container, ContainerKind, ESCROW_SLOTS, Trashed};
 pub use decay::{DecayStatus, Expired, Sweep, decay_runs};
 pub use item::{
-    FishData, GearData, GemData, GemRoll, Item, ItemData, ReliquaryData, Slot, Upgrades,
+    FishData, GearData, GemData, GemRoll, Item, ItemData, ReliquaryData, Slot, Upgrades, WorldLink,
 };
 pub use rows::{QUICK_SLOTS_KEY, RowRefusal, local_slot, row_of, stored_data, stored_slot};
 pub(crate) use rows::{row_data, row_item};

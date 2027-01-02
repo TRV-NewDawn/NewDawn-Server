@@ -290,6 +290,15 @@ mod tests {
         assert_eq!(local_slot(ContainerKind::Adventure, 149), Some(149));
     }
 
+    /// A Worldlink Portal's world is stored with it.
+    #[test]
+    fn a_link_is_kept() {
+        let data = ItemData::Linked(crate::inventory::WorldLink { world: 7 });
+        let stored = serde_json::to_value(&data).unwrap();
+        assert_eq!(stored, json!({"linked": {"world": 7}}));
+        assert_eq!(serde_json::from_value::<ItemData>(stored).unwrap(), data);
+    }
+
     #[test]
     fn inventory_rows_round_trip() {
         let ids = EntityIds::new(10);

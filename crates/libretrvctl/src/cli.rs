@@ -1580,6 +1580,24 @@ pub enum ClubCommand {
         /// The club's id, or else its name.
         club: String,
     },
+    /// What a club's club chest and officer chest hold.
+    Chests {
+        /// The club's id, or else its name.
+        club: String,
+    },
+    /// Take items from a slot of a club's chest for good. The club's log says so without a name.
+    ChestRemove {
+        /// The club's id, or else its name.
+        club: String,
+        /// The slot, from 0.
+        slot: u32,
+        /// Take them from the officer chest, not the club chest.
+        #[arg(long)]
+        officer: bool,
+        /// How many; the whole stack without it.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        count: Option<u32>,
+    },
     /// Disband a club as its Master would. Its members are notified, and its rows and world stay
     /// in the store.
     Disband {

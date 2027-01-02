@@ -200,6 +200,7 @@ pub use effects::{REMOVE_COMPONENT, Remove};
 pub use effects::{SET_ALL, SET_ANY, TagOwner};
 pub use effects::{TIER_MANAGER_COMPONENT, TierManager};
 pub use effects::{TRANSMUTE_COMPONENT, Transmutation, Transmute};
+pub use effects::{USE_UP_COMPONENT, UseUp};
 pub use enums::{
     PLAYER_METRICS, SLOT_TYPE_COUNT, appearance_type, collection_type, gem_level_reward,
     gem_tier_upgrade, gem_upgrade_cost, gem_upgrade_result, item_category, item_rarity, item_type,
@@ -266,8 +267,8 @@ pub use progression::{
     UPGRADES_DIR, Upgrade, reset_mode,
 };
 pub use recipes::{
-    Collectable, Param, RECIPE_COLLECTION_PATH, RECIPE_DIR, Recipe, RecipeBook, RecipeItem,
-    Requirement, collection_groups,
+    Collectable, Param, RECIPE_COLLECTION_PATH, RECIPE_DIR, RETIRED_RECIPES, Recipe, RecipeBook,
+    RecipeItem, Requirement, collection_groups,
 };
 pub use shots::{CreatureShots, SHOT_EVENT, SIDE_SHOT_EVENTS, ShotEvent, ShotTimes};
 pub use stat_ranges::{STAT_RANGE_PATHS, StatRange, StatRanges};

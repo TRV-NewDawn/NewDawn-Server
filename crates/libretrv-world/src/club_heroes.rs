@@ -733,6 +733,7 @@ impl Registry {
             rotation: rally.object_turns(),
             tilt: 0,
             owner: None,
+            made_in: None,
             entity: Some(entity),
         };
         let events = (self.instance_mut(world))

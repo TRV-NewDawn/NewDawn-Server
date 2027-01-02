@@ -89,9 +89,8 @@ fn drag(from: [i32; 3], to: [i32; 3], tool: u32) -> BuildRequest {
     }
 }
 
-/// A drag of seven cells with five blocks in the bag is refused whole, and the editor gets the
-/// line back as air. With twenty it places all seven in a line, each with the same rotation word,
-/// for both players.
+/// A drag of seven cells with five blocks in the bag places the first five, as the client does.
+/// With twenty it places all seven in a line, each with the same rotation word, for both players.
 #[test]
 fn drag_places_turned_line() {
     let mut f = building();
@@ -106,15 +105,17 @@ fn drag_places_turned_line() {
     let (from, to) = ([100, 85, 64], [106, 85, 64]);
     let tool = crate::world::build::tool_bits(2, 3);
 
-    f.host
-        .build(&mut f.store, SessionId(1), drag(from, to, tool), now);
-    let back = changed(&mut f, 1);
-    assert_eq!(back.len(), 7, "the whole line back");
-    assert!(back.iter().all(|(_, cell)| cell.kind == 0));
-    assert!(changed(&mut f, 2).is_empty());
-    assert_eq!(held(&f, BLUE), 5);
+    let short = drag([100, 85, 62], [106, 85, 62], tool);
+    f.host.build(&mut f.store, SessionId(1), short, now);
+    for session in [1, 2] {
+        let mut line: Vec<[i32; 3]> = changed(&mut f, session).iter().map(|c| c.0).collect();
+        line.sort_unstable();
+        line.dedup();
+        assert_eq!(line, (100..=104).map(|x| [x, 85, 62]).collect::<Vec<_>>());
+    }
+    assert_eq!(held(&f, BLUE), 0);
 
-    grant(&mut f, alice, BLUE, 15);
+    grant(&mut f, alice, BLUE, 20);
     f.host
         .build(&mut f.store, SessionId(1), drag(from, to, tool), now);
     assert_eq!(held(&f, BLUE), 13);
@@ -189,6 +190,36 @@ fn drag_places_turned_line() {
     assert_eq!(changed(&mut f, 1)[0].1.kind, 0);
     assert!(changed(&mut f, 2).is_empty());
     assert_eq!(held(&f, PLOTTED), 1);
+}
+
+/// A player who walked along the line lets go of it nineteen blocks from where it began: all twenty
+/// stand. A line whose far end is out of reach is refused whole, and its player gets the cells back
+/// and hears what its bag holds.
+#[test]
+fn long_drag_follows_who_walks_along() {
+    let mut f = building();
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    f.step(1, [40.0, 0.0, 0.0]);
+    grant(&mut f, alice, BLUE, 50);
+    drain(&mut to_alice);
+    let now = Instant::now();
+    let (behind, beside) = ([123, 85, 64], [104, 85, 64]);
+
+    let refused = drag(beside, behind, 0);
+    f.host.build(&mut f.store, SessionId(1), refused, now);
+    let back = changed(&mut f, 1);
+    assert_eq!(back.len(), 20);
+    assert!(back.iter().all(|(_, cell)| cell.kind == 0));
+    assert_eq!(held(&f, BLUE), 50);
+    assert_eq!(deltas(&drain(&mut to_alice), 41, 0x192).len(), 1);
+
+    let line = drag(behind, beside, 0);
+    f.host.build(&mut f.store, SessionId(1), line, now);
+    assert_eq!(held(&f, BLUE), 30);
+    let hub = f.host.registry.instance(f.hub).unwrap();
+    let kind = |x| hub.cell_at(BlockPos::new(x, 85, 64), false).unwrap().kind;
+    assert!((104..=123).all(|x| kind(x) == 24));
 }
 
 /// A framework builds its blueprint's blocks at once with its origin on the cell placed, for

@@ -6,9 +6,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use libretrv_admin::results::ClubChestSlot;
 use libretrv_content::blueprint::Blueprint;
 use libretrv_content::kiwi::Cell;
 use libretrv_store::{Aabb, AccountId, Actor, AreaId, ProtectedArea, Store, WorldId, WorldKind};
+use libretrv_world::chests::ChestKind;
+use libretrv_world::clubs::{ClubId, LogKind};
 use libretrv_world::cornerstone_file::LotBuild;
 use libretrv_world::data::MobId;
 use libretrv_world::inventory::{ContainerKind, Inventory};
@@ -1471,6 +1474,85 @@ impl WorldHost {
         let note = format!("{count} from slot {at} of container {}", kind.index());
         audit_items(store, actor, "inventory.remove", account, &note);
         Ok(change)
+    }
+
+    /// What the club chest and the officer chest of `club`, whose world is `world`, hold
+    /// (`club.chests`): as this host has them, else as stored.
+    pub(crate) fn club_chests(
+        &mut self,
+        store: &mut Store,
+        club: ClubId,
+        world: WorldId,
+    ) -> Result<Vec<ClubChestSlot>, WorldError> {
+        let mut held = Vec::new();
+        for kind in [ChestKind::Club, ChestKind::Officer] {
+            let officer = kind == ChestKind::Officer;
+            if let Some(chest) = self.registry.club_chest_held(store, world, kind)? {
+                held.extend(chest.slots().enumerate().filter_map(|(at, slot)| {
+                    let slot = slot.as_ref()?;
+                    Some(ClubChestSlot {
+                        officer,
+                        slot: u32::try_from(at).ok()?,
+                        prefab: slot.item.prefab.clone(),
+                        count: slot.count,
+                    })
+                }));
+                continue;
+            }
+            let rows = store.club_chest_items().load(club, officer)?;
+            held.extend(rows.into_iter().map(|row| ClubChestSlot {
+                officer,
+                slot: row.slot,
+                prefab: row.prefab,
+                count: row.count,
+            }));
+        }
+        Ok(held)
+    }
+
+    /// Takes `count` of the item in `slot` of the club chest, or of the officer chest with
+    /// `officer`, of the club whose world is `world`, its whole stack without `count`
+    /// (`club.chest_remove`; [`Registry::take_from_club_chest`]). The players there see it at
+    /// once. The club's log says that a developer did it, without a name; the audit has the admin.
+    pub(crate) fn take_from_club_chest(
+        &mut self,
+        store: &mut Store,
+        actor: Actor,
+        world: WorldId,
+        officer: bool,
+        slot: u32,
+        count: Option<u32>,
+    ) -> Result<ClubChestSlot, GrantError> {
+        let (kind, line, called) = if officer {
+            let line = LogKind::OfficerChestItemRemoved;
+            (ChestKind::Officer, line, "officer")
+        } else {
+            (ChestKind::Club, LogKind::ChestItemRemoved, "club")
+        };
+        let at = usize::try_from(slot).unwrap_or(usize::MAX);
+        let taken = (self.registry).take_from_club_chest(store, world, kind, at, count)?;
+        self.route(taken.events, None);
+        let items = &self.registry.content().items;
+        let name = items.get(&taken.prefab).map(|item| item.name_key.clone());
+        if let Some(name) = name {
+            let now = self.registry.wall_ms(Instant::now());
+            let entry = line.at(now).count(taken.count.into()).text(name).dev();
+            self.club_log(taken.club, vec![entry]);
+        }
+        let target = format!("club:{}", taken.club.0);
+        let note = format!(
+            "{} {} from slot {slot} of the {called} chest",
+            taken.count, taken.prefab
+        );
+        if let Err(error) = audit(store, actor, "club.chest_remove", &target, &note) {
+            error!(%error, "the audit row of a club chest's change could not be written");
+        }
+        Ok(ClubChestSlot {
+            officer,
+            slot,
+            prefab: taken.prefab,
+            count: taken.count,
+        })
     }
 
     /// A GM's `clear<tab>inventorynoconfirm` (`crate::slash`): every stack of `kinds` taken

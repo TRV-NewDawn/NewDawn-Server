@@ -173,6 +173,8 @@ pub struct LogEntry {
     pub text: String,
     /// A rank, a tier, a level or another small number (f8).
     pub detail: i64,
+    /// Whether a developer did it, or with actor 0 an admin over the panel (New Dawn's own).
+    pub dev: bool,
 }
 
 impl LogEntry {
@@ -187,6 +189,7 @@ impl LogEntry {
             count: -1,
             text: String::new(),
             detail: 0,
+            dev: false,
         }
     }
 
@@ -222,6 +225,13 @@ impl LogEntry {
     #[must_use]
     pub fn detail(mut self, detail: i64) -> Self {
         self.detail = detail;
+        self
+    }
+
+    /// It as a developer's.
+    #[must_use]
+    pub fn dev(mut self) -> Self {
+        self.dev = true;
         self
     }
 }
@@ -338,7 +348,8 @@ pub enum ClubChange {
     },
     /// Sets the club's experience and level.
     Progress(ProgressRow),
-    /// Adds an entry to the club's log, keeping its `kept` newest.
+    /// Adds an entry to the club's log, keeping its `kept` newest. One whose number the log has
+    /// sets that entry's count.
     Log {
         /// The entry.
         row: LogRow,
@@ -964,7 +975,7 @@ fn record(conn: &Connection, club: ClubRow) -> Result<ClubRecord> {
         .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut log = conn.prepare_cached(
-        "SELECT seq, kind, at_ms, actor, target, count, text, detail FROM club_log
+        "SELECT seq, kind, at_ms, actor, target, count, text, detail, dev FROM club_log
          WHERE club_id = ?1 ORDER BY seq",
     )?;
     let log = log
@@ -980,6 +991,7 @@ fn record(conn: &Connection, club: ClubRow) -> Result<ClubRecord> {
                     count: row.get(5)?,
                     text: row.get(6)?,
                     detail: row.get(7)?,
+                    dev: row.get(8)?,
                 },
             })
         })?
@@ -1218,8 +1230,9 @@ fn apply(tx: &Transaction<'_>, change: &ClubChange) -> Result<(ClubId, &'static 
             live_club(tx, row.club)?;
             let entry = &row.entry;
             tx.execute(
-                "INSERT INTO club_log (club_id, seq, kind, at_ms, actor, target, count, text, detail)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO club_log (club_id, seq, kind, at_ms, actor, target, count, text, detail, dev)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT (club_id, seq) DO UPDATE SET count = excluded.count",
                 params![
                     row.club,
                     row.seq,
@@ -1229,7 +1242,8 @@ fn apply(tx: &Transaction<'_>, change: &ClubChange) -> Result<(ClubId, &'static 
                     entry.target,
                     entry.count,
                     entry.text,
-                    entry.detail
+                    entry.detail,
+                    entry.dev
                 ],
             )?;
             tx.execute(

@@ -143,7 +143,22 @@ impl Boards {
                 }
                 (BoardSource::MetricCollection { class, weights }, NEW) => {
                     let class = Some(*class);
-                    for (m, weight) in weights.iter().filter_map(|&(m, w)| Some((counted(m)?, w))) {
+                    // A five-star dungeon won in its time moves both of its counters and pays the bonus alone: 5
+                    // points, 1 past its time.
+                    let of = |name| {
+                        let metric = player_metric(name);
+                        weights.iter().find(|(m, _)| Some(*m) == metric)
+                    };
+                    let bonus = of("DungeonsRank5Bonus").map(|&(m, _)| m);
+                    let cleared = of("DungeonsRank5Completed").map_or(0.0, |&(_, weight)| weight);
+                    // A Rampage's third tier moves the counter of whole Rampages too, and pays 8 points as any other tier.
+                    let rampage = player_metric("RampagesCompleted");
+                    let paying = weights.iter().filter(|(m, _)| Some(*m) != rampage);
+                    let weights = paying.map(|&(m, weight)| {
+                        let within = if Some(m) == bonus { cleared } else { 0.0 };
+                        (m, weight - within)
+                    });
+                    for (m, weight) in weights.filter_map(|(m, w)| Some((counted(m)?, w))) {
                         boards.moves[m].push(Move {
                             slot,
                             weight,
@@ -775,5 +790,40 @@ impl WorldHost {
                 tally.score(Source::PowerRank(class), rank as f64);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use libretrv_content::tables::Board;
+
+    /// A five-star dungeon won in its time moves both counters and gives its class 5 points, one past its time 1. Every
+    /// tier of a Rampage gives 8, its last too.
+    #[test]
+    fn a_five_star_and_a_rampage_pay_their_class_once() {
+        let metric = |name| player_metric(name).unwrap();
+        let [cleared, bonus] = ["DungeonsRank5Completed", "DungeonsRank5Bonus"].map(metric);
+        let [tier, rampage] = ["ChallengesCompleted", "RampagesCompleted"].map(metric);
+        let effort = Board {
+            id: 4000,
+            name: String::new(),
+            reset: 2,
+            contest_only: false,
+            tracking: 1,
+            source: BoardSource::MetricCollection {
+                class: 0,
+                weights: vec![(tier, 8.0), (cleared, 1.0), (rampage, 8.0), (bonus, 5.0)],
+            },
+        };
+        let table = LeaderboardTable {
+            boards: [(4000, effort)].into(),
+        };
+        let boards = Boards::new(&table, &BTreeSet::new());
+        let weight = |metric: i64| boards.moves[usize::try_from(metric).unwrap()][0].weight;
+        assert_eq!(weight(cleared), 1.0);
+        assert_eq!(weight(cleared) + weight(bonus), 5.0);
+        assert_eq!(weight(tier), 8.0);
+        assert!(boards.moves[usize::try_from(rampage).unwrap()].is_empty());
     }
 }

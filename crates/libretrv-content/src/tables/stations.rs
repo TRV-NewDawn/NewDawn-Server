@@ -284,6 +284,23 @@ impl Professions {
         })
     }
 
+    /// The skill a player of skill `skill` has in `recipe`'s profession after it made `made` of it.
+    /// Only the recipes of the highest tier it reached raise it, so a batch stops counting once it
+    /// reaches the next tier.
+    #[must_use]
+    pub fn after(&self, recipe: &str, skill: u32, made: u32) -> u32 {
+        let found = self.by_recipe.get(&recipe.to_ascii_lowercase());
+        let Some(&(at, level)) = found else {
+            return skill;
+        };
+        let tiers = self.tiers.get(at).map_or(&[][..], Vec::as_slice);
+        let needs = tiers.get(level).map_or(0, |tier| tier.skill);
+        let above = tiers.iter().map(|tier| tier.skill).filter(|&s| s > needs);
+        let next = above.min();
+        let next = next.map_or(u32::MAX, |next| u32::try_from(next).unwrap_or(u32::MAX));
+        skill.max(skill.saturating_add(made).min(next))
+    }
+
     /// The profession and tier that list `recipe` (ASCII case ignored), if one does.
     #[must_use]
     pub fn of(&self, recipe: &str) -> Option<(i64, &ProfessionTier)> {
@@ -300,4 +317,32 @@ fn read_tiers(root: &binfab::Object<'_>) -> Vec<ProfessionTier> {
             recipes: strings(tier, 2),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_highest_reached_tier_raises_a_skill() {
+        let tier = |skill, recipe: &str| ProfessionTier {
+            skill,
+            recipes: vec![recipe.into()],
+            ..ProfessionTier::default()
+        };
+        let tiers = vec![tier(0, "low"), tier(50, "middle"), tier(100, "top")];
+        let professions = Professions::from_tiers(vec![tiers]);
+        // Its own tier's recipes count, whatever the case of the id.
+        assert_eq!(professions.after("low", 10, 3), 13);
+        assert_eq!(professions.after("MIDDLE", 50, 1), 51);
+        // A batch stops at the next tier.
+        assert_eq!(professions.after("low", 48, 20), 50);
+        // A lower tier's no longer count, and never lower the skill.
+        assert_eq!(professions.after("low", 50, 5), 50);
+        assert_eq!(professions.after("low", 75, 5), 75);
+        assert_eq!(professions.after("middle", 130, 5), 130);
+        // The last tier has no end, and a recipe of no profession changes nothing.
+        assert_eq!(professions.after("top", 400, 5), 405);
+        assert_eq!(professions.after("other", 10, 5), 10);
+    }
 }

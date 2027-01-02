@@ -214,6 +214,7 @@ impl CornerstoneFile {
                 turn: fixture.turn,
                 tilt: fixture.tilt,
                 item: Some(placed.item.clone()),
+                made_in: None,
             });
             let index = linear_index(fixture.cell, LOT_DIMS);
             build.voxels.insert(index, Block::Air);
@@ -267,6 +268,7 @@ mod tests {
                 cell: [0, 70, 0],
                 turn: 3,
                 item: None,
+                made_in: None,
                 tilt: 0,
             }],
         };

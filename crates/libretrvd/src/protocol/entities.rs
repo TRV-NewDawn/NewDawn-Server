@@ -1655,6 +1655,33 @@ pub fn prop_spawn(
     health: u8,
     quest: Option<u64>,
 ) -> RawMessage {
+    let run = prop_run(prop, position, health, quest);
+    object_spawn(entity, asset, run.bytes(), position)
+}
+
+/// [`prop_spawn`] of a chest that hits break and a key opens, with its `lock`, whose openings began
+/// at `begun` in the recipient's world clock ([`lock_body`]). Its sign is its prefab's.
+#[must_use]
+pub fn locked_chest_spawn(
+    entity: u64,
+    asset: &str,
+    prop: libretrv_world::dungeon_runs::Prop,
+    position: [f32; 3],
+    health: u8,
+    (lock, begun): (&Lock, &[f64]),
+) -> RawMessage {
+    let mut run = prop_run(prop, position, health, None);
+    run.push_raw(LOCK, lock_body(lock, begun, true));
+    object_spawn(entity, asset, run.bytes(), position)
+}
+
+/// What [`prop_spawn`] holds.
+fn prop_run(
+    prop: libretrv_world::dungeon_runs::Prop,
+    position: [f32; 3],
+    health: u8,
+    quest: Option<u64>,
+) -> libretrv_entity::UpdateBuilder {
     use libretrv_entity::{Body, UpdateBuilder, Val};
     let mut transform = Body::new(0x2E).expect("in the schema");
     transform
@@ -1684,7 +1711,7 @@ pub fn prop_spawn(
             .expect(IN_SCHEMA);
         run.push(&link);
     }
-    object_spawn(entity, asset, run.bytes(), position)
+    run
 }
 
 /// `WORLD_SPAWN_ENTITY` of a Tiny Quest's machine: its quest and what its places are drawn from.

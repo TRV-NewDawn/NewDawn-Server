@@ -82,6 +82,18 @@ fn quest_end_credits_once() {
         before.map(|count| count + 2),
         "the chest counts nothing"
     );
+    // A leviathan's end is its kill too, and no other quest's.
+    let leviathans = |f: &Fixture| {
+        let tally = f.host.members[&session].tally.as_ref().unwrap();
+        tally.values()[player_metric("GeodeWorldBossesKilled").unwrap() as usize]
+    };
+    let told = leviathans(&f);
+    f.host
+        .route_with_progress(&mut f.store, vec![ended(Some("geode_worldboss_lobster"))]);
+    assert_eq!(leviathans(&f), told + 1);
+    f.host
+        .route_with_progress(&mut f.store, vec![ended(Some(BEES))]);
+    assert_eq!(leviathans(&f), told + 1);
 }
 
 /// The quest names trvd's worlds produce, ASCII case folded: data/world_quests.yaml's assaults,

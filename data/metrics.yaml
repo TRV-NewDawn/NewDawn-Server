@@ -6,6 +6,9 @@ metrics:
   InvadersKilled:  {feed: invader_killed, src: "seen in aw: index 34 moved by 1 at the one invader kill"}
   # A world boss's kill (libretrv_world::spawner's worldboss tag), the killer's as an invader's.
   WorldBossesKilled: {feed: world_boss_killed, src: "inferred: the kill's; board 21004 its week's"}
+  # A leviathan's quest ended, for each player in its lair. With its large dungeon's 3 points its 7 make the 10 of a
+  # leviathan's lair (boards 4000 to 4017); board 32000 is its day's.
+  GeodeWorldBossesKilled: {feed: leviathan_cleared, src: "chosen here: everyone who is in its lair, as the lair pays"}
   Deaths:          {feed: death}
   # Every block a player takes away, worn out by an attack too.
   BlocksDestroyed: {feed: block_broken, src: chosen here}

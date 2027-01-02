@@ -22,6 +22,7 @@ use crate::events::{BlockChange, EntityId, EntityIds};
 use crate::garden::{self, GardenEntry};
 use crate::geom::{BlockPos, box_at, linear_index, local_of_index};
 use crate::guard::{BlockPermit, EditTarget, PlotPermit, Protection};
+use crate::loot::ItemStack;
 use crate::objects::{ObjectSpec, ObjectView, check_object};
 use crate::voxels::{self, BlobError, VoxelSet};
 
@@ -127,6 +128,9 @@ pub struct Fixture {
     /// The held item it was placed from, which its owner gets back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// The world that item was made in ([`ObjectView::made_in`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_in: Option<i64>,
 }
 
 /// Whether a fixture's tilt is a floor's, which a save leaves out.
@@ -140,6 +144,12 @@ impl Fixture {
     pub(crate) fn fits(&self) -> bool {
         check_object(&self.path, self.turn, self.tilt).is_ok()
             && (0..3).all(|axis| self.cell[axis] < LOT_DIMS[axis])
+    }
+
+    /// What its owner gets back for it.
+    pub(crate) fn stack(&self) -> Option<ItemStack> {
+        let item = self.item.clone()?;
+        Some(ItemStack::made_in(item, self.made_in.map(WorldId)))
     }
 }
 
@@ -927,9 +937,9 @@ impl PlacedCornerstone {
 
     /// The cells and items of its live fixtures that still have one ([`PlacedCornerstone::set_live`]):
     /// nothing else keeps them when the lot goes.
-    pub(crate) fn unspent(&self) -> Vec<(BlockPos, String)> {
+    pub(crate) fn unspent(&self) -> Vec<(BlockPos, ItemStack)> {
         let live = (self.live.iter()).filter_map(|id| self.fixtures.get(id));
-        live.filter_map(|fixture| Some((self.lot.world_of(fixture.cell)?, fixture.item.clone()?)))
+        live.filter_map(|fixture| Some((self.lot.world_of(fixture.cell)?, fixture.stack()?)))
             .collect()
     }
 
@@ -943,6 +953,7 @@ impl PlacedCornerstone {
                 rotation: (fixture.turn + OBJECT_ROTATIONS - self.lot.facing) % OBJECT_ROTATIONS,
                 tilt: fixture.tilt,
                 owner: Some(self.owner),
+                made_in: fixture.made_in.map(WorldId),
                 entity: Some(EntityId(id.0.unsigned_abs())),
             })
         })
@@ -958,16 +969,18 @@ impl PlacedCornerstone {
     pub(crate) fn add_fixture(
         &mut self,
         spec: ObjectSpec,
-        item: Option<String>,
+        item: Option<ItemStack>,
         entity: EntityId,
     ) -> Option<ObjectView> {
         let cell = self.lot.local_of(spec.cell)?;
+        let made_in = item.as_ref().and_then(|item| item.data.made_in());
         let fixture = Fixture {
             path: spec.path.clone(),
             cell,
             turn: self.lot.local_turn(spec.rotation),
             tilt: spec.tilt,
-            item,
+            item: item.map(|item| item.prefab),
+            made_in: made_in.map(|world| world.0),
         };
         self.voxels
             .entry(linear_index(cell, LOT_DIMS))
@@ -982,6 +995,7 @@ impl PlacedCornerstone {
             rotation: spec.rotation,
             tilt: spec.tilt,
             owner: Some(self.owner),
+            made_in,
             entity: Some(entity),
         })
     }

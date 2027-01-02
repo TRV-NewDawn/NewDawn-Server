@@ -95,6 +95,7 @@ fn failed_trade_commit_writes_nothing() {
                 rotation: 0,
                 owner: None,
                 item: None,
+                made_in: None,
                 tilt: 0,
             },
         )

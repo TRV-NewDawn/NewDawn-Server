@@ -858,6 +858,46 @@ pub(crate) fn club(out: &mut dyn Write, report: &ClubReport) -> io::Result<()> {
     ranks.write(out)
 }
 
+/// How `club chests` and `club chest-remove` name a club's chest.
+fn club_chest(officer: bool) -> &'static str {
+    if officer { "officer" } else { "club" }
+}
+
+/// `club chests`.
+pub(crate) fn club_chests(
+    out: &mut dyn Write,
+    report: &libretrv_admin::results::ClubChests,
+) -> io::Result<()> {
+    if report.slots.is_empty() {
+        return writeln!(out, "the chests of club {} hold nothing", report.club.id);
+    }
+    let mut table = Table::new(["CHEST", "SLOT", "COUNT", "ITEM"]).right_aligned(&[1, 2]);
+    for slot in &report.slots {
+        table.row([
+            club_chest(slot.officer).to_owned(),
+            slot.slot.to_string(),
+            slot.count.to_string(),
+            slot.prefab.clone(),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `club chest-remove`.
+pub(crate) fn club_chest_taken(
+    out: &mut dyn Write,
+    taken: &libretrv_admin::results::ClubChestSlot,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "took {} {} from slot {} of the {} chest",
+        taken.count,
+        clean(&taken.prefab),
+        taken.slot,
+        club_chest(taken.officer)
+    )
+}
+
 /// `auth status`, `auth signup`.
 pub(crate) fn auth_status(
     out: &mut dyn Write,

@@ -435,10 +435,10 @@ pub(super) fn frame(event: &WorldEvent, items: &ItemCatalog) -> Option<Vec<RawMe
     };
     let mut told = Vec::new();
     if let WorldEvent::Crafted { progress, .. } = event
-        && let Some((of, skill)) = progress.raised
+        && let Some((of, skill, by)) = progress.raised
         && let Some((_, name)) = profession::ALL.iter().find(|(value, _)| *value == of)
     {
-        told.extend(protocol::skill_raised(name, skill, progress.made));
+        told.extend(protocol::skill_raised(name, skill, by));
     }
     if completed {
         told.push(protocol::crafting_complete());

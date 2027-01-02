@@ -2070,6 +2070,7 @@ mod tests {
                 rotation: 0,
                 owner: None,
                 item: None,
+                made_in: None,
                 tilt: 0,
             };
             let placed = store.objects().place(world, &object).is_ok()
