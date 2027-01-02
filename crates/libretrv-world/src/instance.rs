@@ -3627,9 +3627,11 @@ impl Instance {
             corner: self.sim.corner,
         };
         let here = column_origin(spawn.x, spawn.z);
-        let near = (crate::far::offsets().iter().rev())
-            .filter_map(|&offset| origin_in(here, offset, extent));
-        let columns = near.map(|origin| (origin, self.baked_cells(origin, true)));
+        let near = (crate::far::offsets().iter().rev()).filter_map(|&offset| {
+            let detail = crate::far::Show::Levels.at(offset);
+            Some((origin_in(here, offset, extent)?, detail))
+        });
+        let columns = near.map(|shown| (shown, self.baked_cells(shown.0, true)));
         terrain.make_outlines_ahead(columns.collect());
     }
 

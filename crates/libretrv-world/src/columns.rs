@@ -3536,9 +3536,8 @@ impl ColumnTerrain {
                 return;
             };
             let terrain = ColumnTerrain { inner };
-            if let Some((origin, edits)) = columns.pop() {
-                let shown = (origin, far::Detail::Fine);
-                if terrain.is_land(origin) && terrain.lacks_outline(shown, &edits) {
+            if let Some((shown, edits)) = columns.pop() {
+                if terrain.is_land(shown.0) && terrain.lacks_outline(shown, &edits) {
                     terrain.outline_now(shown, &edits);
                 }
                 terrain.make_outlines_ahead(columns);
@@ -5264,16 +5263,55 @@ mod tests {
     }
 
     #[test]
+    fn far_land_comes_again_in_finer_levels() {
+        let (terrain, _) = adventure_terrain();
+        let mut view = far::FarView::default();
+        view.see(2048, far::Show::Levels);
+        // Only what lies every 8 columns to the east.
+        let mut due = |here: [i32; 2]| {
+            let mut all = Vec::new();
+            loop {
+                let wanted = |from: [i32; 2], [x, z]: [i32; 2]| {
+                    let origin = [from[0] + x * 16, from[1] + z * 16];
+                    (z == 0 && x > 0 && origin[0] % 128 == 0).then_some(origin)
+                };
+                let batch = view.due(&terrain, here, wanted, |_| Vec::new());
+                if batch.is_empty() {
+                    return all;
+                }
+                let edge = view.levels().unwrap();
+                let x = |of: &[u8]| i32::from_le_bytes(of[..4].try_into().unwrap());
+                all.extend(batch.iter().map(|outline| (x(outline), edge)));
+            }
+        };
+        let first = due([0, 0]);
+        let level = |x: i32| match x {
+            ..=512 => 2,
+            ..=1024 => 4,
+            _ => 8,
+        };
+        let all: Vec<_> = (1..=16).map(|n| (n * 128, level(n * 128))).collect();
+        assert_eq!(first, all);
+        // Nothing comes twice, but for what is in a finer level now.
+        assert!(due([32, 0]).is_empty());
+        assert_eq!(due([128, 0]), [(640, 2), (1152, 4), (2176, 8)]);
+        assert!(due([0, 0]).is_empty(), "what was finer stays");
+    }
+
+    #[test]
     fn outlines_are_made_ahead() {
         let (terrain, _) = adventure_terrain();
         let edits = vec![(column_index(6, 240, 6).unwrap(), AIR_CELL)];
-        let columns = vec![([0, 0], Vec::new()), ([64, -96], edits.clone())];
+        let shown = |origin| (origin, far::Detail::Fine);
+        let columns = vec![
+            (shown([0, 0]), Vec::new()),
+            (shown([64, -96]), edits.clone()),
+        ];
         terrain.make_outlines_ahead(columns.clone());
         assert!(terrain.outlines().making.is_empty(), "no pool to make them");
         let pool = GroundPool::new(2).unwrap();
         terrain.attach_pool(&pool);
         terrain.make_outlines_ahead(columns);
-        let shown = |origin| (origin, far::Detail::Fine);
         let made = || terrain.outline(shown([0, 0])).is_some();
         let until = Instant::now() + Duration::from_secs(20);
         while !made() && Instant::now() < until {

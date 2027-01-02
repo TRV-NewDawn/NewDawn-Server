@@ -14,7 +14,17 @@ use crate::columns::{COLUMN_EDGE, ColumnData, ColumnTerrain};
 use crate::stream::stream_offsets;
 
 /// How far a client may ask to see, in blocks.
-pub const FAR_RANGE: std::ops::RangeInclusive<u32> = 192..=1024;
+pub const FAR_RANGE: std::ops::RangeInclusive<u32> = 192..=2048;
+
+/// How far a client sees that takes one detail for all of it.
+const UNLEVELLED: u32 = 1024;
+
+/// The fixed levels of [`Show::Levels`]: out to how many blocks each goes, the nearest first.
+const LEVELS: [(u32, Detail); 3] = [
+    (512, Detail::Fine),
+    (1024, Detail::Wide),
+    (2048, Detail::Widest),
+];
 
 /// The outlines made and sent at once.
 pub const FAR_BATCH: usize = 320;
@@ -23,8 +33,8 @@ pub const FAR_BATCH: usize = 320;
 const RECENTRE: u32 = 64;
 
 /// The most outlines a world keeps; past it they are made again when asked for. A whole adventure world would have
-/// some 440,000, about 150 MB.
-const KEPT: usize = 600_000;
+/// some 690,000, most of them of some 50 bytes.
+const KEPT: usize = 1_000_000;
 
 const EDGE: usize = kiwi::CHUNK_EDGE;
 /// How finely an outline shows its column.
@@ -32,9 +42,55 @@ const EDGE: usize = kiwi::CHUNK_EDGE;
 pub enum Detail {
     /// The highest block of each 4 by 4: version 1 of the request.
     Coarse,
-    /// The runs of blocks of each 2 by 2: version 2.
+    /// The runs of blocks of each 2 by 2: version 2, and the nearest level of version 3.
     #[default]
     Fine,
+    /// The runs of each 4 by 4.
+    Wide,
+    /// The runs of each 8 by 8.
+    Widest,
+}
+
+impl Detail {
+    /// How many blocks a sample is wide.
+    pub fn edge(self) -> usize {
+        match self {
+            Self::Fine => 2,
+            Self::Coarse | Self::Wide => 4,
+            Self::Widest => 8,
+        }
+    }
+}
+
+/// What detail a client takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Show {
+    /// One for all it sees.
+    One(Detail),
+    /// That of the fixed levels: version 3. A column comes again when the player comes into a finer one.
+    Levels,
+}
+
+impl Default for Show {
+    fn default() -> Self {
+        Self::One(Detail::default())
+    }
+}
+
+impl Show {
+    /// The detail of a column at `offset` columns from the player.
+    pub(crate) fn at(self, offset: [i32; 2]) -> Detail {
+        let Self::One(detail) = self else {
+            let away = offset.iter().map(|&v| i64::from(v).pow(2)).sum::<i64>();
+            let within = |&&(blocks, _): &&(u32, Detail)| {
+                let reach = i64::from(blocks) / i64::from(COLUMN_EDGE);
+                away <= reach * reach
+            };
+            let level = LEVELS.iter().find(within);
+            return level.map_or(Detail::Widest, |&(_, detail)| detail);
+        };
+        detail
+    }
 }
 
 /// The most runs of a sample, and how much open air parts two.
@@ -129,7 +185,7 @@ fn runs(cells: &[Option<(u16, u32)>], outside: &[bool], place: usize) -> Vec<Run
 /// surface, 255 for 1; u8 red, green and blue, that chunk's colour; u8 n and n times u16 kind and u32 data; then 64
 /// samples, z before x, each up to three runs of blocks from the top: u8 height, u8 the place among the n, u8 the
 /// height of the lowest block, 0 when the run goes on down and is the last. Nothing at all is 0, 0, 0, also below a
-/// run. [`Detail::Coarse`] has 16 samples, each u8 the mean height and u8 the place. A column without any block ends
+/// run. [`Detail::Wide`] has 16 such samples and [`Detail::Widest`] 4. [`Detail::Coarse`] has 16 samples, each u8 the mean height and u8 the place. A column without any block ends
 /// after n = 0.
 pub(crate) fn outline(
     origin: [i32; 2],
@@ -137,8 +193,8 @@ pub(crate) fn outline(
     edits: &[(u32, Cell)],
     detail: Detail,
 ) -> Vec<u8> {
-    let fine = detail == Detail::Fine;
-    let edge = if fine { 2 } else { 4 };
+    let fine = detail != Detail::Coarse;
+    let edge = detail.edge();
     let along = EDGE / edge;
     let shown = |cell: Cell| fills(cell.kind).then_some((cell.kind, cell.data));
     let mut cells = column.map_chunks(0..kiwi::COLUMN_HEIGHT / EDGE, shown);
@@ -244,36 +300,43 @@ pub(crate) fn offsets() -> &'static [[i32; 2]] {
     OFFSETS.get_or_init(|| stream_offsets(*FAR_RANGE.end()))
 }
 
-/// Columns, each with the cells built in it.
-pub(crate) type Built = Vec<([i32; 2], Vec<(u32, Cell)>)>;
+/// Columns to outline, each with the cells built in it.
+pub(crate) type Built = Vec<(Shown, Vec<(u32, Cell)>)>;
 
 /// What a player was sent of the far land of the world it is in.
 #[derive(Debug, Default)]
 pub struct FarView {
     blocks: u32,
-    detail: Detail,
+    show: Show,
     centre: Option<[i32; 2]>,
     /// The place in [`offsets`] the next batch is looked for from.
     next: usize,
-    sent: HashSet<[i32; 2]>,
+    /// How many blocks wide the samples are that each column was sent in.
+    sent: HashMap<[i32; 2], u8>,
+    /// All in one detail.
     batch: Vec<[i32; 2]>,
+    detail: Detail,
 }
 
 impl FarView {
-    /// The client sees `blocks` far from now on in `detail`, within [`FAR_RANGE`]; 0 ends it.
-    pub fn see(&mut self, blocks: u32, detail: Detail) {
+    /// The client sees `blocks` far from now on as `show` says, within [`FAR_RANGE`]; 0 ends it.
+    pub fn see(&mut self, blocks: u32, show: Show) {
+        let most = match show {
+            Show::One(_) => UNLEVELLED,
+            Show::Levels => *FAR_RANGE.end(),
+        };
         let blocks = match blocks {
             0 => 0,
-            far => far.clamp(*FAR_RANGE.start(), *FAR_RANGE.end()),
+            far => far.clamp(*FAR_RANGE.start(), most),
         };
         if blocks == 0 {
             // The client forgets it all.
             *self = Self::default();
             return;
         }
-        if detail != self.detail {
+        if show != self.show {
             *self = Self {
-                detail,
+                show,
                 ..Self::default()
             };
         }
@@ -288,7 +351,12 @@ impl FarView {
         self.blocks > 0
     }
 
-    /// The outlines due to a player who stands in the column at `here`, once the ground threads made all of a batch.
+    /// How many blocks a sample of the outlines due last is wide, for a client that takes levels.
+    pub fn levels(&self) -> Option<usize> {
+        (self.show == Show::Levels).then(|| self.detail.edge())
+    }
+
+    /// The outlines due, all in one detail, to a player who stands in the column at `here`, once the ground threads made all of a batch.
     /// `wanted` gives the column at an offset from `here`, `None` for one that is not to go; `edits` its built cells.
     pub(crate) fn due(
         &mut self,
@@ -311,9 +379,17 @@ impl FarView {
                 && let Some(&offset) = offsets().get(self.next)
                 && offset.iter().map(|&v| i64::from(v).pow(2)).sum::<i64>() <= reach * reach
             {
+                let detail = self.show.at(offset);
+                if detail != self.detail {
+                    if !self.batch.is_empty() {
+                        break;
+                    }
+                    self.detail = detail;
+                }
                 self.next += 1;
                 if let Some(origin) = wanted(centre, offset)
-                    && !self.sent.contains(&origin)
+                    && (self.sent.get(&origin))
+                        .is_none_or(|&edge| usize::from(edge) > detail.edge())
                 {
                     self.batch.push(origin);
                 }
@@ -330,7 +406,9 @@ impl FarView {
             .filter_map(|&origin| terrain.outline((origin, self.detail)))
             .filter(|outline| !outline.is_empty())
             .collect();
-        self.sent.extend(batch);
+        let edge = self.detail.edge() as u8;
+        self.sent
+            .extend(batch.into_iter().map(|origin| (origin, edge)));
         made
     }
 }
@@ -490,20 +568,47 @@ mod tests {
     }
 
     #[test]
+    fn wider_outlines_have_fewer_samples() {
+        let column = captured([0, 0], None, false, |x, y, z| match (x, y, z) {
+            (0..5, 41..44, 0..8) => cell(3, 7),
+            _ => layered(40)(x, y, z),
+        });
+        for (detail, count) in [(Detail::Fine, 64), (Detail::Wide, 16), (Detail::Widest, 4)] {
+            let bytes = outline([0, 0], &column, &[], detail);
+            let (kinds, samples) = parts(&bytes);
+            assert_eq!((kinds.len(), samples.len()), (2, count), "{detail:?}");
+            assert_eq!(samples[0][0][0], 43, "{detail:?}");
+            assert_eq!(samples[count - 1][0][0], 40, "{detail:?}");
+            assert_eq!(bytes.len(), 14 + 2 * 6 + count * 3);
+        }
+    }
+
+    #[test]
+    fn levels_lie_at_fixed_distances() {
+        let at = |blocks: i32| Show::Levels.at([0, blocks / 16]);
+        assert_eq!([at(0), at(512)], [Detail::Fine; 2]);
+        assert_eq!([at(528), at(1024)], [Detail::Wide; 2]);
+        assert_eq!([at(1040), at(2048)], [Detail::Widest; 2]);
+        assert_eq!(Show::One(Detail::Coarse).at([99, 0]), Detail::Coarse);
+    }
+
+    #[test]
     fn a_view_keeps_within_its_range() {
+        let fine = Show::One(Detail::Fine);
         let mut view = FarView::default();
         assert!(!view.is_asked());
-        view.see(5000, Detail::Fine);
+        view.see(5000, fine);
         assert_eq!(view.blocks, 1024);
-        view.see(1, Detail::Fine);
+        view.see(1, fine);
         assert_eq!(view.blocks, 192);
-        view.sent.insert([16, 0]);
-        view.see(512, Detail::Fine);
+        view.sent.insert([16, 0], 2);
+        view.see(512, fine);
         assert_eq!(view.sent.len(), 1, "another distance goes on");
-        view.see(512, Detail::Coarse);
+        view.see(5000, Show::Levels);
         assert!(view.is_asked() && view.sent.is_empty(), "another detail");
-        view.sent.insert([16, 0]);
-        view.see(0, Detail::Fine);
+        assert_eq!(view.blocks, 2048);
+        view.sent.insert([16, 0], 2);
+        view.see(0, Show::Levels);
         assert!(!view.is_asked());
         assert!(view.sent.is_empty(), "the client forgets it all");
     }

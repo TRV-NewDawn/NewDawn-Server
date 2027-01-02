@@ -9,7 +9,7 @@ use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Message, RawMessage};
 use libretrv_store::{WorldId, mask_glyph_id};
 use libretrv_world::EntityId;
-use libretrv_world::far::Detail;
+use libretrv_world::far::Show;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
@@ -147,7 +147,7 @@ pub(super) async fn serve(
     let mut inbox = grant.map_inbox;
     let entity = EntityId(grant.entity);
     // How far the client asked to see, and in what detail, and how far its world was told.
-    let mut far = ((0, Detail::default()), 0);
+    let mut far = ((0, Show::default()), 0);
     let mut told_joined = false;
     let fell_behind = inbox.as_ref().map(|inbox| inbox.fell_behind().clone());
     loop {
@@ -228,19 +228,19 @@ fn tell_far(
     shared: &Shared,
     instance: &Instance,
     entity: EntityId,
-    ((asked, detail), told): &mut ((u32, Detail), u32),
+    ((asked, show), told): &mut ((u32, Show), u32),
 ) {
     let blocks = match *asked {
         0 => 0,
         _ if !shared.feature_on(libretrv_admin::Feature::FarLand) => 0,
         asked => asked,
     };
-    let detail = *detail;
+    let show = *show;
     if blocks != 0 || *told != 0 {
         *told = blocks;
         _ = instance
             .host
-            .post_world(move |_, host| host.far_asked(entity, blocks, detail));
+            .post_world(move |_, host| host.far_asked(entity, blocks, show));
     }
 }
 

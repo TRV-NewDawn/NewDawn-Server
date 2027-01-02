@@ -440,11 +440,11 @@ impl WorldHost {
         &mut self,
         entity: EntityId,
         blocks: u32,
-        detail: libretrv_world::far::Detail,
+        show: libretrv_world::far::Show,
     ) {
         let session = self.by_entity.get(&entity);
         if let Some(member) = session.and_then(|session| self.members.get_mut(session)) {
-            member.far.see(blocks, detail);
+            member.far.see(blocks, show);
         }
     }
 
@@ -478,7 +478,11 @@ impl WorldHost {
             member.far_next = now + FAR_PERIOD;
             let outlines = self.registry.far_due(session, &mut member.far);
             if let Some(map) = member.map.as_mut().filter(|_| !outlines.is_empty()) {
-                let message = protocol::far_land(protocol::wire_world_id(world.0), &outlines);
+                let message = protocol::far_land(
+                    protocol::wire_world_id(world.0),
+                    &outlines,
+                    member.far.levels(),
+                );
                 let pushed = map.send(vec![(message, Delivery::Reliable)]);
                 member.note(super::MAP_DATA, pushed);
             }
